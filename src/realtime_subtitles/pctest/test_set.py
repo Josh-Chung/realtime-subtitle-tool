@@ -3,10 +3,9 @@
 A slice of ASCEND's test split: only clips its authors label "mixed" (Chinese
 and English in one utterance), every k-th one in clip-id order, so the slice
 spreads over all the recorded conversations and speakers and is the same
-every time it is cut. The clips are joined into one stream with a second of
-silence after each, which lets a streaming recognizer close each clip's
-sentence, and the time span of every clip is kept so its finals can be
-scored against its own transcript.
+every time it is cut. The clips are joined into one recording with a second
+of silence after each, and each clip's span is kept beside its transcript;
+the PC test scores the recording whole against all the transcripts in order.
 """
 
 from dataclasses import dataclass
