@@ -68,6 +68,19 @@ never in the repository (B1).
 Each stream played the 367.6 s slice once. Both streams recognize the same
 slice here, so the error rate counts it twice.
 
+## Live-pace rehearsal (2026-12-10, X-ASR, public slice only)
+
+The default model at the live pace, two copies against one copy shared by
+both streams (`--shared-too`), one pass of the slice per stream (6.1 min):
+
+| Run | Mixed error rate | RTF PC audio | RTF microphone | Worst lag | CPU % | Peak memory |
+|---|---|---|---|---|---|---|
+| `x-asr-zh-en-480ms`, two copies | 10.2% | 0.185 | 0.188 | 0.16 s | 20 | 1,423 MB |
+| `x-asr-zh-en-480ms`, shared | 10.2% | 0.167 | 0.167 | 0.15 s | 11 | 801 MB |
+
+Both pass the speed bar (0.5) and the CPU target (50%). This is a rehearsal:
+the gate run is at least 10 minutes per stream, with Josh's recordings.
+
 ## Findings so far
 
 - **Memory:** two X-ASR recognizers take 1,348 MB just to load, against a
@@ -75,7 +88,13 @@ slice here, so the error rate counts it twice.
   each with its own sherpa-onnx stream state and thread, measured 744 MB
   peak against 1,369 MB for two separate recognizers, the same speed
   (88.1 s against 88.9 s for 2 x 368 s), and identical text. CA1 asks for
-  "its own recognizer" per stream, so sharing needs Josh's decision.
+  "its own recognizer" per stream, so sharing needs Josh's decision: Josh
+  chose to decide after the gate run, which measures both. A blind second
+  opinion (2026-12-10) picked sharing, rated clear, after reading
+  sherpa-onnx's source: decoding writes only the stream passed in, and
+  sherpa-onnx's own websocket server shares one recognizer across worker
+  threads. A stress test now decodes on two threads at once, three times,
+  and matches a single stream's text.
 - **Candidate 2** dropped "Four score and seven years ago" from the test WAV,
   right after the switch from Chinese; it writes English in capitals, and the
   punctuation model put a Chinese full stop after English text.
