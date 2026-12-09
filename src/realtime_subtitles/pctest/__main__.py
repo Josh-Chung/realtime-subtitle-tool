@@ -2,12 +2,15 @@
 
     python -m realtime_subtitles.pctest [--minutes 10] [--fast]
         [--own-speech WAV --own-reference SCRIPT] [--pc-audio WAV [--pc-reference TXT]]
+        [--shared-too]
 
 Each candidate on the shortlist runs in its own process, so its peak memory
 and CPU load are its own. The microphone stream plays your own recording (if
 given) and then the ASCEND slice; the PC-audio stream plays your PC-audio
-recording, or the ASCEND slice without one. Results are saved in the data
-folder's pc-test/, never in the repository.
+recording, or the ASCEND slice without one. --shared-too adds a run of the
+default model loaded once and shared by both streams (a CA1 deviation Josh
+decides on after the gate run); RE4's rule chooses among the normal runs.
+Results are saved in the data folder's pc-test/, never in the repository.
 """
 
 import argparse
@@ -29,7 +32,7 @@ from realtime_subtitles.pctest.runner import Outcome, TestItem, decide, referenc
 from realtime_subtitles.pctest.scoring import Score
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
-from realtime_subtitles.recognition.sherpa_engine import DEFAULT_THREADS, create_engine
+from realtime_subtitles.recognition.sherpa_engine import DEFAULT_THREADS, create_engines
 
 CHUNK_SECONDS = 0.48  # RE2's smallest chunk, as the app uses
 SLICE = Path("test-sets") / "ascend-slice"
@@ -64,14 +67,15 @@ def _run_one(args) -> dict:
     """One candidate, in this process: load, run both streams, measure."""
     streams = _streams(args)
     started = time.perf_counter()
-    engines = {source: create_engine(args.one, source, args.threads) for source in streams}
+    engines = create_engines(args.one, list(streams), args.threads, shared=args.shared)
     load_seconds = time.perf_counter() - started
     memory_after_load = speed.peak_memory_bytes()
     wall, cpu = time.perf_counter(), time.process_time()
     result = run_candidate(engines, streams, args.minutes * 60, CHUNK_SECONDS, paced=not args.fast)
     wall, cpu = time.perf_counter() - wall, time.process_time() - cpu
     return {
-        "candidate": args.one,
+        "candidate": f"{args.one}, shared" if args.shared else args.one,
+        "shared": args.shared,
         "threads": args.threads,
         "chunk_seconds": CHUNK_SECONDS,
         "minutes": args.minutes,
@@ -118,7 +122,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--own-reference", type=Path, help="the reading script, as you actually read it")
     parser.add_argument("--pc-audio", type=Path, help="your PC-audio recording (WAV)")
     parser.add_argument("--pc-reference", type=Path, help="what the PC audio says (UTF-8 text); without it, PC audio is load only")
+    parser.add_argument("--shared-too", action="store_true", help="also run the default model shared by both streams")
     parser.add_argument("--one", help=argparse.SUPPRESS)
+    parser.add_argument("--shared", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--json", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.own_speech and not args.own_reference:
@@ -126,16 +132,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.one:
         args.json.write_text(json.dumps(_run_one(args), ensure_ascii=False, indent=1), encoding="utf-8")
         return 0
-    passthrough = [a for a in (argv if argv is not None else sys.argv[1:])]
+    passthrough = [a for a in (argv if argv is not None else sys.argv[1:]) if a != "--shared-too"]
     keys = args.candidates.split(",") if args.candidates else models.shortlist()
+    default = models.load_model_spec().key
+    jobs = [(key, []) for key in keys] + ([(default, ["--shared"])] if args.shared_too else [])
     results = []
     with tempfile.TemporaryDirectory() as scratch:
-        for key in keys:
-            out = Path(scratch) / f"{key}.json"
-            print(f"{key}: running {args.minutes:g} min per stream ...", flush=True)
-            done = subprocess.run([sys.executable, "-m", "realtime_subtitles.pctest", *passthrough, "--one", key, "--json", str(out)])
+        for key, extra in jobs:
+            label = f"{key}{', shared' if extra else ''}"
+            out = Path(scratch) / f"{key}{'-shared' if extra else ''}.json"
+            print(f"{label}: running {args.minutes:g} min per stream ...", flush=True)
+            done = subprocess.run([sys.executable, "-m", "realtime_subtitles.pctest", *passthrough, "--one", key, *extra, "--json", str(out)])
             if done.returncode != 0 or not out.is_file():
-                print(f"{key}: FAILED (exit code {done.returncode})", flush=True)
+                print(f"{label}: FAILED (exit code {done.returncode})", flush=True)
                 continue
             results.append(json.loads(out.read_text(encoding="utf-8")))
     if not results:
@@ -145,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     saved = folder / f"results-{time.strftime('%Y-%m-%d_%H-%M-%S')}.json"
     saved.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     print(_table(results))
-    winner = decide({r["candidate"]: _outcome(r) for r in results}, default=models.load_model_spec().key)
+    winner = decide({r["candidate"]: _outcome(r) for r in results if not r["shared"]}, default=default)
     print(f"RE4 decision rule: {winner or 'no candidate passed the speed bar -- escalate'}")
     print(f"saved: {saved}")
     return 0
