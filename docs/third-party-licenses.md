@@ -65,9 +65,16 @@ Their own dependencies are recorded here when they enter a lock file.
 |---|---|---|---|
 | uv | 0.13.13 | Apache-2.0 OR MIT | winget package `astral-sh.uv`, publisher Astral Software Inc. |
 | Inno Setup | -- | recorded at M6, before installing | |
+| ffmpeg | 8.0.1 (gyan.dev full build) | GPL-3.0-or-later (read from `ffmpeg -L`; built with `--enable-gpl --enable-version3`) | Used once to cut and join the public-domain test WAV; its output is not covered by its license, and ffmpeg is never shipped |
 
 ## Models and test sets
 
-None yet. The default model is recorded at M1, and the PC-test shortlist and
-test set at M2, each from its model card or dataset page before download
-(`audio-and-recognition.md` RE3).
+Models are downloaded to the user's models folder and never bundled (RE5);
+each file's pin is in `src/realtime_subtitles/recognition/models.toml`. The
+PC-test shortlist and test set are added at M2.
+
+| Item | License | Source | Use |
+|---|---|---|---|
+| X-ASR-zh-en, streaming, 480 ms chunks | Apache-2.0 (model card and `config.json`, read 2026-12-09) | https://huggingface.co/GilgameshWind/X-ASR-zh-en, revision `689ff18c584d29910da37b6fe904db0c1489c9d1` | Default recognition model; downloaded, not shipped |
+| LibriVox: Lu Xun, 呐喊 (Call to Arms), 自序, read by Jing Li | Public Domain Mark 1.0 (archive.org metadata, read 2026-12-09) | archive.org item `call_to_arms_jl_librivox` | 5.25 s inside the shipped test WAV (`tests/fixtures/README.md`) |
+| LibriVox: Abraham Lincoln, The Gettysburg Address, read by AMB | Public Domain Mark 1.0 (archive.org metadata, read 2026-12-09) | archive.org item `gettysburgaddress_150anniv_1311_librivox` | 6.4 s inside the shipped test WAV |
