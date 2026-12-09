@@ -16,10 +16,24 @@ def test_the_default_model_is_x_asr_480_ms_with_its_four_files():
     assert sorted(file.role for file in spec.files) == ["decoder", "encoder", "joiner", "tokens"]
 
 
-def test_every_model_file_is_pinned_with_its_size_and_sha256():
-    for file in models.load_model_spec().files:
-        assert file.size > 0
-        assert re.fullmatch(r"[0-9a-f]{64}", file.sha256), file.local_name
+def test_every_file_of_every_model_is_pinned_with_its_size_and_sha256():
+    for key in models.model_keys():
+        for file in models.load_model_spec(key).files:
+            assert file.size > 0, (key, file.local_name)
+            assert re.fullmatch(r"[0-9a-f]{64}", file.sha256), (key, file.local_name)
+
+
+def test_the_pc_test_shortlist_is_the_three_re3_candidates_default_first():
+    assert models.shortlist() == ["x-asr-zh-en-480ms", "zipformer-bilingual-zh-en-2023-02-20", "sense-voice-small-2024-07-17"]
+
+
+def test_candidates_name_the_helper_models_they_need():
+    zipformer = models.load_model_spec("zipformer-bilingual-zh-en-2023-02-20")
+    sense_voice = models.load_model_spec("sense-voice-small-2024-07-17")
+    assert (zipformer.kind, zipformer.punctuation) == ("transducer", "ct-transformer-punct-zh-en-int8")
+    assert (sense_voice.kind, sense_voice.vad) == ("sense_voice", "silero-vad")
+    assert models.load_model_spec("silero-vad").kind == "vad"
+    assert models.load_model_spec("ct-transformer-punct-zh-en-int8").kind == "punctuation"
 
 
 def test_an_unknown_model_is_refused_by_name():
