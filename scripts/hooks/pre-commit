@@ -1,0 +1,66 @@
+#!/bin/sh
+# Privacy guard for this public repository.
+# Turn it on once per clone:  git config core.hooksPath scripts/hooks
+#
+# Refuses a commit when:
+#   1. the commit email is not a GitHub noreply address;
+#   2. a staged file contains your global git email address;
+#   3. a staged file contains a local path with your Windows user name;
+#   4. a staged file contains a line listed in .git/info/private-patterns
+#      (optional, local only, one fixed string per line, # for comments).
+# Private values are read from this PC at commit time, so this script holds
+# none of them. Matches are reported by file name only, never by content.
+
+fail=0
+
+# 1. Commit identity
+case "$(git config user.email)" in
+  *@users.noreply.github.com) ;;
+  *)
+    echo "privacy guard: commit with your GitHub noreply address (git config user.email)." >&2
+    fail=1
+    ;;
+esac
+
+# Collect the private strings to look for
+patterns="$(mktemp)"
+trap 'rm -f "$patterns"' EXIT
+
+global_email="$(git config --global user.email)"
+if [ -n "$global_email" ]; then
+  case "$global_email" in
+    *@users.noreply.github.com) ;;
+    *) printf '%s\n' "$global_email" >> "$patterns" ;;
+  esac
+fi
+
+user="${USERNAME:-$(basename "$HOME")}"
+if [ -n "$user" ]; then
+  # C:\Users\name, C:/Users/name, /c/Users/name, and the JSON-escaped form
+  printf '%s\n' "Users\\$user" "Users/$user" "Users\\\\$user" >> "$patterns"
+fi
+
+extra="$(git rev-parse --git-dir)/info/private-patterns"
+if [ -f "$extra" ]; then
+  grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$extra" >> "$patterns"
+fi
+
+# 2-4. Staged file contents (added, copied, modified, renamed)
+if [ -s "$patterns" ]; then
+  hits="$(git diff --cached --name-only --diff-filter=ACMR | while IFS= read -r f; do
+    if git show ":$f" | grep -a -i -q -F -f "$patterns"; then
+      printf '  %s\n' "$f"
+    fi
+  done)"
+  if [ -n "$hits" ]; then
+    echo "privacy guard: these staged files contain private text (email or local user path):" >&2
+    printf '%s\n' "$hits" >&2
+    fail=1
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "privacy guard: commit refused. Remove the private text, then commit again." >&2
+  exit 1
+fi
+exit 0

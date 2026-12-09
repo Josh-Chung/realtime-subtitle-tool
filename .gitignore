@@ -1,0 +1,67 @@
+# This repository is public. These rules keep private data and build output
+# out of git history. To publish a file one of them blocks (for example a
+# test WAV that is not anyone's voice), add it on purpose: git add -f <path>
+
+# --- Secrets (keys belong in Windows Credential Manager, never in files) ---
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*.json
+secrets.*
+
+# --- Speech: PC-test recordings, their reference text, saved sessions ---
+# The PC test records the user's own voice; it and its reference text stay
+# in private/ and are never published.
+private/
+# Audio of any kind (session audio files, recordings, clips)
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.opus
+*.wma
+# Session files named by start time, e.g. 2026-12-08_14-03.txt / .srt / .mp3,
+# in case the save folder is ever pointed inside this repository
+[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]*
+
+# --- Models: downloaded at first run, never committed or bundled ---
+models/
+*.onnx
+
+# --- Logs and crash reports ---
+*.log
+logs/
+*.dmp
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Build and installer output (releases go to GitHub Releases) ---
+build/
+dist/
+*.exe
+
+# --- Agent scratch and local settings ---
+.tmp/
+.claude/settings.local.json
+.codegraph/
+
+# --- OS and editors ---
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
