@@ -47,6 +47,7 @@ Their own dependencies are recorded here when they enter a lock file.
 | Package | Version | License |
 |---|---|---|
 | pytest | 9.2.0 | MIT |
+| pyarrow | 26.0.1 | Apache-2.0 (PyPI, read 2026-12-09); reads the ASCEND test file to cut the public test slice |
 | pyinstaller | 6.22.3 | GPL-2.0-or-later with the bootloader exception (see above) |
 | pyinstaller-hooks-contrib | 2026.11 | Apache-2.0 and GPL-2.0 (PyPI classifiers); which parts end up in the build is checked at M6 |
 | altgraph | 0.17.5 | MIT |
@@ -71,10 +72,17 @@ Their own dependencies are recorded here when they enter a lock file.
 
 Models are downloaded to the user's models folder and never bundled (RE5);
 each file's pin is in `src/realtime_subtitles/recognition/models.toml`. The
-PC-test shortlist and test set are added at M2.
+PC-test shortlist (RE3) and its public test slice were approved by Josh on
+2026-12-09; SenseVoice-Small is tested, and shipped only if it wins the PC
+test and Josh then accepts its license.
 
 | Item | License | Source | Use |
 |---|---|---|---|
 | X-ASR-zh-en, streaming, 480 ms chunks | Apache-2.0 (model card and `config.json`, read 2026-12-09) | https://huggingface.co/GilgameshWind/X-ASR-zh-en, revision `689ff18c584d29910da37b6fe904db0c1489c9d1` | Default recognition model; downloaded, not shipped |
+| sherpa-onnx streaming Zipformer, bilingual zh-en, 2023-02-20 (int8 encoder and joiner) | Apache-2.0 (Hugging Face model card, read 2026-12-09) | https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20, revision `98590b7ed6443e77b714204da2757d75e1a642f4` | PC-test candidate 2 (RE3); downloaded, not shipped |
+| CT-Transformer punctuation, zh-en, vocab 272727 (int8 conversion by sherpa-onnx) | Apache-2.0 (the original's ModelScope page, `iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch`, read 2026-12-09; the conversion states no license of its own) | sherpa-onnx GitHub release `punctuation-models`, `sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2`, SHA-256 `c0d5aa5f8eeb686032345e180bedf39319dc2e0556781c6264bcadba8328a6e1` | Punctuation for candidate 2, which has none of its own (RE3); downloaded, not shipped |
+| SenseVoice-Small (int8 conversion by sherpa-onnx) | FunASR Model Open Source License Agreement 1.1 (the conversion's `LICENSE` points to it; so does the original `FunAudioLLM/SenseVoiceSmall` card; text read 2026-12-09 from https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE at commit `a88f2d15366327d88924db50326fba7f29e9881a`). Allows use, copying, changing and sharing with credit and the model's name kept; also says "for reference and learning purposes only", ends the license for "unjustified denigration", and may be revised at any time | https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17, revision `2365baeacb507f821a0c8120fcee3d484dba7a07` | PC-test candidate 3 (RE3); tested only. Shipped only if it wins and Josh accepts this license then |
+| Silero VAD (sherpa-onnx copy) | MIT (`snakers4/silero-vad` repository license, read 2026-12-09) | sherpa-onnx GitHub release `asr-models`, `silero_vad.onnx`, 643,854 bytes, SHA-256 `9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6` | Splits speech into phrases for candidate 3; downloaded, not shipped |
+| ASCEND: A Spontaneous Chinese-English Dataset for Code-switching in Multi-turn Conversation (HKUST CAiRE), test split | CC BY-SA 4.0 (Hugging Face dataset card, read 2026-12-09) | https://huggingface.co/datasets/CAiRE/ASCEND, revision `737e9800ae31be9932ba8464c80366559bd28424`, `main/test-00000-of-00001.parquet` | About 5 minutes of mixed-language clips with their own transcripts: the public test slice (RE4). If shipped for Test my PC (RE6), it carries this credit and license |
 | LibriVox: Lu Xun, 呐喊 (Call to Arms), 自序, read by Jing Li | Public Domain Mark 1.0 (archive.org metadata, read 2026-12-09) | archive.org item `call_to_arms_jl_librivox` | 5.25 s inside the shipped test WAV (`tests/fixtures/README.md`) |
 | LibriVox: Abraham Lincoln, The Gettysburg Address, read by AMB | Public Domain Mark 1.0 (archive.org metadata, read 2026-12-09) | archive.org item `gettysburgaddress_150anniv_1311_librivox` | 6.4 s inside the shipped test WAV |
