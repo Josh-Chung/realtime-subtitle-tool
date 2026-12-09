@@ -1,19 +1,30 @@
-"""A sherpa-onnx streaming transducer behind the engine interface (RE1, RE2)."""
+"""sherpa-onnx recognizers behind the engine interface (RE1, RE2, RE3).
 
+A streaming transducer (X-ASR, the bilingual Zipformer) gives partials and
+finals; SenseVoice reads one phrase at a time, cut by Silero VAD, and gives
+finals only. create_engine builds whichever the model list names.
+"""
+
+import re
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
 
 from realtime_subtitles.audio.convert import RECOGNIZER_RATE
-from realtime_subtitles.recognition.engine import RecognitionEvent, SentenceTracker
-from realtime_subtitles.recognition.models import ModelSpec
+from realtime_subtitles.recognition.engine import FINAL, Engine, RecognitionEvent, SentenceTracker
+from realtime_subtitles.recognition.models import ModelSpec, load_model_spec, model_dir
 
 # Silence fed after the last chunk so the model decodes the stream's tail:
 # one 480 ms chunk plus the encoder's look-ahead, with room to spare.
 TAIL_SILENCE_SECONDS = 1.0
 # Threads per recognizer; the PC test sets it per PC (RE4, RE7).
 DEFAULT_THREADS = 2
+# How much speech the voice activity detector may hold; above its own
+# 20 s phrase limit.
+VAD_BUFFER_SECONDS = 30
+LANGUAGE_TAG = re.compile(r"<\|(zh|en)\|>")
 
 
 class SherpaTransducerEngine:
@@ -61,3 +72,97 @@ class SherpaTransducerEngine:
         if at_endpoint:
             self._recognizer.reset(self._stream)
         return events
+
+
+def language_of(tag: str) -> str:
+    """SenseVoice's "<|zh|>" or "<|en|>" as "zh" or "en"; anything else is ""."""
+    match = LANGUAGE_TAG.fullmatch(tag.strip())
+    return match.group(1) if match else ""
+
+
+class SherpaSenseVoiceEngine:
+    """Phrase by phrase: Silero VAD cuts the speech, SenseVoice reads each phrase.
+
+    VAD uses sherpa-onnx's default rules (a phrase ends after 0.5 s of
+    silence, and is at most 20 s long). Each phrase becomes one final with
+    the model's language guess; there are no partials.
+    """
+
+    def __init__(self, spec: ModelSpec, folder: Path, vad: ModelSpec, vad_folder: Path, source: str, num_threads: int = DEFAULT_THREADS):
+        self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+            model=str(spec.path_of(folder, "model")),
+            tokens=str(spec.path_of(folder, "tokens")),
+            num_threads=num_threads,
+            sample_rate=RECOGNIZER_RATE,
+            use_itn=True,  # punctuation, as the subtitles would show it
+        )
+        config = sherpa_onnx.VadModelConfig()
+        config.silero_vad.model = str(vad.path_of(vad_folder, "model"))
+        config.sample_rate = RECOGNIZER_RATE
+        self._vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=VAD_BUFFER_SECONDS)
+        self._window = config.silero_vad.window_size
+        self._pending = np.zeros(0, dtype=np.float32)
+        self._source = source
+
+    def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
+        self._pending = np.concatenate([self._pending, samples])
+        whole = len(self._pending) // self._window * self._window
+        for offset in range(0, whole, self._window):
+            self._vad.accept_waveform(self._pending[offset : offset + self._window])
+        self._pending = self._pending[whole:]
+        return self._read_phrases()
+
+    def finish(self) -> list[RecognitionEvent]:
+        if self._pending.size:
+            self._vad.accept_waveform(np.pad(self._pending, (0, self._window - self._pending.size)))
+            self._pending = np.zeros(0, dtype=np.float32)
+        self._vad.flush()
+        return self._read_phrases()
+
+    def _read_phrases(self) -> list[RecognitionEvent]:
+        events = []
+        while not self._vad.empty():
+            phrase = self._vad.front
+            stream = self._recognizer.create_stream()
+            stream.accept_waveform(RECOGNIZER_RATE, phrase.samples)
+            self._recognizer.decode_stream(stream)
+            text = stream.result.text.strip()
+            start = phrase.start / RECOGNIZER_RATE
+            if text:
+                end = start + len(phrase.samples) / RECOGNIZER_RATE
+                events.append(RecognitionEvent(FINAL, text, self._source, start, end, language_of(stream.result.lang)))
+            self._vad.pop()
+        return events
+
+
+class PunctuatedEngine:
+    """Adds punctuation to another engine's finals, for a model without its own."""
+
+    def __init__(self, inner: Engine, spec: ModelSpec, folder: Path):
+        model = sherpa_onnx.OfflinePunctuationModelConfig(ct_transformer=str(spec.path_of(folder, "model")), num_threads=1)
+        self._punctuation = sherpa_onnx.OfflinePunctuation(sherpa_onnx.OfflinePunctuationConfig(model=model))
+        self._inner = inner
+
+    def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
+        return self._punctuate(self._inner.accept(samples))
+
+    def finish(self) -> list[RecognitionEvent]:
+        return self._punctuate(self._inner.finish())
+
+    def _punctuate(self, events: list[RecognitionEvent]) -> list[RecognitionEvent]:
+        return [replace(e, text=self._punctuation.add_punctuation(e.text)) if e.kind == FINAL else e for e in events]
+
+
+def create_engine(key: str, source: str, num_threads: int = DEFAULT_THREADS) -> Engine:
+    """The recognizer the model list names, with the helper models it needs."""
+    spec = load_model_spec(key)
+    if spec.kind == "transducer":
+        engine: Engine = SherpaTransducerEngine(spec, model_dir(spec), source, num_threads)
+        if spec.punctuation:
+            punctuation = load_model_spec(spec.punctuation)
+            engine = PunctuatedEngine(engine, punctuation, model_dir(punctuation))
+        return engine
+    if spec.kind == "sense_voice":
+        vad = load_model_spec(spec.vad)
+        return SherpaSenseVoiceEngine(spec, model_dir(spec), vad, model_dir(vad), source, num_threads)
+    raise ValueError(f"{key} is a {spec.kind} model, not a recognizer")
