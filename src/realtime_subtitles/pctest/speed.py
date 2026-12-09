@@ -9,7 +9,10 @@ recognition finished; a lag that keeps growing means the stream is falling
 behind (RE7).
 """
 
+import ctypes
+import threading
 import time
+from ctypes import wintypes
 from dataclasses import dataclass
 
 import numpy as np
@@ -58,3 +61,60 @@ def run_stream(
         max_lag = max(max_lag, done - captured)
     events += engine.finish()
     return events, SpeedResult(len(samples) / RECOGNIZER_RATE, busy, max_lag)
+
+
+def run_streams(jobs: list[tuple[Engine, np.ndarray]], chunk_seconds: float, paced: bool = True):
+    """Run several streams side by side, one thread each, as the app does (D1).
+
+    Results come back in the order of the jobs; an error in any stream is
+    raised once all have stopped.
+    """
+    results: list = [None] * len(jobs)
+    errors: list[BaseException] = []
+
+    def work(index: int, engine: Engine, samples: np.ndarray) -> None:
+        try:
+            results[index] = run_stream(engine, samples, chunk_seconds, paced)
+        except Exception as error:  # re-raised below, on the caller's thread
+            errors.append(error)
+
+    threads = [threading.Thread(target=work, args=(index, *job)) for index, job in enumerate(jobs)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if errors:
+        raise errors[0]
+    return results
+
+
+def cpu_percent(process_seconds: float, wall_seconds: float, cores: int) -> float:
+    """CPU time as a share of all cores, as Task Manager shows it."""
+    return 100 * process_seconds / (wall_seconds * cores)
+
+
+class _MemoryCounters(ctypes.Structure):
+    _fields_ = [
+        ("cb", wintypes.DWORD),
+        ("PageFaultCount", wintypes.DWORD),
+        ("PeakWorkingSetSize", ctypes.c_size_t),
+        ("WorkingSetSize", ctypes.c_size_t),
+        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+        ("PagefileUsage", ctypes.c_size_t),
+        ("PeakPagefileUsage", ctypes.c_size_t),
+    ]
+
+
+def peak_memory_bytes() -> int:
+    """The most memory this process has held so far (its peak working set)."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MemoryCounters), wintypes.DWORD]
+    counters = _MemoryCounters()
+    counters.cb = ctypes.sizeof(counters)
+    if not kernel32.K32GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return counters.PeakWorkingSetSize
