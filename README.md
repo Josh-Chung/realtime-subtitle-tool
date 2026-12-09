@@ -78,6 +78,10 @@ with a human owner making the decisions.
   holds the detailed rules: capture and recognition, translation, subtitle
   output, packaging, visual presentation, git, and the
   [glossary](.workflow-references/glossary.md).
+- **Requirements** -- [`docs/requirements.md`](docs/requirements.md) holds
+  the product statement and the confirmed Settings Contract (the default
+  settings); [`config/defaults.toml`](config/defaults.toml) holds the same
+  values as the app loads them.
 - **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
   with the alternatives considered, and lessons learned.
 

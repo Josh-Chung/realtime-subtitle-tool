@@ -1,0 +1,49 @@
+# Requirements
+
+The product statement and the confirmed Settings Contract for version 1.
+The rules behind each row live in the entry file (`CLAUDE.md`) and the
+companion files in `.workflow-references/`. The values the app loads are in
+[`config/defaults.toml`](../config/defaults.toml).
+
+## Product statement
+
+1. **Captures** PC audio (WASAPI loopback of the default output device) and
+   one microphone, as two independent streams that only listen.
+2. **Recognizes** speech locally, free and streaming, in English and Chinese,
+   including both inside one sentence. A PC test on the user's own PC picks
+   the model.
+3. **Translates** each final online: Microsoft Translator's free tier by
+   default; paid AI translation (Claude, or an OpenAI-compatible service)
+   only when the user switches it on, with the estimated cost shown first.
+4. **Shows** a floating, always-on-top window with each original line and
+   its translation line beneath. **Saves** a transcript file (plain text or
+   SRT) and an audio file (MP3) only when the user turns saving on.
+5. **Never** sends audio off the PC -- only final subtitle text goes to the
+   translator -- never switches to a paid provider by itself, and never
+   changes a device setting (B1-B3).
+
+## Settings Contract
+
+Confirmed by the user on 2026-12-09: every default as listed, with the
+microphone on Input 1.
+
+| # | Setting | Default | Rule |
+|---|---------|---------|------|
+| 1 | Language pair | English and Chinese | TR2 |
+| 2 | Translator | Microsoft Translator free tier (F0); paid translation off | TR4, B2 |
+| 3 | Paid provider and model, if wanted | Claude (preset Claude Haiku 5.5), or GPT, Grok, DeepSeek, Custom -- each preset verified and dated at build time | TR5, B4 |
+| 4 | How keys are provided | Typed into settings, stored in Windows Credential Manager; for Claude, an empty key uses the SDK's default credentials | TR9 |
+| 5 | Microphone | Windows' default recording device, remembered by name | CA1 |
+| 6 | Input channel | Input 1 on a multi-channel interface (Input 2 or Both on request) | CA2 |
+| 7 | Sources | PC audio and microphone both on at Start | CA1, SE2 |
+| 8 | Start a session at launch | Off: the app opens stopped | SE1 |
+| 9 | Echo guard | On: containment similarity at least 0.8 within 5 seconds; a final under 4 words or characters is dropped only on a whole-line match; tuned on the PC-test recordings; "mute microphone while PC audio plays" off | CA6 |
+| 10 | Window | Dark glass theme, bottom center of the main screen, three line pairs, unlocked | DI1-DI3 |
+| 11 | Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
+| 12 | Transcript saving | Off; when on, plain text on and SRT off | TF1, TF2 |
+| 13 | Audio saving | Off; when on, one mixed MP3 per session | AF1, AF2 |
+| 14 | Save folder | `Documents\Realtime Subtitles\` | SF1 |
+| 15 | PC test plan | A licensed public code-switching slice, about 5 minutes of the user's mixed speech, 5 minutes of PC audio; about 30-45 minutes of the user's time | RE4 |
+
+Keys never go in this table, in `config/defaults.toml` or in any other file;
+they go in Windows Credential Manager (TR9).
