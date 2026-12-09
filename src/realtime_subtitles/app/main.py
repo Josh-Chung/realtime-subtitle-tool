@@ -1,0 +1,82 @@
+"""Command line entry point.
+
+--decode-wav decodes a WAV file; the clean-sandbox test runs it on the test
+WAV (packaging-and-release.md PK5). --capture-test captures both sources for
+a few seconds and counts their frames (the milestone M1 gate on the PC).
+"""
+
+import argparse
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from realtime_subtitles.app.capture_test import capture_command
+from realtime_subtitles.app.selfcheck import write_report
+from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
+from realtime_subtitles.recognition import models
+from realtime_subtitles.recognition.engine import FINAL, PC_AUDIO, Engine, RecognitionEvent
+from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine
+
+CHUNK_SECONDS = 0.48  # chunks fed to the recognizer: 480-960 ms (RE2)
+
+
+def decode_wav(path: Path, engine: Engine) -> list[RecognitionEvent]:
+    """Feed a 16-bit PCM WAV through the same conversion as live audio."""
+    with wave.open(str(path), "rb") as wav:
+        if wav.getsampwidth() != 2:
+            raise ValueError(f"{8 * wav.getsampwidth()}-bit audio; only 16-bit PCM WAV is supported")
+        channels = wav.getnchannels()
+        resampler = Resampler(wav.getframerate())
+        frames_per_chunk = int(wav.getframerate() * CHUNK_SECONDS)
+        events = []
+        while raw := wav.readframes(frames_per_chunk):
+            samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
+            events += engine.accept(resampler.process(to_mono(samples, channels, ALL_CHANNELS)))
+        events += engine.accept(resampler.flush())
+    return events + engine.finish()
+
+
+def _fail(message: str) -> int:
+    write_report(message, sys.stderr)
+    return 1
+
+
+def _decode_command(wav_path: Path, model_folder: Path | None, out: Path | None) -> int:
+    spec = models.load_model_spec()
+    folder = model_folder or models.model_dir(spec)
+    if not wav_path.is_file():
+        return _fail(f"WAV file not found: {wav_path}")
+    missing = [file.local_name for file in spec.files if not (folder / file.local_name).is_file()]
+    if missing:
+        return _fail(f"Model files missing in {folder}: {', '.join(missing)}")
+    engine = SherpaTransducerEngine(spec, folder, PC_AUDIO)
+    try:
+        events = decode_wav(wav_path, engine)
+    except (wave.Error, ValueError, EOFError) as error:
+        return _fail(f"Cannot read {wav_path.name}: {error}")
+    finals = [event for event in events if event.kind == FINAL]
+    write_report("\n".join(f"[{e.start:6.2f} - {e.end:6.2f}] {e.text}" for e in finals), sys.stdout)
+    if out:
+        out.write_text("".join(f"{event.text}\n" for event in finals), encoding="utf-8")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="realtime-subtitles", description="Live bilingual subtitles.")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--decode-wav", type=Path, metavar="WAV", help="decode a 16-bit PCM WAV file")
+    mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
+    parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
+    parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
+    args = parser.parse_args(argv)
+    if args.capture_test is not None:
+        report, code = capture_command(args.capture_test)
+        write_report(report, sys.stdout)
+        return code
+    return _decode_command(args.decode_wav, args.model_dir, args.out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
