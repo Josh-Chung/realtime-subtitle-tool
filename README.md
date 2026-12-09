@@ -6,8 +6,9 @@ translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
 > **Status: early build -- not usable yet.** The specification, the default
-> settings and the project setup are done; the app itself is built through
-> six milestones (see [Roadmap](#roadmap)). Everything below describes what
+> settings, the project setup and milestone M1 (capture, recognition and a
+> packaged app that decodes a test recording) are done; the app is built
+> through six milestones (see [Roadmap](#roadmap)). Everything below describes what
 > version 1 will do; none of it works yet.
 
 ## What it will do
@@ -56,7 +57,7 @@ tested rule during the build:
 
 | Milestone | Delivers | Status |
 |---|---|---|
-| M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Not started |
+| M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Done (2026-12-09) |
 | M2 | PC test: the recognition model chosen on real hardware | Not started |
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Not started |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Not started |
@@ -115,6 +116,33 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
 4. Turn on the privacy guard once per clone: `git config core.hooksPath scripts/hooks`.
+5. Download the default recognition model (about 615 MB) into your models
+   folder. The app downloads it by itself from milestone M6; the file names,
+   sizes and SHA-256 pins are in
+   [`models.toml`](src/realtime_subtitles/recognition/models.toml). In Git Bash:
+
+   ```sh
+   M="$LOCALAPPDATA/RealtimeSubtitles/models/x-asr-zh-en-480ms" && mkdir -p "$M"
+   for f in encoder-480ms.onnx decoder-480ms.onnx joiner-480ms.onnx tokens.txt; do
+     curl -fL -o "$M/$f" "https://huggingface.co/GilgameshWind/X-ASR-zh-en/resolve/689ff18c584d29910da37b6fe904db0c1489c9d1/deployment/models/chunk-480ms-model/$f"
+   done
+   ```
+
+6. Decode the test WAV, and capture PC audio and the microphone for 10
+   seconds (play something while it runs, or PC audio counts no frames):
+
+   ```sh
+   .venv/Scripts/python -m realtime_subtitles.app.main --decode-wav tests/fixtures/zh_en_librivox.wav
+   .venv/Scripts/python -m realtime_subtitles.app.main --capture-test 10
+   ```
+
+7. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
+   the Windows Sandbox feature first; it needs Windows Pro or Enterprise):
+
+   ```sh
+   .venv/Scripts/pyinstaller --noconfirm --distpath build/dist --workpath build/work packaging/realtime_subtitles.spec
+   .venv/Scripts/python packaging/sandbox_gate.py
+   ```
 
 To add a package: record its license in `docs/third-party-licenses.md`
 first, add it to `requirements.in` (or `requirements-dev.in`), and recompile
