@@ -58,7 +58,7 @@ tested rule during the build:
 | Milestone | Delivers | Status |
 |---|---|---|
 | M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Done (2026-12-09) |
-| M2 | PC test: the recognition model chosen on real hardware | Not started |
+| M2 | PC test: the recognition model chosen on real hardware | In progress |
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Not started |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Not started |
 | M5 | Subtitle window, tray, settings and saved files | Not started |
@@ -144,6 +144,17 @@ Windows 10 22H2 or Windows 11, x64.
    picks another folder).
    It reports each file's peak level and flags a nearly silent one: record
    5 seconds while speaking first, to check the input channel and the gain.
+
+   The PC test itself (milestone M2) needs the shortlist's model files (each
+   with its source and pin in `models.toml`) and the public test slice: put
+   ASCEND's test file in the data folder's `test-sets/ascend/`, then run
+
+   ```sh
+   .venv/Scripts/python tools/make_ascend_slice.py
+   .venv/Scripts/python -m realtime_subtitles.pctest
+   ```
+
+   Results are summed up in [docs/pc-test-report.md](docs/pc-test-report.md).
 
 7. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
    the Windows Sandbox feature first; it needs Windows Pro or Enterprise):
