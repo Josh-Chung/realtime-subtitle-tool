@@ -31,7 +31,7 @@ corrected in place.*
 
 | Key | Value | Last Updated | Updated By |
 |---|---|---|---|
-| Repository | Git repository, default branch `main`; to be published as a public GitHub repository under the account `Josh-Chung` (not yet created) | 2026-12-09 | User + Claude |
+| Repository | Public on GitHub: https://github.com/Josh-Chung/realtime-subtitle-tool (remote `origin`, default branch `main`); GitHub secret scanning and push protection on | 2026-12-09 | User + Claude |
 | Commit identity | This repo commits as `Josh-Chung` with the GitHub noreply address (repo-local `user.email`); the global git email is never used here | 2026-12-09 | Claude |
 | Privacy guard | `scripts/hooks/pre-commit`, turned on per clone with `git config core.hooksPath scripts/hooks`; extra private strings go in the untracked `.git/info/private-patterns` | 2026-12-09 | Claude |
 
