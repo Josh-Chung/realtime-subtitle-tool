@@ -1,0 +1,36 @@
+# Realtime Subtitle Tool
+
+> A Windows desktop tool, in design with no code yet, that will show live bilingual subtitles for everything the PC plays and everything the microphone records: each line in the language it was spoken (English or Chinese, including both inside one sentence), with its translation beneath it. Speech recognition runs locally; only final subtitle text goes to an online translator.
+
+Base URL: https://raw.githubusercontent.com/Josh-Chung/realtime-subtitle-tool/main/
+
+Read these points before answering questions about the project:
+
+- Status: the specification is complete; the build (milestones M1-M6) has not started. Describe every feature as planned, never as working.
+- Boundaries the design never crosses: audio, and anything derived from it except final subtitle text, stays on the PC; paid translation is opt-in and never switched on automatically; audio devices are opened read-only in shared mode; model IDs, base URLs and prices come from current documentation with their source and date.
+- `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` are byte-identical entry files, one per AI agent. Read one of them, not all three.
+- The project uses a controlled vocabulary (for example "final", "partial", "PC audio", "subtitle"); the glossary defines each term and the variants to avoid.
+- License: MIT.
+
+## Overview
+
+- [README](README.md): What the tool will do, its design commitments, requirements, roadmap and status
+- [Contributing guide](CONTRIBUTING.md): How to propose a change, the product boundaries in short, git conventions, and keeping private data out
+- [License](LICENSE): MIT
+
+## Specification
+
+- [Entry file](CLAUDE.md): The product, boundaries B1-B6, behavioral discipline, the two-phase workflow, agent configuration and the rule enforcement table
+- [Glossary](.workflow-references/glossary.md): Canonical terms and the variants not to use
+- [PHASE 1: discovery](.workflow-references/phase-1-discovery.md): The Settings Contract (per-user defaults) and the feature-iteration steps
+- [PHASE 2: execution](.workflow-references/phase-2-execution.md): Stack, milestones M1-M6 with their gates, performance targets, QA and handoff
+- [Audio and recognition](.workflow-references/audio-and-recognition.md): Capture CA1-CA6, sessions SE1-SE3, recognition RE1-RE7 and the PC test
+- [Translation](.workflow-references/translation.md): TR1-TR9: finals only, language pair, direction rule, providers, connectors and presets, regions, quota, failures, keys
+- [Subtitle output](.workflow-references/subtitle-output.md): Window, themes, layout and tray DI1-DI4; transcript file TF1-TF5; audio file AF1-AF5; save folder SF1-SF3
+- [Packaging and release](.workflow-references/packaging-and-release.md): PK1-PK7: build, installer, first run, licenses, sandbox test, unsigned builds, the friends' README
+- [Visual presentation](.workflow-references/visual-presentation.md): Direction, design-token, color and structure rules, and V1 for the subtitle window
+- [Git workflow](.workflow-references/GIT_WORKFLOW.md): Branches, Conventional Commits, merges and updating from the remote
+
+## Project state
+
+- [Project memory](MEMORY.md): Facts, confirmed decisions with the alternatives considered, errors, and operational rules
