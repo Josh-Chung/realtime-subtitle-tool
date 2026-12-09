@@ -1,0 +1,165 @@
+# Data flow diagram
+
+How sound becomes subtitles, and where each piece of data may go. This is a
+**living document** (`phase-2-execution.md` Step 1): update it in the same
+change whenever a stream, a thread, a state transition or a threshold
+changes. Rule IDs point to `.workflow-references/`.
+
+Architecture decisions behind it (MEMORY.md Decision Memory, 2026-12-09):
+threads in one process, a Qt-free core, and a thin Qt adapter on the GUI
+thread.
+
+## Streams, threads and data
+
+Each box with a dashed border is one thread. Audio never crosses the
+**network boundary**; only final subtitle text does (B1).
+
+```mermaid
+flowchart LR
+    subgraph DEV["Windows audio devices (read-only, shared mode, CA3)"]
+        OUT["Default output device"]
+        MIC["Chosen microphone"]
+    end
+
+    subgraph CAP_PC["Capture thread: PC audio"]
+        LB["WASAPI loopback, blocking reads"]
+        WD["Silence watchdog (CA4)"]
+        CV1["To 16 kHz mono"]
+    end
+
+    subgraph CAP_MIC["Capture thread: microphone"]
+        RD["Blocking reads"]
+        CH["Input channel: 1, 2 or both (CA2)"]
+        CV2["To 16 kHz mono"]
+    end
+
+    Q1[["PC audio queue (backlog, RE7)"]]
+    Q2[["Microphone audio queue (backlog, RE7)"]]
+
+    subgraph REC_PC["Recognizer thread: PC audio"]
+        E1["Engine interface (RE1)"]
+    end
+
+    subgraph REC_MIC["Recognizer thread: microphone"]
+        E2["Engine interface (RE1)"]
+    end
+
+    subgraph COORD["Coordinator thread"]
+        EG{"Echo guard (CA6): microphone finals only"}
+        CLK["Session clock (SE2)"]
+        STORE["Subtitle store"]
+    end
+
+    subgraph TRQ["Translator thread"]
+        TQ[["Finals queue"]]
+        DIR["Direction rule (TR3)"]
+        QU["Quota (TR7) and retries (TR8)"]
+    end
+
+    subgraph NET["Network boundary: final text only (B1)"]
+        MS["Microsoft Translator (default, TR4)"]
+        CL["Claude connector (opt-in, TR5)"]
+        OA["OpenAI-compatible connector (opt-in, TR5)"]
+    end
+
+    subgraph WR["Writer thread"]
+        ORD["Spoken-order buffer (TF5)"]
+        TXT["Transcript file: TXT / SRT (TF1-TF4)"]
+        MIX["Mixer, never clips (AF2)"]
+        MP3["Audio file: MP3 (AF1-AF5)"]
+    end
+
+    subgraph GUI["Qt GUI thread"]
+        AD["Qt adapter: QTimer drains the UI queue"]
+        WIN["Subtitle window, tray, settings"]
+    end
+
+    OUT --> LB --> WD --> CV1 --> Q1 --> E1
+    MIC --> RD --> CH --> CV2 --> Q2 --> E2
+    E1 -- "partials and finals" --> STORE
+    E2 -- "partials and finals" --> EG
+    STORE -. "PC finals and the open PC partial, last 5 s" .-> EG
+    EG -- "kept" --> STORE
+    EG -. "dropped: never shown, translated or saved" .-> X(("discarded"))
+    CLK --> STORE
+    STORE -- "finals only (TR1)" --> TQ --> DIR --> QU
+    QU -- "final text" --> MS
+    QU -- "final text" --> CL
+    QU -- "final text" --> OA
+    MS & CL & OA -- "translation line" --> QU
+    QU -- "translated or not translated" --> STORE
+    STORE -- "partials, finals, translations, status marks" --> AD --> WIN
+    STORE -- "finals with their translations (saving on)" --> ORD --> TXT
+    CV1 -- "16 kHz copy (saving on)" --> MIX
+    CV2 -- "16 kHz copy (saving on)" --> MIX
+    MIX --> MP3
+```
+
+What each path carries, and what it never carries:
+
+| Path | Carries | Never carries |
+|---|---|---|
+| Device to capture thread | Audio, at the device's own format | Any change to the device (CA3) |
+| Capture to recognizer | 16 kHz mono audio in bounded queues; queue length is the backlog (RE7) | -- |
+| Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1) | -- |
+| Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped finals, audio |
+| Translator to network | The final's text plus the last three finals as marked context (TR5) | Audio, partials, keys in logs (TR9) |
+| Coordinator to writer | Finals with their translation or "not translated" mark (TF5) | Partials, echo-dropped finals |
+| Capture to mixer | The 16 kHz copies, silence where a source delivers nothing (AF3) | -- |
+| Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
+| Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |
+
+## State machines
+
+### Session (SE1-SE3)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Stopped: app starts (no device held)
+    Stopped --> Running: Start (tray, window, hotkey)
+    Running --> Stopping: Stop or quit
+    Stopping --> Stopped: open sentence made final, translations waited at most 5 s, files closed, devices released
+```
+
+### Device, per stream (CA3, CA5)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: session starts
+    Open --> Busy: another program holds the device
+    Busy --> Open: retry every few seconds succeeds
+    Open --> Disconnected: device unplugged
+    Disconnected --> Open: device returns (within about 2 s)
+    Open --> Open: Windows default changes, reopened within about 2 s
+    Open --> [*]: session stops
+    Busy --> [*]: session stops
+    Disconnected --> [*]: session stops
+```
+
+### Translation of one final (TR7, TR8, SE3)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: final passes the echo guard
+    Pending --> Translated: provider returns the translation line
+    Pending --> NotTranslated: 3 attempts failed or timed out
+    Pending --> NotTranslated: quota paused (no request sent)
+    Pending --> NotTranslated: Stop, still pending after 5 s
+    Translated --> [*]
+    NotTranslated --> [*]
+```
+
+### Quota, per provider per month (TR7, B2)
+
+```mermaid
+stateDiagram-v2
+    [*] --> OK
+    OK --> Warned: 90% of the monthly limit used
+    Warned --> Paused: limit reached (403)
+    OK --> Paused: limit reached (403)
+    Paused --> OK: month resets
+    note right of Paused
+        Translation pauses with a notice; original lines continue.
+        Never switches to a paid provider by itself (B2).
+    end note
+```
