@@ -1,0 +1,91 @@
+# Realtime Subtitle Tool
+
+Live bilingual subtitles for everything your Windows PC plays and everything
+your microphone hears: each line in the language it was spoken, with its
+translation beneath it. Built for English and Chinese, including both inside
+one sentence.
+
+> **Status: in design -- no code yet.** The full specification is written and
+> the build runs through six milestones (see [Roadmap](#roadmap)). Everything
+> below describes what version 1 will do; none of it works yet.
+
+## What it will do
+
+- **Two sources, two streams.** PC audio (captured with WASAPI loopback --
+  Windows' way of recording what the PC plays) and one microphone, as two
+  independent streams that only listen.
+- **Local recognition.** Speech recognition runs on your PC, free and
+  streaming. The model is chosen by a PC test on your own hardware.
+- **Online translation.** Microsoft Translator's free tier by default. Paid AI
+  translation -- Claude, or any OpenAI-compatible service (GPT, Grok, DeepSeek,
+  a custom one) -- only as a switch you turn on.
+- **A floating subtitle window.** Always on top: the original line with its
+  translation line beneath, scrolling up. Movable, resizable, themed.
+- **Sessions and saved files.** A session runs from Start to Stop. A
+  transcript file (plain text or SRT) and an audio file (MP3) are optional,
+  off by default, and go to a save folder you pick.
+- **Easy to share.** A per-user Windows installer that runs without Python.
+  Each user enters their own key.
+
+## Design commitments
+
+Privacy and control are part of the specification, and each one becomes a
+tested rule during the build:
+
+- **Audio stays on your PC.** Recognition is local. Only finals -- the fixed
+  text of each finished sentence -- go to the translator you chose. No cloud
+  recognition, no telemetry.
+- **Nothing from speech is saved unless you turn saving on.** Logs and crash
+  reports never hold subtitle text.
+- **Keys stay in Windows Credential Manager** -- never in config files, logs,
+  transcript files or crash reports.
+- **Paid translation is opt-in.** When the free quota runs out, translation
+  pauses with a notice while the original lines continue. The tool never
+  switches to a paid provider by itself.
+- **Devices are read-only.** Shared mode only. The tool never changes a sample
+  rate, a volume or Windows' default devices.
+
+## Requirements (planned)
+
+- Windows 10 22H2 or Windows 11, x64
+- An internet connection for translation and the first-run model download
+- A Microsoft Translator free-tier key for translation
+
+## Roadmap
+
+| Milestone | Delivers | Status |
+|---|---|---|
+| M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Not started |
+| M2 | PC test: the recognition model chosen on real hardware | Not started |
+| M3 | Live pipeline: two streams, sessions, device changes, echo guard | Not started |
+| M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Not started |
+| M5 | Subtitle window, tray, settings and saved files | Not started |
+| M6 | Release: installer, first-run model download, Test my PC | Not started |
+
+Left out of version 1 on purpose: karaoke word timing, languages beyond
+English and Chinese, auto-update, code signing, macOS and Linux, telling
+speakers apart within one source, and a GPU path.
+
+## How this project is built
+
+This project is built by AI coding agents working to a written specification,
+with a human owner making the decisions.
+
+- **Entry files** -- [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md) and
+  [`GEMINI.md`](GEMINI.md) are byte-identical, one per agent (Claude, Codex,
+  Gemini). They hold the product, its boundaries and the workflow.
+- **Companion files** -- [`.workflow-references/`](.workflow-references/)
+  holds the detailed rules: capture and recognition, translation, subtitle
+  output, packaging, visual presentation, git, and the
+  [glossary](.workflow-references/glossary.md).
+- **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
+  with the alternatives considered, and lessons learned.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Third-party libraries and models keep their own licenses;
+each release will list them in the third-party notices shipped with the app.
