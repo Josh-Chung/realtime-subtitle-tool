@@ -12,7 +12,10 @@ thread.
 ## Streams, threads and data
 
 Each box with a dashed border is one thread. Audio never crosses the
-**network boundary**; only final subtitle text does (B1).
+**network boundary**; only final subtitle text does (B1). A capture thread
+never uses audio callbacks and never waits inside a read: it takes the frames
+already there, or sleeps 10 ms, because WASAPI loopback delivers nothing while
+nothing plays (`audio/capture.py`).
 
 ```mermaid
 flowchart LR
@@ -22,13 +25,13 @@ flowchart LR
     end
 
     subgraph CAP_PC["Capture thread: PC audio"]
-        LB["WASAPI loopback, blocking reads"]
+        LB["WASAPI loopback, reads without callbacks"]
         WD["Silence watchdog (CA4)"]
         CV1["To 16 kHz mono"]
     end
 
     subgraph CAP_MIC["Capture thread: microphone"]
-        RD["Blocking reads"]
+        RD["Reads without callbacks"]
         CH["Input channel: 1, 2 or both (CA2)"]
         CV2["To 16 kHz mono"]
     end

@@ -1,12 +1,12 @@
 # Realtime Subtitle Tool
 
-> A Windows desktop tool, in design with no code yet, that will show live bilingual subtitles for everything the PC plays and everything the microphone records: each line in the language it was spoken (English or Chinese, including both inside one sentence), with its translation beneath it. Speech recognition runs locally; only final subtitle text goes to an online translator.
+> A Windows desktop tool, in early build and not usable yet, that will show live bilingual subtitles for everything the PC plays and everything the microphone records: each line in the language it was spoken (English or Chinese, including both inside one sentence), with its translation beneath it. Speech recognition runs locally; only final subtitle text goes to an online translator.
 
 Base URL: https://raw.githubusercontent.com/Josh-Chung/realtime-subtitle-tool/main/
 
 Read these points before answering questions about the project:
 
-- Status: the specification, the Settings Contract and the project setup (Python 3.12 environment, hashed lock files, start-up self-check) are complete; milestone M1, the packaged skeleton, is next. Describe every feature as planned, never as working.
+- Status: milestone M1, the packaged skeleton, is built: capture of both sources, the engine interface with the default model (X-ASR-zh-en, 480 ms), and a one-folder exe that decodes the test WAV in a clean Windows Sandbox. M2, the PC test, is next.
 - Boundaries the design never crosses: audio, and anything derived from it except final subtitle text, stays on the PC; paid translation is opt-in and never switched on automatically; audio devices are opened read-only in shared mode; model IDs, base URLs and prices come from current documentation with their source and date.
 - `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` are byte-identical entry files, one per AI agent. Read one of them, not all three.
 - The project uses a controlled vocabulary (for example "final", "partial", "PC audio", "subtitle"); the glossary defines each term and the variants to avoid.
@@ -37,4 +37,7 @@ Read these points before answering questions about the project:
 - [Default settings](config/defaults.toml): The Settings Contract as the values the app loads; no keys, no device names
 - [Data flow diagram](docs/data_flow_diagram.md): Threads, what each data path may and may not carry, the network boundary, and the session, device, translation and quota state machines
 - [Third-party licenses](docs/third-party-licenses.md): Every library, model and tool with its license and source, recorded before it is added
+- [Recognition models](src/realtime_subtitles/recognition/models.toml): The model list as configuration: names, licenses, sources and each file's size and SHA-256 pin
+- [Test fixtures](tests/fixtures/README.md): Where the public-domain test WAV comes from, its license, how to rebuild it, and what the model decodes
+- [Build recipe](packaging/realtime_subtitles.spec): The PyInstaller one-folder build; models are never bundled
 - [Project memory](MEMORY.md): Facts, confirmed decisions with the alternatives considered, errors, and operational rules

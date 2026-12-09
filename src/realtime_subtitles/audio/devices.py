@@ -17,6 +17,8 @@ class AudioDevice:
 
     kind is LOOPBACK (a playback device captured as PC audio) or INPUT (a
     recording device). is_default marks Windows' default for that kind.
+    index is the number used to open it now; it changes when devices are
+    plugged in, so a saved choice is always the name (CA1).
     """
 
     name: str
@@ -24,6 +26,7 @@ class AudioDevice:
     channels: int
     sample_rate: int
     is_default: bool
+    index: int
 
     @property
     def display_name(self) -> str:
@@ -31,6 +34,19 @@ class AudioDevice:
         if self.name.endswith(LOOPBACK_SUFFIX):
             return self.name[: -len(LOOPBACK_SUFFIX)]
         return self.name
+
+
+def find_device(devices: list[AudioDevice], kind: str, name: str) -> AudioDevice | None:
+    """The device of this kind with this name, found afresh each time (CA1).
+
+    An empty name means Windows' default of that kind (else the first one).
+    A named device that is gone returns None: it is reported as disconnected,
+    never swapped for another device (CA5).
+    """
+    of_kind = [device for device in devices if device.kind == kind]
+    if name:
+        return next((device for device in of_kind if device.display_name == name), None)
+    return next((device for device in of_kind if device.is_default), of_kind[0] if of_kind else None)
 
 
 def list_wasapi_devices() -> list[AudioDevice]:
@@ -61,6 +77,7 @@ def list_wasapi_devices() -> list[AudioDevice]:
                     channels=int(info["maxInputChannels"]),
                     sample_rate=int(info["defaultSampleRate"]),
                     is_default=is_default,
+                    index=int(info["index"]),
                 )
             )
         return devices
