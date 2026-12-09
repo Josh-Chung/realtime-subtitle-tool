@@ -50,9 +50,9 @@ def _decode_command(wav_path: Path, model_folder: Path | None, out: Path | None)
     folder = model_folder or models.model_dir(spec)
     if not wav_path.is_file():
         return _fail(f"WAV file not found: {wav_path}")
-    missing = [file.local_name for file in spec.files if not (folder / file.local_name).is_file()]
-    if missing:
-        return _fail(f"Model files missing in {folder}: {', '.join(missing)}")
+    problems = models.check_files(spec, folder)
+    if problems:
+        return _fail(f"Model files in {folder} are not usable: {'; '.join(problems)}")
     engine = SherpaTransducerEngine(spec, folder, PC_AUDIO)
     try:
         events = decode_wav(wav_path, engine)

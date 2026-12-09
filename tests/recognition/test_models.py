@@ -1,6 +1,8 @@
 """The model list is configuration, read from models.toml (RE1, RE5)."""
 
+import hashlib
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -28,3 +30,30 @@ def test_an_unknown_model_is_refused_by_name():
 def test_model_files_are_found_in_the_users_models_folder(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert models.model_dir(models.load_model_spec()) == tmp_path / "RealtimeSubtitles" / "models" / "x-asr-zh-en-480ms"
+
+
+def tiny_model(folder):
+    """The default model's entry with four 3-byte files, pinned like the real ones."""
+    files = []
+    for role in ("encoder", "decoder", "joiner", "tokens"):
+        data = role[:3].encode()
+        (folder / f"{role}.bin").write_bytes(data)
+        files.append(models.ModelFile(role, f"remote/{role}", f"{role}.bin", len(data), hashlib.sha256(data).hexdigest()))
+    return replace(models.load_model_spec(), files=tuple(files))
+
+
+def test_intact_model_files_pass_their_check(tmp_path):
+    assert models.check_files(tiny_model(tmp_path), tmp_path) == []
+
+
+def test_a_model_file_with_one_byte_changed_is_refused(tmp_path):
+    spec = tiny_model(tmp_path)
+    (tmp_path / "encoder.bin").write_bytes(b"enX")
+    assert models.check_files(spec, tmp_path) == ["encoder.bin: SHA-256 does not match its pin"]
+
+
+def test_a_missing_or_cut_short_file_is_named(tmp_path):
+    spec = tiny_model(tmp_path)
+    (tmp_path / "decoder.bin").unlink()
+    (tmp_path / "joiner.bin").write_bytes(b"jo")
+    assert models.check_files(spec, tmp_path) == ["decoder.bin: missing", "joiner.bin: 2 bytes, expected 3"]

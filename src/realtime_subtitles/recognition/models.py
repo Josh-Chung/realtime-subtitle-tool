@@ -1,5 +1,6 @@
 """The recognition models the app knows, read from models.toml (RE1, RE5)."""
 
+import hashlib
 import os
 import tomllib
 from dataclasses import dataclass
@@ -58,3 +59,23 @@ def load_model_spec(key: str | None = None) -> ModelSpec:
 def model_dir(spec: ModelSpec) -> Path:
     """The model's folder in the user's own profile, outside the app (RE5)."""
     return Path(os.environ["LOCALAPPDATA"]) / "RealtimeSubtitles" / "models" / spec.key
+
+
+def check_files(spec: ModelSpec, folder: Path) -> list[str]:
+    """Every problem with the model's files; empty when all match their pins (RE5).
+
+    The size is compared first, since it is free; the SHA-256 then catches a
+    file whose bytes changed but whose length did not.
+    """
+    problems = []
+    for file in spec.files:
+        path = folder / file.local_name
+        if not path.is_file():
+            problems.append(f"{file.local_name}: missing")
+        elif (size := path.stat().st_size) != file.size:
+            problems.append(f"{file.local_name}: {size} bytes, expected {file.size}")
+        else:
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != file.sha256:
+                    problems.append(f"{file.local_name}: SHA-256 does not match its pin")
+    return problems
