@@ -34,6 +34,9 @@ corrected in place.*
 | Repository | Public on GitHub: https://github.com/Josh-Chung/realtime-subtitle-tool (remote `origin`, default branch `main`); GitHub secret scanning and push protection on | 2026-12-09 | User + Claude |
 | Commit identity | This repo commits as `Josh-Chung` with the GitHub noreply address (repo-local `user.email`); the global git email is never used here | 2026-12-09 | Claude |
 | Privacy guard | `scripts/hooks/pre-commit`, turned on per clone with `git config core.hooksPath scripts/hooks`; extra private strings go in the untracked `.git/info/private-patterns` | 2026-12-09 | Claude |
+| Dev PC | Windows 11 Pro (build 26300), Intel Core i7-8550U with 8 logical cores (the spec's design target), 15.9 GB RAM, about 15 GB free on C: | 2026-12-09 | Claude |
+| Python | 3.11.5 is the default (3.7 also present); the stack needs 3.12, not yet installed | 2026-12-09 | Claude |
+| Audio devices | Windows default for recording and playback: Focusrite USB Audio. Recording endpoint "Analogue 1 + 2": 2 channels (Input 1, Input 2), 48 kHz, 24-bit. Also present: Realtek mic array (2 ch) and Intel display audio (playback, default for calls). Documents is local, not synced by OneDrive | 2026-12-09 | Claude |
 
 ## Decision Memory
 
@@ -45,6 +48,10 @@ corrected in place.*
 | Default branch `main` | User preference | `master` (git's default on this PC; `init.defaultBranch` unset) | 2026-12-09 | Claude | Active |
 | Publish the repository as open source on GitHub, with private data kept out of every tracked file and every commit | User request | A private repository | 2026-12-09 | Claude | Active |
 | License: MIT, copyright holder `Josh-Chung` | Shortest and best-known; no planned dependency constrains the app's own license (a blind second opinion checked each one on 2026-12-09 and also picked MIT, rated close). The LGPL duties of PySide6/Qt and the MP3 encoder apply whatever the license (PK4). Watch: one GPL-only Qt module would force GPL-3.0 -- check each module's license before importing it (B5) | Apache-2.0 (runner-up: explicit patent grant, matches sherpa-onnx and others), MPL-2.0, GPL-3.0-or-later | 2026-12-09 | Claude | Active |
+| Settings Contract confirmed: every default as listed in `docs/requirements.md`, microphone on Input 1 (values in `config/defaults.toml`) | User review after the start-up self-checks | Changing individual rows (offered row by row) | 2026-12-09 | Claude | Active |
+| Concurrency: threads in one process; capture uses blocking reads, never PyAudioWPatch callbacks | sherpa-onnx releases the GIL in decode calls and PyAudioWPatch in blocking reads (source checked 2026-12-09), so both streams run in parallel without two copies of the runtime and model. Flip: if a device change (CA5) needs a PortAudio restart that interrupts the healthy stream for more than about 2 s, move only capture into a helper process | One process per stream; an asyncio core | 2026-12-09 | Claude (blind second opinion agreed, clear) | Active |
+| Python 3.12 from python.org, per-user; uv (its own copy) locks hashed requirements with `python-preference = only-system` | The standard Windows build carries the least packaging risk with PyInstaller; uv gives one tool for the venv and the hashed lock, and the lock stays installable with plain pip | uv-managed Python (python-build-standalone; the close runner-up); pip-tools; Poetry | 2026-12-09 | Claude (user chose the interpreter source) | Active |
+| A Qt-free core plus a thin Qt adapter (a GUI-thread QTimer drains a queue and emits signals) | Most milestone gates are headless pytest checks; the M1 sandbox exe and Test my PC reuse the core without a window | Core objects as QObjects using signals directly | 2026-12-09 | Claude (blind second opinion agreed, clear) | Active |
 
 ## Error Memory
 
