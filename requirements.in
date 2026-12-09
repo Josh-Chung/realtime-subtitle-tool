@@ -1,0 +1,9 @@
+# App dependencies, added when a milestone needs them.
+# Record each package's license in docs/third-party-licenses.md BEFORE adding
+# it here (B5). Compile the hashed lock file (PK1) with:
+#   uv pip compile requirements.in --generate-hashes --python-version 3.12 --python-platform x86_64-pc-windows-msvc -o requirements.txt
+
+# M1: capture (WASAPI loopback included) and recognition
+PyAudioWPatch
+sherpa-onnx
+numpy

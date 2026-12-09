@@ -1,0 +1,10 @@
+# Tests and packaging. Never shipped, except PyInstaller's bootloader inside
+# the exe (its license exception allows that).
+# Compile with:
+#   uv pip compile requirements-dev.in --generate-hashes --python-version 3.12 --python-platform x86_64-pc-windows-msvc -o requirements-dev.txt
+
+# Keep the app's pinned versions in the dev environment too
+-c requirements.txt
+
+pytest
+pyinstaller

@@ -1,0 +1,34 @@
+[build-system]
+# Only used to install this project into .venv in editable mode, with the
+# setuptools already installed from the hashed requirements-dev.txt:
+#   uv pip install --python .venv --no-deps --no-build-isolation -e .
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "realtime-subtitles"
+version = "0.1.0"
+description = "Live bilingual subtitles for Windows PC audio and the microphone"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+
+# Dependencies are not listed here. They live in requirements.in (app) and
+# requirements-dev.in (tests, packaging), compiled with hashes into
+# requirements.txt and requirements-dev.txt (packaging-and-release.md PK1).
+# Each package's license is recorded in docs/third-party-licenses.md before it
+# is added (B5).
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv]
+# Use the python.org 3.12 on this PC; never download a uv-managed Python
+# (MEMORY.md Decision Memory, 2026-12-09).
+python-preference = "only-system"
+python-downloads = "never"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --import-mode=importlib"
