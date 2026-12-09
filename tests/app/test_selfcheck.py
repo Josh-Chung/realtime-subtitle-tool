@@ -10,10 +10,10 @@ import io
 from realtime_subtitles.app import selfcheck
 from realtime_subtitles.audio.devices import AudioDevice
 
-SPEAKERS_LOOPBACK = AudioDevice("Speakers (Interface) [Loopback]", "loopback", 2, 48000, True)
-HDMI_LOOPBACK = AudioDevice("Monitor (HDMI) [Loopback]", "loopback", 2, 48000, False)
-INTERFACE_IN = AudioDevice("Analogue 1 + 2 (Interface)", "input", 2, 48000, True)
-LAPTOP_MIC = AudioDevice("Microphone Array (Laptop)", "input", 2, 48000, False)
+SPEAKERS_LOOPBACK = AudioDevice("Speakers (Interface) [Loopback]", "loopback", 2, 48000, True, 1)
+HDMI_LOOPBACK = AudioDevice("Monitor (HDMI) [Loopback]", "loopback", 2, 48000, False, 2)
+INTERFACE_IN = AudioDevice("Analogue 1 + 2 (Interface)", "input", 2, 48000, True, 3)
+LAPTOP_MIC = AudioDevice("Microphone Array (Laptop)", "input", 2, 48000, False, 4)
 
 
 def test_python_312_passes():

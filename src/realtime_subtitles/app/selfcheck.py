@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice, list_wasapi_devices
+from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice, find_device, list_wasapi_devices
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -45,12 +45,6 @@ def check_python(version: tuple[int, ...]) -> CheckResult:
     )
 
 
-def _default_of(devices: list[AudioDevice], kind: str) -> AudioDevice | None:
-    """Windows' default device of one kind, else the first of that kind."""
-    of_kind = [device for device in devices if device.kind == kind]
-    return next((device for device in of_kind if device.is_default), of_kind[0] if of_kind else None)
-
-
 def _describe_channels(count: int) -> str:
     """Name the inputs the user can pick from (CA2)."""
     if count == 2:
@@ -60,7 +54,7 @@ def _describe_channels(count: int) -> str:
 
 def check_pc_audio(devices: list[AudioDevice]) -> CheckResult:
     """Pass when a playback device can be captured through loopback (CA1)."""
-    device = _default_of(devices, LOOPBACK)
+    device = find_device(devices, LOOPBACK, "")
     if device is None:
         return CheckResult(
             "PC audio",
@@ -73,7 +67,7 @@ def check_pc_audio(devices: list[AudioDevice]) -> CheckResult:
 
 def check_microphone(devices: list[AudioDevice]) -> CheckResult:
     """Pass when a recording device exists; name it and its inputs (CA1, CA2)."""
-    device = _default_of(devices, INPUT)
+    device = find_device(devices, INPUT, "")
     if device is None:
         return CheckResult(
             "Microphone",
