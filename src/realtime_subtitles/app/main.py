@@ -3,6 +3,7 @@
 --decode-wav decodes a WAV file; the clean-sandbox test runs it on the test
 WAV (packaging-and-release.md PK5). --capture-test captures both sources for
 a few seconds and counts their frames (the milestone M1 gate on the PC).
+--record saves both sources as WAV files for the PC test (RE4).
 """
 
 import argparse
@@ -13,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from realtime_subtitles.app.capture_test import capture_command
+from realtime_subtitles.app.record import DEFAULT_FOLDER, record_command
 from realtime_subtitles.app.selfcheck import write_report
 from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
 from realtime_subtitles.recognition import models
@@ -68,11 +70,18 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--decode-wav", type=Path, metavar="WAV", help="decode a 16-bit PCM WAV file")
     mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
+    mode.add_argument("--record", type=float, metavar="SECONDS", help="record both sources to WAV files for the PC test")
     parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
     parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
+    parser.add_argument("--record-dir", type=Path, default=DEFAULT_FOLDER, help="folder for --record (default: %(default)s)")
     args = parser.parse_args(argv)
     if args.capture_test is not None:
         report, code = capture_command(args.capture_test)
+        write_report(report, sys.stdout)
+        return code
+    if args.record is not None:
+        write_report(f"Recording for {args.record:g} s into {args.record_dir.resolve()} (Ctrl+C stops early) ...", sys.stdout)
+        report, code = record_command(args.record, args.record_dir)
         write_report(report, sys.stdout)
         return code
     return _decode_command(args.decode_wav, args.model_dir, args.out)

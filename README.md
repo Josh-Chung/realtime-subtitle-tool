@@ -136,6 +136,11 @@ Windows 10 22H2 or Windows 11, x64.
    .venv/Scripts/python -m realtime_subtitles.app.main --capture-test 10
    ```
 
+   For the PC test, `--record SECONDS` saves both sources as WAV files in
+   the gitignored `private/pc-test/` folder (`--record-dir` picks another).
+   It reports each file's peak level and flags a nearly silent one: record
+   5 seconds while speaking first, to check the input channel and the gain.
+
 7. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
    the Windows Sandbox feature first; it needs Windows Pro or Enterprise):
 
