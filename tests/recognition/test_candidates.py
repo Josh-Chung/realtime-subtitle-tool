@@ -1,6 +1,6 @@
 """The PC-test candidates behind the one engine interface (RE1, RE3)."""
 
-import os
+import threading
 import wave
 from pathlib import Path
 
@@ -9,8 +9,8 @@ import pytest
 
 from realtime_subtitles.audio.convert import Resampler
 from realtime_subtitles.recognition import models
-from realtime_subtitles.recognition.engine import FINAL, PARTIAL, PC_AUDIO
-from realtime_subtitles.recognition.sherpa_engine import create_engine, language_of
+from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO
+from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine, create_engine, create_engines, language_of
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "zh_en_librivox.wav"
 
@@ -53,3 +53,34 @@ def test_candidate_3_decodes_phrase_by_phrase_with_a_language_per_phrase():
     assert "梦" in " ".join(e.text for e in finals) and "seven years" in " ".join(e.text for e in finals).lower()
     assert {"zh", "en"} <= {event.language for event in finals}
     assert all(0 <= event.start < event.end <= 12.5 for event in finals)
+
+
+@downloaded("x-asr-zh-en-480ms")
+def test_engines_can_share_one_model_with_a_stream_state_each():
+    engines = create_engines("x-asr-zh-en-480ms", [PC_AUDIO, MICROPHONE], shared=True)
+    pc, mic = engines[PC_AUDIO], engines[MICROPHONE]
+    assert pc.recognizer is mic.recognizer and pc is not mic
+
+
+@downloaded("x-asr-zh-en-480ms")
+def test_two_threads_decoding_on_one_shared_model_match_a_single_stream_every_time():
+    spec = models.load_model_spec("x-asr-zh-en-480ms")
+    recognizer = create_engines(spec.key, [PC_AUDIO], shared=True)[PC_AUDIO].recognizer
+
+    def fresh(source):
+        return SherpaTransducerEngine(spec, models.model_dir(spec), source, recognizer=recognizer)
+
+    alone = [e.text for e in decode_fixture(fresh(PC_AUDIO)) if e.kind == FINAL]
+    for _ in range(3):
+        engines = {source: fresh(source) for source in (PC_AUDIO, MICROPHONE)}
+        texts = {}
+
+        def run(source):
+            texts[source] = [e.text for e in decode_fixture(engines[source]) if e.kind == FINAL]
+
+        threads = [threading.Thread(target=run, args=(source,)) for source in engines]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert texts == {PC_AUDIO: alone, MICROPHONE: alone}

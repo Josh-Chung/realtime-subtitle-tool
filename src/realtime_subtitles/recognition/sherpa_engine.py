@@ -27,25 +27,35 @@ VAD_BUFFER_SECONDS = 30
 LANGUAGE_TAG = re.compile(r"<\|(zh|en)\|>")
 
 
-class SherpaTransducerEngine:
-    """One stream's recognizer. Endpoints use sherpa-onnx's default rules."""
+def load_transducer(spec: ModelSpec, folder: Path, num_threads: int = DEFAULT_THREADS):
+    """Load a streaming transducer model; endpoints use sherpa-onnx's default rules."""
+    if spec.kind != "transducer":
+        raise ValueError(f"{spec.key} is a {spec.kind} model, not a transducer")
+    return sherpa_onnx.OnlineRecognizer.from_transducer(
+        tokens=str(spec.path_of(folder, "tokens")),
+        encoder=str(spec.path_of(folder, "encoder")),
+        decoder=str(spec.path_of(folder, "decoder")),
+        joiner=str(spec.path_of(folder, "joiner")),
+        num_threads=num_threads,
+        sample_rate=RECOGNIZER_RATE,
+        feature_dim=spec.feature_dim,
+        decoding_method="greedy_search",
+        model_type=spec.model_type,
+        enable_endpoint_detection=True,
+    )
 
-    def __init__(self, spec: ModelSpec, folder: Path, source: str, num_threads: int = DEFAULT_THREADS):
-        if spec.kind != "transducer":
-            raise ValueError(f"{spec.key} is a {spec.kind} model, not a transducer")
-        self._recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
-            tokens=str(spec.path_of(folder, "tokens")),
-            encoder=str(spec.path_of(folder, "encoder")),
-            decoder=str(spec.path_of(folder, "decoder")),
-            joiner=str(spec.path_of(folder, "joiner")),
-            num_threads=num_threads,
-            sample_rate=RECOGNIZER_RATE,
-            feature_dim=spec.feature_dim,
-            decoding_method="greedy_search",
-            model_type=spec.model_type,
-            enable_endpoint_detection=True,
-        )
-        self._stream = self._recognizer.create_stream()
+
+class SherpaTransducerEngine:
+    """One stream's recognition: its own decoding state over a loaded model.
+
+    The model is loaded here, or passed in to share one loaded model between
+    streams; the decoding state (sherpa-onnx's stream) is always this
+    engine's own, and only this engine's thread may use it.
+    """
+
+    def __init__(self, spec: ModelSpec, folder: Path, source: str, num_threads: int = DEFAULT_THREADS, recognizer=None):
+        self.recognizer = recognizer or load_transducer(spec, folder, num_threads)
+        self._stream = self.recognizer.create_stream()
         self._tracker = SentenceTracker(source, spec.language_guess)
 
     def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
@@ -58,19 +68,19 @@ class SherpaTransducerEngine:
         return self._decode() + self._tracker.close()
 
     def _decode(self) -> list[RecognitionEvent]:
-        while self._recognizer.is_ready(self._stream):
-            self._recognizer.decode_stream(self._stream)
-        result = self._recognizer.get_result_all(self._stream)
+        while self.recognizer.is_ready(self._stream):
+            self.recognizer.decode_stream(self._stream)
+        result = self.recognizer.get_result_all(self._stream)
         # start_time is the sentence's start in the stream; token times are
         # relative to it, and run a little late (a token is timed when the
         # model emits it).
         times = result.timestamps or [0.0]
-        at_endpoint = self._recognizer.is_endpoint(self._stream)
+        at_endpoint = self.recognizer.is_endpoint(self._stream)
         events = self._tracker.update(
             result.text.strip(), result.start_time + times[0], result.start_time + times[-1], at_endpoint
         )
         if at_endpoint:
-            self._recognizer.reset(self._stream)
+            self.recognizer.reset(self._stream)
         return events
 
 
@@ -153,16 +163,32 @@ class PunctuatedEngine:
         return [replace(e, text=self._punctuation.add_punctuation(e.text)) if e.kind == FINAL else e for e in events]
 
 
-def create_engine(key: str, source: str, num_threads: int = DEFAULT_THREADS) -> Engine:
-    """The recognizer the model list names, with the helper models it needs."""
+def create_engines(key: str, sources: list[str], num_threads: int = DEFAULT_THREADS, shared: bool = False) -> dict[str, Engine]:
+    """One engine per source for the model the list names, with its helper models.
+
+    shared=True loads a streaming transducer once for all the sources, each
+    keeping its own decoding state (a deviation from CA1's "its own
+    recognizer", measured by the PC test and decided by Josh).
+    """
     spec = load_model_spec(key)
     if spec.kind == "transducer":
-        engine: Engine = SherpaTransducerEngine(spec, model_dir(spec), source, num_threads)
-        if spec.punctuation:
-            punctuation = load_model_spec(spec.punctuation)
-            engine = PunctuatedEngine(engine, punctuation, model_dir(punctuation))
-        return engine
+        recognizer = load_transducer(spec, model_dir(spec), num_threads) if shared else None
+        engines: dict[str, Engine] = {}
+        for source in sources:
+            engine: Engine = SherpaTransducerEngine(spec, model_dir(spec), source, num_threads, recognizer)
+            if spec.punctuation:
+                punctuation = load_model_spec(spec.punctuation)
+                engine = PunctuatedEngine(engine, punctuation, model_dir(punctuation))
+            engines[source] = engine
+        return engines
+    if shared:
+        raise ValueError(f"sharing one model is built for streaming transducers only, not {spec.kind}")
     if spec.kind == "sense_voice":
         vad = load_model_spec(spec.vad)
-        return SherpaSenseVoiceEngine(spec, model_dir(spec), vad, model_dir(vad), source, num_threads)
+        return {source: SherpaSenseVoiceEngine(spec, model_dir(spec), vad, model_dir(vad), source, num_threads) for source in sources}
     raise ValueError(f"{key} is a {spec.kind} model, not a recognizer")
+
+
+def create_engine(key: str, source: str, num_threads: int = DEFAULT_THREADS) -> Engine:
+    """One source's engine for the model the list names."""
+    return create_engines(key, [source], num_threads)[source]
