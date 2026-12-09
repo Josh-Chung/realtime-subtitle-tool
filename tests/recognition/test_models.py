@@ -28,8 +28,14 @@ def test_an_unknown_model_is_refused_by_name():
 
 
 def test_model_files_are_found_in_the_users_models_folder(monkeypatch, tmp_path):
+    monkeypatch.delenv("RTS_DATA_DIR", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert models.model_dir(models.load_model_spec()) == tmp_path / "RealtimeSubtitles" / "models" / "x-asr-zh-en-480ms"
+
+
+def test_model_files_follow_the_data_folder(monkeypatch, tmp_path):
+    monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path))
+    assert models.model_dir(models.load_model_spec()) == tmp_path / "models" / "x-asr-zh-en-480ms"
 
 
 def tiny_model(folder):

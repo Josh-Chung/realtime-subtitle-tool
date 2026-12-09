@@ -8,8 +8,8 @@ While PC audio plays, the microphone also picks it up through the speakers:
 that is the echo guard's tuning data (CA6).
 
 These files hold the user's own voice. They are made only when the user runs
-this command, kept only as the test set, saved by default in the gitignored
-private/ folder, and never sent anywhere (B1).
+this command, kept only as the test set, saved by default in the data
+folder's pc-test/ (never inside the repository), and never sent anywhere (B1).
 """
 
 import math
@@ -27,9 +27,9 @@ from realtime_subtitles.audio.capture import CaptureStream
 from realtime_subtitles.audio.convert import ALL_CHANNELS, INPUT_1, to_mono
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice, find_device, list_wasapi_devices
 from realtime_subtitles.audio.watchdog import silence_frames_needed
+from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 
-DEFAULT_FOLDER = Path("private") / "pc-test"
 WAIT_SECONDS = 0.2  # how often the main thread looks up, so Ctrl+C is noticed
 SILENT_PEAK = 0.001  # -60 dBFS: speech or music never peaks this low
 
@@ -43,6 +43,11 @@ class Recording:
     frames: int = 0
     peak: float = 0.0
     error: str = ""
+
+
+def default_folder() -> Path:
+    """pc-test/ inside the data folder (RTS_DATA_DIR, else AppData)."""
+    return data_root() / "pc-test"
 
 
 def timestamp() -> str:

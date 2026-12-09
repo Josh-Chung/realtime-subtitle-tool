@@ -1,11 +1,12 @@
 """The recognition models the app knows, read from models.toml (RE1, RE5)."""
 
 import hashlib
-import os
 import tomllib
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
+
+from realtime_subtitles.infra.paths import data_root
 
 
 @dataclass(frozen=True)
@@ -57,8 +58,8 @@ def load_model_spec(key: str | None = None) -> ModelSpec:
 
 
 def model_dir(spec: ModelSpec) -> Path:
-    """The model's folder in the user's own profile, outside the app (RE5)."""
-    return Path(os.environ["LOCALAPPDATA"]) / "RealtimeSubtitles" / "models" / spec.key
+    """The model's folder inside the data folder, outside the app (RE5)."""
+    return data_root() / "models" / spec.key
 
 
 def check_files(spec: ModelSpec, folder: Path) -> list[str]:

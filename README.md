@@ -116,13 +116,16 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
 4. Turn on the privacy guard once per clone: `git config core.hooksPath scripts/hooks`.
-5. Download the default recognition model (about 615 MB) into your models
-   folder. The app downloads it by itself from milestone M6; the file names,
-   sizes and SHA-256 pins are in
+5. Download the default recognition model (about 615 MB) into the data
+   folder's `models/`. The data folder holds models, PC-test recordings and
+   test sets: `%LOCALAPPDATA%\RealtimeSubtitles` by default, or the folder in
+   the environment variable `RTS_DATA_DIR` (for a larger drive). The app
+   downloads models by itself from milestone M6; the file names, sizes and
+   SHA-256 pins are in
    [`models.toml`](src/realtime_subtitles/recognition/models.toml). In Git Bash:
 
    ```sh
-   M="$LOCALAPPDATA/RealtimeSubtitles/models/x-asr-zh-en-480ms" && mkdir -p "$M"
+   M="${RTS_DATA_DIR:-$LOCALAPPDATA/RealtimeSubtitles}/models/x-asr-zh-en-480ms" && mkdir -p "$M"
    for f in encoder-480ms.onnx decoder-480ms.onnx joiner-480ms.onnx tokens.txt; do
      curl -fL -o "$M/$f" "https://huggingface.co/GilgameshWind/X-ASR-zh-en/resolve/689ff18c584d29910da37b6fe904db0c1489c9d1/deployment/models/chunk-480ms-model/$f"
    done
@@ -137,7 +140,8 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
    For the PC test, `--record SECONDS` saves both sources as WAV files in
-   the gitignored `private/pc-test/` folder (`--record-dir` picks another).
+   the data folder's `pc-test/`, never inside the repository (`--record-dir`
+   picks another folder).
    It reports each file's peak level and flags a nearly silent one: record
    5 seconds while speaking first, to check the input channel and the gain.
 

@@ -96,3 +96,8 @@ def test_a_nearly_silent_file_is_flagged_so_a_wrong_channel_is_caught_early(tmp_
     loud = record.Recording("Microphone", INTERFACE, "input1", tmp_path / "t.wav", frames=48000, peak=0.5)
     assert "nearly silent" in record.describe(quiet)
     assert "nearly silent" not in record.describe(loud) and "peak -6 dBFS" in record.describe(loud)
+
+
+def test_recordings_go_to_the_data_folder_never_into_the_repository(monkeypatch, tmp_path):
+    monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path))
+    assert record.default_folder() == tmp_path / "pc-test"
