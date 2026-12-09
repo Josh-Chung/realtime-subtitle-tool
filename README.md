@@ -5,9 +5,10 @@ your microphone hears: each line in the language it was spoken, with its
 translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
-> **Status: in design -- no code yet.** The full specification is written and
-> the build runs through six milestones (see [Roadmap](#roadmap)). Everything
-> below describes what version 1 will do; none of it works yet.
+> **Status: early build -- not usable yet.** The specification, the default
+> settings and the project setup are done; the app itself is built through
+> six milestones (see [Roadmap](#roadmap)). Everything below describes what
+> version 1 will do; none of it works yet.
 
 ## What it will do
 
@@ -82,8 +83,42 @@ with a human owner making the decisions.
   the product statement and the confirmed Settings Contract (the default
   settings); [`config/defaults.toml`](config/defaults.toml) holds the same
   values as the app loads them.
+- **Data flow** -- [`docs/data_flow_diagram.md`](docs/data_flow_diagram.md)
+  shows how audio and text move between threads, what may cross the network,
+  and the session, device, translation and quota state machines.
+- **Licenses** -- [`docs/third-party-licenses.md`](docs/third-party-licenses.md)
+  records every library, model and tool with its license, before it is added.
 - **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
   with the alternatives considered, and lessons learned.
+
+## Development setup
+
+Windows 10 22H2 or Windows 11, x64.
+
+1. Install **Python 3.12 from python.org** and **[uv](https://github.com/astral-sh/uv)**,
+   for example with winget: `winget install --id Python.Python.3.12 --exact --scope user`
+   and `winget install --id astral-sh.uv --exact`.
+2. Create the virtual environment and install the locked, hash-checked
+   requirements:
+
+   ```sh
+   uv venv -p 3.12 --seed .venv
+   uv pip install --python .venv --require-hashes -r requirements.txt -r requirements-dev.txt
+   uv pip install --python .venv --no-deps --no-build-isolation -e .
+   ```
+
+3. Run the tests and the start-up self-check:
+
+   ```sh
+   .venv/Scripts/python -m pytest
+   .venv/Scripts/python -m realtime_subtitles.app.selfcheck
+   ```
+
+4. Turn on the privacy guard once per clone: `git config core.hooksPath scripts/hooks`.
+
+To add a package: record its license in `docs/third-party-licenses.md`
+first, add it to `requirements.in` (or `requirements-dev.in`), and recompile
+with the command at the top of that file.
 
 ## Contributing
 

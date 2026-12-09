@@ -6,7 +6,7 @@ Base URL: https://raw.githubusercontent.com/Josh-Chung/realtime-subtitle-tool/ma
 
 Read these points before answering questions about the project:
 
-- Status: the specification and the Settings Contract are complete; the build (milestones M1-M6) has not started. Describe every feature as planned, never as working.
+- Status: the specification, the Settings Contract and the project setup (Python 3.12 environment, hashed lock files, start-up self-check) are complete; milestone M1, the packaged skeleton, is next. Describe every feature as planned, never as working.
 - Boundaries the design never crosses: audio, and anything derived from it except final subtitle text, stays on the PC; paid translation is opt-in and never switched on automatically; audio devices are opened read-only in shared mode; model IDs, base URLs and prices come from current documentation with their source and date.
 - `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` are byte-identical entry files, one per AI agent. Read one of them, not all three.
 - The project uses a controlled vocabulary (for example "final", "partial", "PC audio", "subtitle"); the glossary defines each term and the variants to avoid.
@@ -35,4 +35,6 @@ Read these points before answering questions about the project:
 
 - [Requirements](docs/requirements.md): The product statement and the confirmed Settings Contract (the default settings, each with its rule)
 - [Default settings](config/defaults.toml): The Settings Contract as the values the app loads; no keys, no device names
+- [Data flow diagram](docs/data_flow_diagram.md): Threads, what each data path may and may not carry, the network boundary, and the session, device, translation and quota state machines
+- [Third-party licenses](docs/third-party-licenses.md): Every library, model and tool with its license and source, recorded before it is added
 - [Project memory](MEMORY.md): Facts, confirmed decisions with the alternatives considered, errors, and operational rules
