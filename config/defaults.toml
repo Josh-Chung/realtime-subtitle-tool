@@ -1,0 +1,71 @@
+# Realtime Subtitle Tool -- default settings (the Settings Contract).
+# Confirmed 2026-12-09; the human-readable version is docs/requirements.md.
+#
+# These are the defaults every new user starts from. Each user's own choices
+# are saved separately, in their per-user settings under %APPDATA%.
+# Keys are NEVER stored here, or in any file: they live in Windows Credential
+# Manager (translation.md TR9).
+
+[language]
+# The two languages each final is translated between (TR2)
+pair = ["en", "zh"]
+
+[translator]
+# Microsoft Translator, free tier F0 (TR4). Paid translation stays off until
+# the user switches it on (B2); its connectors and presets arrive in M4 with
+# each preset verified and dated at build time (TR5, B4).
+provider = "microsoft"
+paid_enabled = false
+
+[sources]
+# Both sources start with a session (CA1, SE2)
+pc_audio = true
+microphone = true
+
+[microphone]
+# Empty = Windows' default recording device. A chosen device is remembered
+# by name, never by index (CA1).
+device = ""
+# On a multi-channel interface: "input1", "input2" or "both" (CA2)
+input_channel = "input1"
+
+[session]
+# The app opens stopped, holding no device (SE1)
+start_at_launch = false
+
+[echo_guard]
+# CA6 starting values, to be tuned on the PC-test recordings
+enabled = true
+min_similarity = 0.8
+window_seconds = 5.0
+# A microphone final under this many units (English words, Chinese
+# characters) is dropped only on a whole-line match
+short_final_units = 4
+mute_microphone_while_pc_plays = false
+
+[window]
+# DI1-DI3
+theme = "dark_glass"
+position = "bottom_center"
+line_pairs = 3
+locked = false
+show_source_mark = true
+
+[hotkeys]
+# DI4; checked at registration, and a refused combination is reported
+start_stop_session = "Ctrl+Alt+S"
+show_hide_window = "Ctrl+Alt+H"
+
+[transcript]
+# TF1-TF2: off by default; when on, plain text on and SRT off
+enabled = false
+plain_text = true
+srt = false
+
+[audio_file]
+# AF1-AF2: off by default; when on, one mixed MP3 per session
+enabled = false
+
+[save_folder]
+# SF1: {Documents} is the user's Windows Documents folder
+path = '{Documents}\Realtime Subtitles'
