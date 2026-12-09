@@ -1,0 +1,131 @@
+# MEMORY.md - Project Memory
+
+> **Scope:** Persistent per-project memory for the agent building and
+> maintaining the realtime subtitle tool. Read at session start, written per
+> the Write Rules below. Ships with empty tables, except five starter
+> Operational Rules. The **only** workflow file agents modify on their own
+> initiative -- all others are read-only.
+
+> **Encoding:** structure in English; entries in the project's working
+> language. UTF-8-safe edits only (BD-5), prefer targeted edits, inspect the
+> diff after every edit. No emoji.
+
+---
+
+## Memory Architecture
+
+**Strategy:** Hybrid (session-level awareness + cross-session persistence)
+**Categories:** Project Memory, Decision Memory, Error Memory, Operational
+Rules
+**Anti-duplication:** `MEMORY.md` = facts, decisions, lessons, rules. Git
+history = file-level changes. `docs/` = requirements, PRD, data flow diagram,
+PC test report, test report. `config/defaults.toml` = the Settings Contract
+values. One home per item -- link, do not copy.
+
+---
+
+## Project Memory
+
+*Fundamental facts (identity, stack, constraints, environment). Permanent;
+corrected in place.*
+
+| Key | Value | Last Updated | Updated By |
+|---|---|---|---|
+| Repository | Git repository, default branch `main`; to be published as a public GitHub repository under the account `Josh-Chung` (not yet created) | 2026-12-09 | User + Claude |
+| Commit identity | This repo commits as `Josh-Chung` with the GitHub noreply address (repo-local `user.email`); the global git email is never used here | 2026-12-09 | Claude |
+| Privacy guard | `scripts/hooks/pre-commit`, turned on per clone with `git config core.hooksPath scripts/hooks`; extra private strings go in the untracked `.git/info/private-patterns` | 2026-12-09 | Claude |
+
+## Decision Memory
+
+*Confirmed decisions + rationale. Permanent; reversed = marked Superseded.*
+
+| Decision | Rationale | Alternatives Considered | Date | Agent | Status |
+|---|---|---|---|---|---|
+| Track the entry files, companion files and `MEMORY.md` in git | User choice: they get history, backup and sync across devices, and show publicly how the project is built | Ignore them (`GIT_WORKFLOW.md` A.2.1 default) | 2026-12-09 | Claude | Active |
+| Default branch `main` | User preference | `master` (git's default on this PC; `init.defaultBranch` unset) | 2026-12-09 | Claude | Active |
+| Publish the repository as open source on GitHub, with private data kept out of every tracked file and every commit | User request | A private repository | 2026-12-09 | Claude | Active |
+| License: MIT, copyright holder `Josh-Chung` | Shortest and best-known; no planned dependency constrains the app's own license (a blind second opinion checked each one on 2026-12-09 and also picked MIT, rated close). The LGPL duties of PySide6/Qt and the MP3 encoder apply whatever the license (PK4). Watch: one GPL-only Qt module would force GPL-3.0 -- check each module's license before importing it (B5) | Apache-2.0 (runner-up: explicit patent grant, matches sherpa-onnx and others), MPL-2.0, GPL-3.0-or-later | 2026-12-09 | Claude | Active |
+
+## Error Memory
+
+*Failures, dead ends, invalidated information (a model name that changed, a
+preset URL that moved, a device that refused shared mode). Permanent while
+active; condensable once prevented.*
+
+| Error | Context | Root Cause | Resolution | Date | Agent | Status |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+## Operational Specification Rules
+
+*Durable rules governing agent behavior across sessions. Permanent; corrected
+in place. Agents' writable home for rules (instruction files are read-only).*
+
+**Rule maintenance:** at the first session, replace the placeholder "(at
+first session)" in the Added column with that date. Update immediately when a
+rule is declared, identified, or corrected. Include a brief *Why* when not
+self-evident. Conflicts with instruction files: surface to the user.
+
+| # | Rule | Why | Added | Status |
+|---|------|-----|-------|--------|
+| 1 | UTF-8-safe editing with post-edit diff inspection | Prevents encoding corruption; saved files carry Chinese text | 2026-12-09 | Active |
+| 2 | No emoji in logs, notices or saved files | Terminals, log readers and SRT players render them unreliably | 2026-12-09 | Active |
+| 3 | Follow `.workflow-references/GIT_WORKFLOW.md` for all git operations | One source of truth for branching, commits and merges | 2026-12-09 | Active |
+| 4 | Never report PASS for a test that did not run to completion | Strict pass reporting prevents false confidence | 2026-12-09 | Active |
+| 5 | A model ID, base URL or price written into code or docs carries its source and date | Providers rename models and move prices; an undated value misleads (entry file B4) | 2026-12-09 | Active |
+| 6 | The repository is public: no tracked file or commit holds a key, an email address other than the GitHub noreply address, a real name beyond the GitHub handle `Josh-Chung`, a local path containing the Windows user name, PC-test recordings or their reference text (kept in the gitignored `private/`), or saved session files | The user open-sourced the repo and asked to keep private info secure; enforced by `.gitignore` and `scripts/hooks/pre-commit` (turn on per clone) | 2026-12-09 | Active |
+| 7 | Commit messages end with the `Co-Authored-By` line only -- never a `Claude-Session` link | The repo is public, and the link points to the user's private conversation (user choice) | 2026-12-09 | Active |
+
+---
+
+## Write Rules
+
+| Memory Type | Who Writes | Trigger (bound to the workflow) | Must Include |
+|---|---|---|---|
+| Project Memory | Human + agents | A fundamental fact is established or changes: Settings Contract or PRD confirmation, a scope-altering "Sync Docs" event, an environment fact (Python version, the PC's CPU, the devices in use, the chosen model) | Key, value, date, who established it |
+| Decision Memory | Agents | Immediately after the user confirms a significant decision: Settings Contract, stack selection, the PC test's model choice, a provider or preset change, scope pivots, architecture changes | Rationale and alternatives considered |
+| Error Memory | Agents | Immediately when a failure, dead end, or invalidated piece of information is confirmed: Step 4 root causes, QA findings, external facts that proved wrong | Root cause and resolution (or `Status: Open`) |
+| Operational Rules | Human + agents | Immediately when the user declares a durable rule, an agent identifies one needed for future sessions, or an existing rule proves wrong or incomplete | The rule statement and a brief *Why* |
+
+**Write discipline:**
+- Write before "done" -- a task is incomplete until its memory row exists.
+- One row per item, updated in place (never duplicate rows).
+- Only decisions costly to re-derive; routine choices belong in commit
+  messages.
+- No transient content (session details, code diffs, progress notes, PC test
+  numbers -- those live in `docs/pc-test-report.md`).
+- **Status values:** Decision: `Active` / `Superseded by <date> <decision>`.
+  Error: `Open` / `Resolved` / `Promoted (<where>)` (= a structural guard
+  exists).
+
+---
+
+## Memory Cleanup Policy
+
+Cleanup = condensing or marking, almost never deleting.
+
+**Triggers:**
+1. **Handoff (PHASE 2 Step 6):** mandatory consolidation
+2. **Size ceilings:** rows -- Project 30, Decision 50, Error 30; bytes -- any
+   table cell over 2 KB, or the file over 32 KB. Check both: a single 40 KB
+   cell is one row on one line, so row counts report it as compliant
+3. **Manual:** the user issues `MEMORY CLEANUP`
+4. **Archive:** final pass, then freeze
+
+**Per-category:** Project -- merge duplicates, keep newest, never delete.
+Decision -- reversed = `Superseded`, chains of 3+ condensed to final. Error --
+prevented = `Promoted (<where>)`, condensable. Rules -- update in place,
+remove only on user instruction.
+
+**Protected (never touch):** `Active` decisions, `Open` errors, non-retired
+rules, rows referenced by open tasks, the PRD or the Settings Contract.
+
+**Audit:** one line per cleanup pass in the Cleanup Log. Targeted edits only.
+
+---
+
+## Cleanup Log
+
+| Date | Action |
+|---|---|
+| | |
