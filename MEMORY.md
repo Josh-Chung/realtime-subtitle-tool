@@ -75,6 +75,7 @@ self-evident. Conflicts with instruction files: surface to the user.
 | 5 | A model ID, base URL or price written into code or docs carries its source and date | Providers rename models and move prices; an undated value misleads (entry file B4) | 2026-12-09 | Active |
 | 6 | The repository is public: no tracked file or commit holds a key, an email address other than the GitHub noreply address, a real name beyond the GitHub handle `Josh-Chung`, a local path containing the Windows user name, PC-test recordings or their reference text (kept in the gitignored `private/`), or saved session files | The user open-sourced the repo and asked to keep private info secure; enforced by `.gitignore` and `scripts/hooks/pre-commit` (turn on per clone) | 2026-12-09 | Active |
 | 7 | Commit messages end with the `Co-Authored-By` line only -- never a `Claude-Session` link | The repo is public, and the link points to the user's private conversation (user choice) | 2026-12-09 | Active |
+| 8 | `llms.txt` (format: llmstxt.org v2.1, checked 2026-12-09) lists every doc in the repo (`AGENTS.md` and `GEMINI.md` are covered by the `CLAUDE.md` entry only while byte-identical to it); a commit that adds, moves, renames or removes a doc, or changes the project status, updates it in the same commit | An index that names a missing file or a stale status misleads AI readers (Living Documentation) | 2026-12-09 | Active |
 
 ---
 
