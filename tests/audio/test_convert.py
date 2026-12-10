@@ -1,5 +1,7 @@
 """Conversion of a device's audio to the recognizer's 16 kHz mono (CA2, CA3)."""
 
+import tracemalloc
+
 import numpy as np
 
 from realtime_subtitles.audio import convert
@@ -87,6 +89,18 @@ def test_chunk_by_chunk_matches_all_at_once():
     chunks.append(resampler.process(samples[start:]))
     chunks.append(resampler.flush())
     assert np.allclose(np.concatenate(chunks), resample_all(samples, 48000), atol=1e-6)
+
+
+def test_a_whole_recording_at_once_needs_little_memory():
+    resampler = convert.Resampler(48000)
+    one_minute = np.zeros(48000 * 60, dtype=np.float32)  # 11 MB
+    tracemalloc.start()
+    try:
+        resampler.process(one_minute)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 64 * 2**20
 
 
 def test_16_khz_input_passes_through_unchanged():
