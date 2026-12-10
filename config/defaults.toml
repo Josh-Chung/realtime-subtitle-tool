@@ -34,7 +34,8 @@ input_channel = "input1"
 start_at_launch = false
 
 [echo_guard]
-# CA6 starting values, to be tuned on the PC-test recordings
+# CA6: tuned 2026-12-10 on a speakers-on recording, starting values kept
+# (docs/pc-test-report.md)
 enabled = true
 min_similarity = 0.8
 window_seconds = 5.0

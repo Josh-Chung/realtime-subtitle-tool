@@ -139,6 +139,41 @@ line, as the run printed it:
   in the data folder, so M3 records PC audio through the speakers again to
   tune the echo guard.
 
+## Echo-guard tuning (M3, 2026-12-10)
+
+CA6's starting values were tuned on one speakers-on recording, 6 minutes of
+both sources (`--record 360`, kept outside the repository with the other
+PC-test recordings). A talk video played through the laptop's own speakers
+at 48% volume; the microphone (Focusrite Input 1) heard it at a peak of
+-34 dBFS without speech, and X-ASR transcribed that echo almost as fully as
+the PC audio itself (56 units against 55 in a 10 s check). Josh read 12
+unmarked lines of the reading script (2-5, 8, 10, 15, 16, 18-21), about half
+over the video and half in pauses, and said four short replies (好的, 对, OK,
+谢谢).
+
+Method: both files decoded once in alternating 480 ms chunks, as the two
+live threads run, and cleaned as the stream worker does; then replayed
+through the real coordinator at each setting. A microphone line counts as
+Josh's when it matches the script, as the replies when it is made of them,
+and as echo otherwise. Counts only.
+
+| Similarity | Window | Echoes dropped | Josh's lines kept | Wrong drops | Replies kept |
+|---|---|---|---|---|---|
+| 0.5-0.8 | 3, 5 or 8 s | 10 of 10 | 12 of 12 | 0 | yes |
+| 0.9 | 3, 5 or 8 s | 9 of 10 | 12 of 12 | 0 | yes |
+
+- Josh's lines all scored under 0.5 similarity to the nearby PC text; the
+  echoes scored 0.7 and up, most 0.8 or more. The starting values (0.8,
+  5 s, 4 units) sit in the safe range with the widest margin on Josh's side,
+  so they are kept unchanged (Settings Contract row 9).
+- The four replies were said close together, so the recognizer joined them
+  into one 6-unit line with no likeness to the PC text, and it was kept. The
+  rule for a short line on its own (under 4 units, dropped only on a
+  whole-line match) was not exercised here; the echo-guard table test
+  covers it.
+- One recording, one room, one video: re-tune if echoes slip through with
+  other speakers or a louder room.
+
 ## Earlier runs (superseded by the gate run)
 
 ### Preliminary (2026-12-10, fast, public slice only)
