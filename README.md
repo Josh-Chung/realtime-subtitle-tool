@@ -64,7 +64,7 @@ tested rule during the build:
 | M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Done (2026-12-09) |
 | M2 | PC test: the recognition model chosen on real hardware | Done (2026-12-10) |
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
-| M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Not started |
+| M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | In progress: built, live checks next |
 | M5 | Subtitle window, tray, settings and saved files | Not started |
 | M6 | Release: installer, first-run model download, Test my PC | Not started |
 
@@ -160,6 +160,18 @@ Windows 10 22H2 or Windows 11, x64.
    and mute, and Windows' default devices, are as before. `--no-text` prints
    only the notices and counts. Events go to the data folder's `logs/`,
    never with subtitle text.
+
+   Translation (milestone M4): keep a key for each provider you use with
+   `--set-key PROVIDER` (`microsoft`, `claude`, `openai`, `xai`,
+   `deepseek` or `custom`). It asks for the key with hidden typing and keeps
+   it in Windows Credential Manager, never in a file; Enter alone removes
+   it. `--translate-test PROVIDER` translates two fixed lines and checks the
+   replies. `--session` then prints each line's translation beneath it,
+   with Microsoft Translator unless `--translator PROVIDER` picks another;
+   `--translation-model` changes the model, Custom also needs `--base-url`,
+   and a regional Microsoft resource needs `--region`. Characters and
+   tokens sent are counted per provider per month in
+   `%APPDATA%\RealtimeSubtitles\usage.json`.
 
    The PC test itself (milestone M2) needs the shortlist's model files (each
    with its source and pin in `models.toml`) and the public test slice: put
