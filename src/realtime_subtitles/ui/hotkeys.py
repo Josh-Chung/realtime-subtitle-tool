@@ -63,6 +63,23 @@ def parse(text: str) -> tuple[int, int] | None:
     return modifiers, virtual_key
 
 
+_FROM_QT = {"meta": "Win", "pgup": "PageUp", "pgdown": "PageDown", "ins": "Insert", "del": "Delete"}
+
+
+def from_qt(text: str) -> str:
+    """A combination as Qt writes it ("Meta+PgUp") in the words parse() reads ("Win+PageUp")."""
+    return "+".join(_FROM_QT.get(part.lower(), part) for part in text.split("+"))
+
+
+_TO_QT = {ours.lower(): qt for qt, ours in {"Meta": "Win", "PgUp": "PageUp", "PgDown": "PageDown", "Ins": "Insert",
+                                           "Del": "Delete"}.items()}
+
+
+def to_qt(text: str) -> str:
+    """A combination in the words parse() reads ("Win+PageUp") as Qt writes it ("Meta+PgUp")."""
+    return "+".join(_TO_QT.get(part.strip().lower(), part.strip()) for part in text.split("+"))
+
+
 class HotkeyHost(QWidget):
     """Never shown: only its native window is used, to receive the presses. GUI thread only."""
 

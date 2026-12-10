@@ -183,10 +183,13 @@ def test_a_settled_window_position_is_remembered_per_monitor_setup(app, qapp):
 
 def test_launch_takes_the_hotkeys_and_starts_no_session_unless_asked(app, qapp):
     app.hotkeys.refused = {"Ctrl+Alt+H"}
+    problems = []
+    app.hotkey_problem.connect(lambda *problem: problems.append(problem))
     app.launch()
     settle(app, qapp)
     assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S"}
     assert any("Ctrl+Alt+H" in text for text in app.messages)  # the user picks another
+    assert [name for name, text in problems if text] == ["show_hide_window"]  # shown beside its field too
     assert app.window.isVisible() and app.sessions.log == []  # SE1: opens stopped
     app.tray.icon.hide()
 
@@ -307,8 +310,8 @@ def test_every_saved_change_is_told_so_an_open_settings_window_can_follow_the_tr
 
 def test_a_new_hotkey_is_taken_and_a_refused_one_keeps_the_old_combination(app):
     problems = []
-    app.hotkey_problem.connect(lambda *problem: problems.append(problem))
     app.apply_hotkeys()
+    app.hotkey_problem.connect(lambda *problem: problems.append(problem))
     app.apply_setting("hotkeys", "show_hide_window", "Ctrl+Alt+J")
     assert app.hotkeys.registered["show_hide_window"] == "Ctrl+Alt+J" and problems == [("show_hide_window", "")]
     app.hotkeys.refused = {"Ctrl+Alt+K"}

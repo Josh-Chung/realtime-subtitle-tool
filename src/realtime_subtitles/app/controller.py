@@ -93,6 +93,7 @@ class Controller(QObject):
             problem = self.hotkeys.register(name, self.settings["hotkeys"][name])
             if problem:
                 self.message.emit(problem)
+            self.hotkey_problem.emit(name, problem or "")
 
     def quit(self) -> None:
         """Stop the session (SE3), let go of the hotkeys, then finish."""

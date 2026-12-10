@@ -13,6 +13,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QListWidget, QScrollArea, QStackedWidget, QWidget
 
 from realtime_subtitles.ui import theme
+from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
 from realtime_subtitles.ui.settings_parts import Page, settings_font, style_sheet
 from realtime_subtitles.ui.settings_saving import SavingPage
@@ -27,7 +28,8 @@ class SettingsWindow(QWidget):
         self.setWindowTitle(f"Settings - {APP_NAME}")
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
-        self.pages: list[Page] = [LookPage(settings["window"], pick_color), SavingPage(settings, pick_folder)]
+        self._general = GeneralPage(settings)
+        self.pages: list[Page] = [LookPage(settings["window"], pick_color), SavingPage(settings, pick_folder), self._general]
         space = theme.layout()
         self.page_list, self._stack = QListWidget(), QStackedWidget()
         self.page_list.setFont(settings_font("body"))
@@ -60,6 +62,9 @@ class SettingsWindow(QWidget):
     def reflect(self, section: str, key: str, value) -> None:
         for page in self.pages:
             page.reflect(section, key, value)
+
+    def show_hotkey_problem(self, name: str, text: str) -> None:
+        self._general.show_hotkey_problem(name, text)
 
     def set_running(self, running: bool) -> None:
         for page in self.pages:

@@ -69,3 +69,10 @@ def test_no_help_or_warning_text_is_ever_cut_short(qapp):
             if isinstance(label, (HelpText, WarningText)) and not label.isHidden():
                 assert label.height() >= label.heightForWidth(label.width()), (window.pages[row].title, label.text()[:60])
     window.close()
+
+
+def test_a_refused_hotkey_reaches_the_general_page(qapp):
+    window, _ = make(qapp)
+    general = next(page for page in window.pages if page.title == "General")
+    window.show_hotkey_problem("start_stop_session", "Ctrl+Alt+S is taken by another program.")
+    assert not general.hotkey_warnings["start_stop_session"].isHidden()

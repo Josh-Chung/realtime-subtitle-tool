@@ -4,7 +4,7 @@ import ctypes
 
 import pytest
 
-from realtime_subtitles.ui.hotkeys import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, WM_HOTKEY, HotkeyHost, parse
+from realtime_subtitles.ui.hotkeys import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, WM_HOTKEY, HotkeyHost, from_qt, parse
 
 RARE = "Ctrl+Alt+Shift+F11"  # unlikely to be held by any other program on a test PC
 
@@ -59,3 +59,12 @@ def test_changing_a_hotkey_frees_the_old_combination(qapp):
     finally:
         host.unregister_all()
         other.unregister_all()
+
+
+@pytest.mark.parametrize("qt, ours", [
+    ("Ctrl+Alt+S", "Ctrl+Alt+S"), ("Meta+F9", "Win+F9"), ("Ctrl+Alt+PgUp", "Ctrl+Alt+PageUp"),
+    ("Ctrl+Alt+PgDown", "Ctrl+Alt+PageDown"), ("Ctrl+Ins", "Ctrl+Insert"), ("Ctrl+Alt+Del", "Ctrl+Alt+Delete"),
+    ("Ctrl+Shift+Space", "Ctrl+Shift+Space"),
+])
+def test_a_combination_recorded_by_qt_is_written_the_way_the_hotkeys_read_it(qt, ours):
+    assert from_qt(qt) == ours and parse(ours) is not None
