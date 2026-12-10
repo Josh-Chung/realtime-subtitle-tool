@@ -9,11 +9,10 @@ import threading
 import time
 from dataclasses import dataclass
 
-from realtime_subtitles.audio.capture import CaptureStream
+from realtime_subtitles.audio.capture import POLL_SECONDS, CaptureStream
 from realtime_subtitles.audio.convert import ALL_CHANNELS, BOTH, INPUT_1, INPUT_2, Resampler, to_mono
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice, find_device, list_wasapi_devices
 
-POLL_SECONDS = 0.01  # wait before reading again when nothing is ready
 CHOICE_LABELS = {INPUT_1: "Input 1", INPUT_2: "Input 2", BOTH: "Both inputs"}
 
 

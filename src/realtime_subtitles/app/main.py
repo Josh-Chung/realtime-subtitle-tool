@@ -18,10 +18,8 @@ from realtime_subtitles.app.record import default_folder, record_command
 from realtime_subtitles.app.selfcheck import write_report
 from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
 from realtime_subtitles.recognition import models
-from realtime_subtitles.recognition.engine import FINAL, PC_AUDIO, Engine, RecognitionEvent
+from realtime_subtitles.recognition.engine import CHUNK_SECONDS, FINAL, PC_AUDIO, Engine, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine
-
-CHUNK_SECONDS = 0.48  # chunks fed to the recognizer: 480-960 ms (RE2)
 
 
 def decode_wav(path: Path, engine: Engine) -> list[RecognitionEvent]:

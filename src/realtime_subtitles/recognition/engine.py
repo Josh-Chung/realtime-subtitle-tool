@@ -16,6 +16,8 @@ FINAL = "final"  # the fixed text of one sentence, closed at a pause
 PC_AUDIO = "pc_audio"
 MICROPHONE = "microphone"
 
+CHUNK_SECONDS = 0.48  # audio fed to a recognizer at a time: 480-960 ms, not 160 ms (RE2)
+
 
 @dataclass(frozen=True)
 class RecognitionEvent:

@@ -31,10 +31,9 @@ from realtime_subtitles.pctest import speed
 from realtime_subtitles.pctest.runner import Outcome, TestItem, decide, reference_from_script, run_candidate
 from realtime_subtitles.pctest.scoring import Score
 from realtime_subtitles.recognition import models
-from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
+from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PC_AUDIO
 from realtime_subtitles.recognition.sherpa_engine import DEFAULT_THREADS, create_engines
 
-CHUNK_SECONDS = 0.48  # RE2's smallest chunk, as the app uses
 SLICE = Path("test-sets") / "ascend-slice"
 
 
