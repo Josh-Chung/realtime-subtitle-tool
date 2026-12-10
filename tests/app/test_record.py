@@ -37,6 +37,45 @@ class ScriptedStream:
         pass
 
 
+class LiveStream:
+    """Produces silence on the real clock and, like a real device, holds only
+    a little of it: whatever the reader leaves too long is lost."""
+
+    def __init__(self, rate=48000, holds_seconds=0.05, dropped_seconds=0.0):
+        self.rate, self.holds = rate, int(rate * holds_seconds)
+        self.opened, self.taken = time.monotonic(), int(rate * dropped_seconds)
+
+    def get_read_available(self):
+        produced = int((time.monotonic() - self.opened) * self.rate)
+        self.taken = max(self.taken, produced - self.holds)  # the overflow is gone
+        return produced - self.taken
+
+    def read(self, frames, exception_on_overflow=True):
+        self.taken += frames
+        return np.zeros(frames * 2, dtype=np.float32).tobytes()
+
+    def stop_stream(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class SlowDisk:
+    """A WAV file whose first write waits, like a USB hard disk waking up."""
+
+    def __init__(self, wav, wait_seconds):
+        self.wav, self.wait = wav, wait_seconds
+
+    def writeframes(self, data):
+        time.sleep(self.wait)
+        self.wait = 0
+        self.wav.writeframes(data)
+
+    def __getattr__(self, name):
+        return getattr(self.wav, name)
+
+
 class FakeAudio:
     def __init__(self, streams, refuse_index=None):
         self.streams = streams
@@ -62,12 +101,39 @@ def test_the_microphone_file_holds_input_1_only(tmp_path):
     assert np.all(samples == round(0.5 * 32767))
 
 
+def test_a_slow_disk_never_costs_sound_because_writing_waits_apart_from_listening(tmp_path, monkeypatch):
+    real_open = wave.open
+    monkeypatch.setattr(record.wave, "open", lambda path, mode: SlowDisk(real_open(path, mode), 0.4))
+    audio = FakeAudio({1: ScriptedStream(), 2: LiveStream()})
+    _, microphone = record.record_sources(audio, [SPEAKERS, INTERFACE], 0.8, tmp_path, stamp="t")
+    assert microphone.frames >= 0.75 * 48000
+
+
+def test_sound_the_microphone_dropped_is_reported_never_hidden(tmp_path):
+    audio = FakeAudio({1: ScriptedStream(), 2: LiveStream(dropped_seconds=0.3)})
+    _, microphone = record.record_sources(audio, [SPEAKERS, INTERFACE], 0.6, tmp_path, stamp="t")
+    assert "lost 0.3 s of sound" in microphone.error
+
+
 def test_quiet_pc_audio_is_filled_with_silence_to_the_full_length(tmp_path):
     audio = FakeAudio({1: ScriptedStream(stereo(np.full(480, 0.25), np.full(480, 0.25))), 2: ScriptedStream()})
     record.record_sources(audio, [SPEAKERS, INTERFACE], 0.3, tmp_path, stamp="t")
     _, _, _, samples = read_wav(tmp_path / "t_pc_audio.wav")
     assert 0.3 * 48000 <= len(samples) < 0.45 * 48000
     assert np.all(samples[:480] == round(0.25 * 32767)) and not samples[480:].any()
+
+
+def test_recording_now_is_announced_once_both_devices_are_open(tmp_path):
+    events = []
+
+    class WatchedAudio(FakeAudio):
+        def open(self, **kwargs):
+            events.append("open")
+            return super().open(**kwargs)
+
+    audio = WatchedAudio({1: ScriptedStream(), 2: ScriptedStream()})
+    record.record_sources(audio, [SPEAKERS, INTERFACE], 0.05, tmp_path, stamp="t", on_start=lambda: events.append("now"))
+    assert events == ["open", "open", "now"]
 
 
 def test_stopping_early_keeps_valid_files(tmp_path):

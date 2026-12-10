@@ -81,8 +81,13 @@ def main(argv: list[str] | None = None) -> int:
         return code
     if args.record is not None:
         folder = args.record_dir or default_folder()
-        write_report(f"Recording for {args.record:g} s into {folder.resolve()} (Ctrl+C stops early) ...", sys.stdout)
-        report, code = record_command(args.record, folder)
+        write_report(f"Getting ready to record {args.record:g} s into {folder.resolve()} ...", sys.stdout)
+
+        def announce():
+            write_report("Recording now: speak or play audio (Ctrl+C stops early).", sys.stdout)
+            sys.stdout.flush()
+
+        report, code = record_command(args.record, folder, on_start=announce)
         write_report(report, sys.stdout)
         return code
     return _decode_command(args.decode_wav, args.model_dir, args.out)

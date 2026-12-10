@@ -13,6 +13,7 @@ folder's pc-test/ (never inside the repository), and never sent anywhere (B1).
 """
 
 import math
+import queue
 import threading
 import time
 import wave
@@ -32,6 +33,7 @@ from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 
 WAIT_SECONDS = 0.2  # how often the main thread looks up, so Ctrl+C is noticed
 SILENT_PEAK = 0.001  # -60 dBFS: speech or music never peaks this low
+LOST_ALLOWED_SECONDS = 0.1  # a microphone delivers all the time; more missing than this was dropped
 
 
 @dataclass
@@ -63,31 +65,64 @@ def _write(wav: wave.Wave_write, recording: Recording, mono: np.ndarray) -> None
     recording.peak = max(recording.peak, float(np.abs(mono).max()))
 
 
+def _write_queued(chunks: queue.Queue, wav: wave.Wave_write, recording: Recording) -> None:
+    """Write chunks until None arrives. A disk can stall for seconds (a USB
+    hard disk waking up); only this thread waits, never the listening one."""
+    failed = False
+    while (mono := chunks.get()) is not None:
+        if failed:
+            continue
+        try:
+            _write(wav, recording, mono)
+        except OSError as error:  # e.g. a full or unplugged disk
+            failed = True
+            recording.error = f"Could not write {recording.path.name}: {error}"
+
+
 def _record(stream, recording, wav, stop, started, seconds) -> None:
     device = stream.device
     in_step = device.kind == LOOPBACK  # only loopback goes quiet when idle (CA4)
+    chunks = queue.Queue()
+    writer = threading.Thread(target=_write_queued, args=(chunks, wav, recording))
+    writer.start()
+    heard = 0  # frames handed to the writer, which may lag behind
+
+    def keep(mono: np.ndarray) -> None:
+        nonlocal heard
+        if mono.size:
+            chunks.put(mono)
+            heard += mono.size
+
     try:
         while not stop.is_set() and time.monotonic() - started < seconds:
             frames = stream.read_ready()
             if frames.size:
-                _write(wav, recording, to_mono(frames, device.channels, recording.choice))
+                keep(to_mono(frames, device.channels, recording.choice))
                 continue
             if in_step:
-                gap = silence_frames_needed(time.monotonic() - started, recording.frames, device.sample_rate)
-                _write(wav, recording, np.zeros(gap, dtype=np.float32))
+                gap = silence_frames_needed(time.monotonic() - started, heard, device.sample_rate)
+                keep(np.zeros(gap, dtype=np.float32))
             time.sleep(POLL_SECONDS)
         if in_step:  # end on the clock, so both files cover the same time
             elapsed = min(time.monotonic() - started, seconds)
-            missing = max(0, round(elapsed * device.sample_rate) - recording.frames)
-            _write(wav, recording, np.zeros(missing, dtype=np.float32))
+            keep(np.zeros(max(0, round(elapsed * device.sample_rate) - heard), dtype=np.float32))
+        else:  # a device that delivers all the time dropped what is missing
+            lost = min(time.monotonic() - started, seconds) - heard / device.sample_rate
+            if lost > LOST_ALLOWED_SECONDS:
+                recording.error = f"lost {lost:.1f} s of sound: the PC was too busy to keep listening"
     except OSError as error:  # e.g. unplugged: keep what was recorded
         recording.error = f"Lost {device.display_name}: {error}"
+    finally:
+        chunks.put(None)
+        writer.join()
 
 
-def record_sources(audio, devices, seconds, folder, stop=None, stamp=None, input_channel=INPUT_1) -> tuple[Recording, Recording]:
+def record_sources(audio, devices, seconds, folder, stop=None, stamp=None, input_channel=INPUT_1, on_start=None) -> tuple[Recording, Recording]:
     """Record PC audio and the default microphone until `seconds` pass or `stop` is set.
 
-    Ctrl+C also stops early; the files are closed properly either way.
+    on_start() is called the moment listening begins -- opening the devices
+    takes a while, and speech before it is not recorded. Ctrl+C also stops
+    early; the files are closed properly either way.
     """
     stop = stop or threading.Event()
     stamp = stamp or timestamp()
@@ -114,6 +149,8 @@ def record_sources(audio, devices, seconds, folder, stop=None, stamp=None, input
         wav.setframerate(recording.device.sample_rate)
         opened.append((stream, recording, wav))
     started = time.monotonic()
+    if on_start:
+        on_start()
     threads = [threading.Thread(target=_record, args=(*item, stop, started, seconds)) for item in opened]
     for thread in threads:
         thread.start()
@@ -151,14 +188,14 @@ def describe(recording: Recording) -> str:
     return line
 
 
-def record_command(seconds: float, folder: Path) -> tuple[str, int]:
+def record_command(seconds: float, folder: Path, on_start=None) -> tuple[str, int]:
     """Record on this PC's devices; return the report and exit code."""
     import pyaudiowpatch as pyaudio
 
     devices = list_wasapi_devices()
     audio = pyaudio.PyAudio()
     try:
-        recordings = record_sources(audio, devices, seconds, folder)
+        recordings = record_sources(audio, devices, seconds, folder, on_start=on_start)
     finally:
         audio.terminate()
     return "\n".join(describe(r) for r in recordings), 1 if any(r.error for r in recordings) else 0

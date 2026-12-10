@@ -142,8 +142,11 @@ Windows 10 22H2 or Windows 11, x64.
    For the PC test, `--record SECONDS` saves both sources as WAV files in
    the data folder's `pc-test/`, never inside the repository (`--record-dir`
    picks another folder).
-   It reports each file's peak level and flags a nearly silent one: record
-   5 seconds while speaking first, to check the input channel and the gain.
+   Start speaking when it prints "Recording now" (opening the devices takes
+   a few seconds). It reports each file's peak level, flags a nearly silent
+   one, and reports any microphone sound lost because the PC was too busy:
+   record 5 seconds while speaking first, to check the input channel and the
+   gain.
 
    The PC test itself (milestone M2) needs the shortlist's model files (each
    with its source and pin in `models.toml`) and the public test slice: put
