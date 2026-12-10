@@ -9,7 +9,7 @@ import pytest
 
 
 class StubServer:
-    """Records each POST (path, query, headers, JSON body) and answers as respond(record) says."""
+    """Records each POST (path, query, headers -- case-insensitive, as in HTTP -- and JSON body); answers as respond(record) says."""
 
     def __init__(self, respond):
         self.records = []
@@ -19,7 +19,7 @@ class StubServer:
             def do_POST(self):
                 url = urlparse(self.path)
                 raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-                record = {"path": url.path, "query": parse_qs(url.query), "headers": dict(self.headers),
+                record = {"path": url.path, "query": parse_qs(url.query), "headers": self.headers,
                           "body": json.loads(raw.decode("utf-8"))}
                 server_self.records.append(record)
                 status, headers, body = server_self.respond(record)
