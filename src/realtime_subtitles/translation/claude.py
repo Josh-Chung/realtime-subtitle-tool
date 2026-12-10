@@ -47,9 +47,12 @@ class ClaudeTranslator:
         if base_url:
             options["base_url"] = base_url
         try:
-            self._client = anthropic.Anthropic(**options)
-        except anthropic.AnthropicError:  # no key and no sign-in: each line reports a rejected key, not a crash
-            self._client = None
+            client = anthropic.Anthropic(**options)
+        except anthropic.AnthropicError:  # a named config folder without a sign-in fails here
+            client = None
+        if client is not None and not (client.api_key or client.auth_token or client.credentials):
+            client = None  # nothing found: the SDK would only fail at the first request, with a TypeError
+        self._client = client  # None: each line reports a rejected key, never a crash
         self._model = model
 
     def translate(self, request: TranslationRequest, timeout: float) -> ProviderReply:

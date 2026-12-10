@@ -9,6 +9,7 @@ from realtime_subtitles.app import translate
 from realtime_subtitles.app.main import main
 from realtime_subtitles.app.translate import TEST_LINES, chosen_provider, translate_test_command
 from realtime_subtitles.translation import keys
+from realtime_subtitles.translation.presets import PRESETS
 from realtime_subtitles.translation.quota import Usage
 
 KEY = "stub-test-key-0123456789"
@@ -79,10 +80,33 @@ def test_no_kept_key_sends_nothing(monkeypatch):
     assert code == 1 and "--set-key microsoft" in report
 
 
-def test_claude_without_a_kept_key_uses_the_sdks_own_credentials(monkeypatch):
+def claude_message(record):
+    line = json.loads(record["body"]["messages"][0]["content"])["line"]
+    return 200, {}, {"id": "m", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+                     "content": [{"type": "text", "text": faithful(line)}], "stop_reason": "end_turn",
+                     "stop_sequence": None, "usage": {"input_tokens": 70, "output_tokens": 8}}
+
+
+@pytest.fixture
+def claude_without_a_kept_key(monkeypatch):
     monkeypatch.setattr(keys, "keyring", SimpleNamespace(get_password=lambda service, username: None))
-    provider, problem = chosen_provider("claude")
-    assert provider is not None and problem == ""
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CONFIG_DIR"):
+        monkeypatch.delenv(name, raising=False)  # APPDATA is a temporary folder: no saved sign-in either
+
+
+def test_claude_without_a_kept_key_uses_the_sdks_own_credentials(claude_without_a_kept_key, monkeypatch, stub_server):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "key-from-the-environment")
+    server = stub_server(claude_message)
+    monkeypatch.setitem(PRESETS, "claude", PRESETS["claude"]._replace(base_url=server.url))
+    report, code = translate_test_command("claude")
+    assert code == 0 and server.records[0]["headers"]["Authorization"] == "Bearer key-from-the-environment"
+
+
+def test_claude_with_no_key_and_no_sign_in_is_reported_not_a_crash(claude_without_a_kept_key, monkeypatch, stub_server):
+    server = stub_server(claude_message)
+    monkeypatch.setitem(PRESETS, "claude", PRESETS["claude"]._replace(base_url=server.url))
+    report, code = translate_test_command("claude")
+    assert code == 1 and "KeyRejected" in report and server.records == []
 
 
 def test_an_unusable_choice_is_explained():

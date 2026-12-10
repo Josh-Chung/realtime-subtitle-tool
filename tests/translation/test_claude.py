@@ -134,10 +134,14 @@ def test_no_server_is_a_failure_worth_retrying():
     assert caught.value.retry
 
 
-def test_no_key_and_no_sign_in_is_a_rejected_key_not_a_crash(monkeypatch, tmp_path):
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+@pytest.mark.parametrize("config_dir_set", [False, True], ids=["default profile folder", "ANTHROPIC_CONFIG_DIR"])
+def test_no_key_and_no_sign_in_is_a_rejected_key_not_a_crash(monkeypatch, tmp_path, config_dir_set):
+    """With nothing set, the SDK only fails when a request is sent; with a config folder named, when it starts."""
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CONFIG_DIR"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path / "no-sign-in"))  # no `ant auth login` profile here
-    translator = ClaudeTranslator("")
+    monkeypatch.setenv("APPDATA", str(tmp_path))  # the SDK's default profile folder, %APPDATA%\Anthropic: empty
+    if config_dir_set:
+        monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path / "no-sign-in"))
+    translator = ClaudeTranslator("", base_url="http://127.0.0.1:9")  # nothing may be sent anyway
     with pytest.raises(KeyRejected):
         translator.translate(request(), timeout=1.0)
