@@ -38,6 +38,7 @@ def window(qapp):
     load_bundled_fonts()
     shown = SubtitleWindow(busy_model(), theme.load_look("dark_glass"))
     shown.setGeometry(120, 120, 900, 520)
+    shown.set_running(True)  # a session is on: nothing dimmed
     shown.show()
     qapp.processEvents()
     yield shown
@@ -67,6 +68,17 @@ def count_of(image, hex_value):
         if (c := image.pixelColor(x, y)).alpha() == 255 and abs(c.red() - wanted[0]) <= 2
         and abs(c.green() - wanted[1]) <= 2 and abs(c.blue() - wanted[2]) <= 2
     )
+
+
+def count_far_from(image, hex_value):
+    """Pixels clearly not the panel: text, at any strength."""
+    panel = [int(hex_value[i:i + 2], 16) for i in (1, 3, 5)]
+    far = 0
+    for y in range(0, image.height(), 2):
+        for x in range(0, image.width(), 2):
+            color = image.pixelColor(x, y)
+            far += sum(abs(a - b) for a, b in zip((color.red(), color.green(), color.blue()), panel)) > 120
+    return far
 
 
 def test_the_window_stays_on_top_and_is_click_through_only_while_locked(window, qapp):
@@ -169,3 +181,14 @@ def test_a_moved_window_reports_its_new_place_once_it_settles(window, qapp):
     QTest.qWait(PLACEMENT_SETTLE_MS + 200)
     assert reported and reported[-1][0] == setup_key(screens_now())
     assert reported[-1][1][:2] == [main.x + 50, main.y + 70]
+
+
+def test_after_stop_the_window_keeps_the_last_lines_dimmed(window, qapp):
+    look = window.look
+    assert count_of(picture(window, qapp), look.original) > 50
+    window.set_running(False)
+    image = picture(window, qapp)
+    assert count_of(image, look.original) == 0  # no line at full strength
+    assert count_far_from(image, look.surface) > 50  # but the lines are still there
+    window.set_running(True)
+    assert count_of(picture(window, qapp), look.original) > 50

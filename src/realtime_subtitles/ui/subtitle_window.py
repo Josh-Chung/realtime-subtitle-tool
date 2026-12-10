@@ -91,6 +91,7 @@ class SubtitleWindow(QWidget):
         self.model = model
         self.show_source_marks = show_source_marks
         self.locked = False
+        self.running = False
         self._space = theme.layout()
         self._text = _TextLayer(self)
         self._controls = QWidget(self)
@@ -151,9 +152,11 @@ class SubtitleWindow(QWidget):
         self.update()
 
     def set_running(self, running: bool) -> None:
-        """Only the button that applies is enabled."""
+        """Only the button that applies is enabled; stopped, the last lines stay, dimmed (SE3)."""
+        self.running = running
         self.start_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
+        self.update()
 
     def refresh(self) -> None:
         """The model changed."""
@@ -279,7 +282,8 @@ class SubtitleWindow(QWidget):
     def _paint_row(self, painter: QPainter, row: Row, area: QRectF, bottom: float) -> float:
         """One row, its bottom at bottom; returns its top."""
         final = row.kind == FINAL_ROW
-        painter.setOpacity(theme.older_alpha(row.age) if final else 1.0)
+        alpha = theme.older_alpha(row.age) if final else 1.0
+        painter.setOpacity(alpha if self.running else min(alpha, tokens.OPACITY_OLDER[-1]))
         if final:
             bottom = self._paint_block(painter, row.translation, self._fonts["translation"], self.look.translation, area, bottom)
             bottom -= self._space["space_line_gap"]
