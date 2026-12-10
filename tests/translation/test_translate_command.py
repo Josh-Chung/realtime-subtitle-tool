@@ -77,7 +77,7 @@ def test_a_rejected_key_is_reported_and_no_more_is_sent(stub_server):
 def test_no_kept_key_sends_nothing(monkeypatch):
     monkeypatch.setattr(keys, "keyring", SimpleNamespace(get_password=lambda service, username: None))
     report, code = translate_test_command("microsoft")
-    assert code == 1 and "--set-key microsoft" in report
+    assert code == 1 and "--set-key microsoft" in report and "Settings, Translation" in report  # the app's way too
 
 
 def claude_message(record):

@@ -1,0 +1,174 @@
+"""The settings window's Translation page: provider (TR4, TR5, B2), key (TR9), usage and cost (TR7), regions (TR6)."""
+
+import copy
+import time
+
+import pytest
+
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.translation.presets import PRESETS, Preset
+from realtime_subtitles.translation.provider import ProviderReply
+from realtime_subtitles.translation.quota import Usage
+from realtime_subtitles.ui.settings_translation import NEXT_SESSION, TranslationPage
+
+A_KEY = "test-key-0123456789-wxyz"  # a made-up value: no real key ever enters a test
+
+
+class FakeKeys:
+    def __init__(self, kept=None):
+        self.kept = dict(kept or {})
+
+    def load(self, provider):
+        return self.kept.get(provider, "")
+
+    def save(self, provider, key):
+        if key.strip():
+            self.kept[provider] = key.strip()
+        else:
+            self.kept.pop(provider, None)
+
+
+@pytest.fixture
+def make(qapp, tmp_path):
+    made = []
+
+    def make(provider="microsoft", kept=None, run_test=None):
+        settings = copy.deepcopy(load_defaults())
+        settings["translator"]["provider"] = provider
+        usage_path = tmp_path / "usage.json"
+        page = TranslationPage(settings, keys=FakeKeys(kept), usage=lambda: Usage(usage_path),
+                               run_test=run_test or (lambda *choice: ("ran", 0)))
+        changes = []
+        page.changed.connect(lambda *change: changes.append(change))
+        page.changes, page.usage_path = changes, usage_path
+        made.append(page)
+        return page
+
+    yield make
+    for page in made:
+        page.close()
+
+
+def wait_for(qapp, condition, seconds=3.0):
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        qapp.processEvents()
+        time.sleep(0.01)
+    return condition()
+
+
+def test_microsoft_free_is_chosen_by_default_and_paid_is_said_to_be_opt_in(make):
+    page = make()
+    assert page.provider_box.currentData() == "microsoft"
+    assert "never switches" in page.opt_in_note.text()  # B2
+
+
+def test_choosing_a_provider_says_so(make):
+    page = make()
+    page.provider_box.setCurrentIndex(page.provider_box.findData("deepseek"))
+    assert page.changes == [("translator", "provider", "deepseek")]
+
+
+def test_each_field_shows_only_for_the_provider_that_uses_it(make):
+    page = make()
+    assert not page.region_edit.isHidden() and page.model_edit.isHidden() and page.base_url_edit.isHidden()
+    page.provider_box.setCurrentIndex(page.provider_box.findData("claude"))
+    assert page.region_edit.isHidden() and not page.model_edit.isHidden() and page.base_url_edit.isHidden()
+    assert page.model_edit.placeholderText() == PRESETS["claude"].model  # empty means the preset's model
+    page.provider_box.setCurrentIndex(page.provider_box.findData("custom"))
+    assert not page.model_edit.isHidden() and not page.base_url_edit.isHidden()
+
+
+def test_a_typed_model_region_or_base_url_is_said_once_typing_ends(make):
+    page = make(provider="custom")
+    page.model_edit.setText("local-model")
+    page.model_edit.editingFinished.emit()
+    page.base_url_edit.setText("http://localhost:11434/v1")
+    page.base_url_edit.editingFinished.emit()
+    assert page.changes == [("translator", "model", "local-model"), ("translator", "base_url", "http://localhost:11434/v1")]
+
+
+def test_an_unverified_preset_shows_but_cannot_be_chosen(make, monkeypatch):
+    from realtime_subtitles.ui import settings_translation
+
+    monkeypatch.setitem(settings_translation.PRESETS, "xai", Preset("grok-x", "https://example.invalid", ""))
+    page = make()
+    index = page.provider_box.findData("xai")
+    assert "unverified" in page.provider_box.itemText(index)
+    assert not page.provider_box.model().item(index).isEnabled()
+
+
+def test_a_kept_key_shows_masked_and_a_new_one_is_kept_then_the_field_empties(make):
+    page = make(kept={"microsoft": A_KEY})
+    assert page.kept_key.text().endswith("wxyz") and A_KEY not in page.kept_key.text()
+    page.key_edit.setText("another-made-up-key-9876")
+    page.keep_button.click()
+    assert page.keys.kept["microsoft"] == "another-made-up-key-9876" and page.key_edit.text() == ""
+    assert page.kept_key.text().endswith("9876")
+    assert page.changes == []  # a key never travels as a setting
+
+
+def test_the_key_field_hides_what_is_typed(make):
+    from PySide6.QtWidgets import QLineEdit
+
+    assert make().key_edit.echoMode() == QLineEdit.EchoMode.Password
+
+
+def test_forgetting_a_key_removes_it(make):
+    page = make(kept={"microsoft": A_KEY})
+    page.forget_button.click()
+    assert "microsoft" not in page.keys.kept and "None" in page.kept_key.text()
+
+
+def test_claude_without_a_key_says_the_sdk_sign_in_is_used(make):
+    page = make(provider="claude")
+    assert "sign-in" in page.key_note.text()
+
+
+def test_test_runs_off_the_gui_thread_and_quotes_the_result(make, qapp):
+    import threading
+
+    threads = []
+
+    def run_test(provider, model, region, base_url):
+        threads.append(threading.current_thread() is threading.main_thread())
+        return f"Translation test: {provider}\n   reply: I'll review this PR in a moment.", 0
+
+    page = make(run_test=run_test)
+    page.test_button.click()
+    assert not page.test_button.isEnabled()  # one test at a time
+    assert wait_for(qapp, lambda: "review this PR" in page.test_result.text())
+    assert threads == [False] and page.test_button.isEnabled()
+
+
+def test_microsoft_usage_counts_free_characters_and_warns_at_ninety_percent(make):
+    page = make()
+    assert "0 of 2,000,000" in page.usage_line.text() and page.usage_warning.isHidden()
+    Usage(page.usage_path).add("microsoft", ProviderReply("x", characters=1_850_000))
+    page.refresh_usage()
+    assert "1,850,000 of 2,000,000" in page.usage_line.text() and not page.usage_warning.isHidden()
+
+
+def test_ai_usage_counts_tokens_and_their_estimated_cost(make):
+    page = make(provider="deepseek")
+    Usage(page.usage_path).add("deepseek", ProviderReply("x", input_tokens=1_000_000, output_tokens=1_000_000))
+    page.refresh_usage()
+    assert "1,000,000 input" in page.usage_line.text() and "$1.50" in page.usage_line.text()
+
+
+def test_every_provider_s_hourly_cost_is_shown_with_its_assumption(make):
+    page = make()
+    text = page.cost_table.text()
+    assert "Microsoft Translator: free" in text and "DeepSeek" in text and "an hour" in text
+    assert "600 sentences an hour" in page.cost_note.text()
+
+
+def test_the_regions_advice_is_on_the_page(make):
+    assert "supported" in make().regions_note.text()  # TR6
+
+
+def test_a_provider_changed_mid_session_waits_for_the_next_session(make):
+    page = make()
+    page.set_running(True)
+    page.provider_box.setCurrentIndex(page.provider_box.findData("deepseek"))
+    assert not page.provider_note.isHidden() and NEXT_SESSION in page.provider_note.text()

@@ -36,7 +36,7 @@ def chosen_provider(provider: str, model: str = "", region: str = "", base_url: 
     """The provider with its kept key, or None and why it can't be used."""
     key = load_key(provider)
     if not key and provider != "claude":
-        return None, f"No {PROVIDERS[provider]} key is kept: run --set-key {provider} first."
+        return None, f"No {PROVIDERS[provider]} key is kept: enter one in Settings, Translation (or run --set-key {provider})."
     try:
         return build_provider(provider, key, model, base_url, region), ""
     except ValueError as problem:

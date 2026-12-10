@@ -1,6 +1,7 @@
 """The desktop app's wiring: files only while saving is on (TF1, SE2), a clear word when the model is missing."""
 
 import copy
+import queue
 
 import pytest
 
@@ -42,3 +43,24 @@ def test_the_program_with_no_command_opens_the_app(monkeypatch):
     opened = []
     monkeypatch.setattr(gui, "run_app", lambda: opened.append(True) or 0)
     assert main.main([]) == 0 and opened == [True]
+
+
+def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and_base_url(settings, monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(gui, "chosen_provider", lambda *choice: asked.append(choice) or (None, "No key."))
+    monkeypatch.setattr(gui, "LiveSession", lambda *args, **kwargs: None)
+
+    class Ready:
+        def ready(self, tell):
+            return None
+
+    settings["translator"].update(provider="custom", model="local-model", base_url="http://localhost:11434/v1", region="")
+    told = []
+    gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, told.append)
+    assert asked == [("custom", "local-model", "", "http://localhost:11434/v1")]
+    assert told == ["No key. Original subtitles continue without translation."]
+
+
+def test_the_defaults_name_no_model_region_or_base_url_so_each_preset_s_own_is_used():
+    translator = load_defaults()["translator"]
+    assert (translator["model"], translator["region"], translator["base_url"]) == ("", "", "")

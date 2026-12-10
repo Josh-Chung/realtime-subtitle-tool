@@ -59,7 +59,8 @@ def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path):
 
     def new_session(settings: dict, tell) -> LiveSession:
         engines = speech.ready(tell)
-        provider, problem = chosen_provider(settings["translator"]["provider"])
+        chosen = settings["translator"]
+        provider, problem = chosen_provider(chosen["provider"], chosen["model"], chosen["region"], chosen["base_url"])
         if provider is None:
             tell(f"{problem} Original subtitles continue without translation.")
         return LiveSession(settings, engines, ui, open_sinks=partial(open_sinks, settings, ui.put, default_folder),
