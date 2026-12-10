@@ -18,6 +18,7 @@ KINDS = {
     "listening", "busy", "disconnected", "falling_behind", "caught_up", "stopped",
     "devices_changed", "device_reopened", "device_watch_failed",
     "echo_dropped",
+    "not_translated",
 }
 TEXT_FIELDS = {"device", "error"}  # device names (B1 allows them) and error codes or class names
 
