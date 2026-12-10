@@ -21,6 +21,7 @@ from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, FINAL, PC_AUDIO, Engine, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine
+from realtime_subtitles.translation.keys import PROVIDERS, set_key_command
 
 
 def decode_wav(path: Path, engine: Engine) -> list[RecognitionEvent]:
@@ -71,11 +72,16 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
     mode.add_argument("--record", type=float, metavar="SECONDS", help="record both sources to WAV files for the PC test")
     mode.add_argument("--session", type=float, metavar="SECONDS", help="run a live session: both sources, subtitles printed")
+    mode.add_argument("--set-key", choices=sorted(PROVIDERS), metavar="PROVIDER",
+                      help=f"keep a translation key in Windows Credential Manager ({', '.join(sorted(PROVIDERS))})")
     parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
     parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
     parser.add_argument("--record-dir", type=Path, help="folder for --record (default: pc-test in the data folder)")
     parser.add_argument("--no-text", action="store_true", help="with --session: print notices and counts, not the lines")
     args = parser.parse_args(argv)
+    if args.set_key is not None:
+        write_report(set_key_command(args.set_key), sys.stdout)
+        return 0
     if args.session is not None:
         def show(text: str) -> None:
             write_report(text, sys.stdout)

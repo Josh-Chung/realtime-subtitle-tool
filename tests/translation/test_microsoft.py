@@ -4,14 +4,10 @@ The stub plays the Text Translation API version 2026-06-06 on 127.0.0.1: it
 records each request and answers as a test tells it to.
 """
 
-import json
 import queue
 import socket
-import threading
 import time
 from datetime import date
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -34,55 +30,9 @@ def translated(record):
     return 200, {"X-metered-usage": str(len(text))}, body
 
 
-class StubServer:
-    def __init__(self, respond=translated):
-        self.records = []
-        server_self = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):
-                url = urlparse(self.path)
-                raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-                record = {"path": url.path, "query": parse_qs(url.query), "headers": dict(self.headers),
-                          "body": json.loads(raw.decode("utf-8"))}
-                server_self.records.append(record)
-                status, headers, body = server_self.respond(record)
-                data = json.dumps(body, ensure_ascii=False).encode("utf-8") if not isinstance(body, bytes) else body
-                try:
-                    self.send_response(status)
-                    for name, value in {"Content-Type": "application/json; charset=utf-8", **headers}.items():
-                        self.send_header(name, value)
-                    self.send_header("Content-Length", str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
-                except OSError:
-                    pass  # the client gave up first
-
-            def log_message(self, *args):
-                pass
-
-        self.respond = respond
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self._server.daemon_threads = True
-        threading.Thread(target=self._server.serve_forever, daemon=True).start()
-        self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
-
-    def close(self):
-        self._server.shutdown()
-        self._server.server_close()
-
-
 @pytest.fixture
-def stub():
-    servers = []
-
-    def start(respond=translated):
-        servers.append(StubServer(respond))
-        return servers[-1]
-
-    yield start
-    for server in servers:
-        server.close()
+def stub(stub_server):
+    return lambda respond=translated: stub_server(respond)
 
 
 def error(status, code, headers=None):
