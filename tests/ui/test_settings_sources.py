@@ -1,0 +1,133 @@
+"""The settings window's Sources page: the two sources (DI4), the microphone by name (CA1, CA5), its input
+channel (CA2), the echo advice and options (CA6), and the cleanup switch."""
+
+import copy
+
+import pytest
+
+from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
+from realtime_subtitles.ui.settings_sources import NEXT_SESSION, SourcesPage
+
+HEADSET = AudioDevice("Headset Microphone", INPUT, 1, 48000, True, 3)
+INTERFACE = AudioDevice("Analogue 1 + 2 (USB Interface)", INPUT, 2, 48000, False, 5)
+SPEAKERS = AudioDevice("Speakers [Loopback]", LOOPBACK, 2, 48000, True, 7)
+
+
+@pytest.fixture
+def make(qapp):
+    made = []
+
+    def make(device="", channel="input1", devices=(HEADSET, INTERFACE, SPEAKERS)):
+        settings = copy.deepcopy(load_defaults())
+        settings["microphone"].update(device=device, input_channel=channel)
+        listed = []
+        page = SourcesPage(settings, list_devices=lambda: listed.append(True) or list(devices))
+        changes = []
+        page.changed.connect(lambda *change: changes.append(change))
+        page.changes, page.listed = changes, listed
+        made.append(page)
+        return page
+
+    yield make
+    for page in made:
+        page.close()
+
+
+def items(page):
+    return [(page.device_box.itemText(i), page.device_box.itemData(i)) for i in range(page.device_box.count())]
+
+
+def test_both_sources_are_switches_that_take_the_tray_s_path(make):
+    page = make()
+    assert page.source_boxes[PC_AUDIO].isChecked() and page.source_boxes[MICROPHONE].isChecked()
+    page.source_boxes[MICROPHONE].setChecked(False)
+    assert page.changes == [("sources", MICROPHONE, False)]
+
+
+def test_the_device_list_waits_until_the_page_is_first_shown(make, qapp):
+    page = make()
+    assert page.listed == []  # the app opens without asking the audio system (SE1)
+    page.show()
+    qapp.processEvents()
+    assert page.listed == [True]
+    page.refresh_button.click()
+    assert page.listed == [True, True]
+
+
+def test_the_list_holds_windows_default_then_each_microphone_by_name_and_no_playback_device(make):
+    page = make()
+    page.refresh_devices()
+    assert items(page) == [("Windows default: Headset Microphone", ""), ("Headset Microphone", "Headset Microphone"),
+                           ("Analogue 1 + 2 (USB Interface)", "Analogue 1 + 2 (USB Interface)")]
+    assert page.device_box.currentData() == ""
+
+
+def test_choosing_a_microphone_saves_its_name_never_its_number(make):
+    page = make()
+    page.refresh_devices()
+    page.device_box.setCurrentIndex(2)
+    assert page.changes == [("microphone", "device", "Analogue 1 + 2 (USB Interface)")]
+
+
+def test_a_chosen_microphone_that_is_gone_stays_chosen_and_says_so(make):
+    page = make(device="Old USB Mic")
+    page.refresh_devices()
+    assert page.device_box.currentData() == "Old USB Mic"
+    assert "not connected" in page.device_box.currentText() and page.changes == []
+
+
+def test_the_input_channel_is_offered_only_for_a_multi_channel_device(make):
+    page = make()
+    page.refresh_devices()
+    assert not page.channel_box.isEnabled()  # the headset has one channel
+    page.device_box.setCurrentIndex(2)
+    assert page.channel_box.isEnabled() and page.channel_box.currentData() == "input1"
+    page.channel_box.setCurrentIndex(page.channel_box.findData("both"))
+    assert page.changes[-1] == ("microphone", "input_channel", "both")
+
+
+def test_a_device_or_channel_changed_mid_session_waits_for_the_next_session(make):
+    page = make(device="Analogue 1 + 2 (USB Interface)")
+    page.refresh_devices()
+    page.set_running(True)
+    assert page.device_note.isHidden()
+    page.channel_box.setCurrentIndex(page.channel_box.findData("input2"))
+    assert not page.device_note.isHidden() and NEXT_SESSION in page.device_note.text()
+    page.set_running(False)
+    assert page.device_note.isHidden()
+
+
+def test_the_echo_advice_and_options_are_on_the_page(make):
+    page = make()
+    assert "headphones" in page.headphones_note.text()
+    assert not page.mute_box.isChecked() and page.cleanup_box.isChecked()  # the Settings Contract's defaults
+    page.mute_box.setChecked(True)
+    page.cleanup_box.setChecked(False)
+    assert page.changes == [("echo_guard", "mute_microphone_while_pc_plays", True), ("cleanup", "repeats_and_fillers", False)]
+
+
+def test_a_source_switched_in_the_tray_shows_here_without_being_sent_back(make):
+    page = make()
+    page.reflect("sources", PC_AUDIO, False)
+    assert not page.source_boxes[PC_AUDIO].isChecked() and page.changes == []
+
+
+def test_a_failed_device_list_is_said_and_keeps_the_saved_choice(make, qapp):
+    page = make(device="Headset Microphone")
+
+    def broken():
+        raise OSError("audio service unavailable")
+
+    page._list_devices = broken
+    page.refresh_devices()
+    assert page.device_box.currentData() == "Headset Microphone"
+    assert not page.device_problem.isHidden() and "audio service unavailable" in page.device_problem.text()
+
+
+def test_a_recognition_option_changed_mid_session_waits_for_the_next_session(make):
+    page = make()
+    page.set_running(True)
+    page.cleanup_box.setChecked(False)
+    assert not page.options_note.isHidden() and NEXT_SESSION in page.options_note.text() and page.device_note.isHidden()

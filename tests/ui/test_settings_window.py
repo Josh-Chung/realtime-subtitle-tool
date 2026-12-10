@@ -10,7 +10,7 @@ from realtime_subtitles.ui.settings_window import SettingsWindow
 
 
 def make(qapp):
-    window = SettingsWindow(copy.deepcopy(load_defaults()))
+    window = SettingsWindow(copy.deepcopy(load_defaults()), list_devices=lambda: [])  # never the real audio system
     changes = []
     window.changed.connect(lambda *change: changes.append(change))
     return window, changes

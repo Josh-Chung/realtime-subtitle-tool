@@ -17,19 +17,23 @@ from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
 from realtime_subtitles.ui.settings_parts import Page, settings_font, style_sheet
 from realtime_subtitles.ui.settings_saving import SavingPage
+from realtime_subtitles.ui.settings_sources import SourcesPage
 from realtime_subtitles.ui.tray import APP_NAME, app_icon
 
 
 class SettingsWindow(QWidget):
     changed = Signal(str, str, object)
 
-    def __init__(self, settings: dict, pick_color: Callable | None = None, pick_folder: Callable | None = None):
+    def __init__(self, settings: dict, pick_color: Callable | None = None, pick_folder: Callable | None = None,
+                 list_devices: Callable | None = None):
         super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle(f"Settings - {APP_NAME}")
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
         self._general = GeneralPage(settings)
-        self.pages: list[Page] = [LookPage(settings["window"], pick_color), SavingPage(settings, pick_folder), self._general]
+        sources = SourcesPage(settings, list_devices) if list_devices else SourcesPage(settings)
+        self.pages: list[Page] = [LookPage(settings["window"], pick_color), sources, SavingPage(settings, pick_folder),
+                                  self._general]
         space = theme.layout()
         self.page_list, self._stack = QListWidget(), QStackedWidget()
         self.page_list.setFont(settings_font("body"))
