@@ -7,3 +7,6 @@
 PyAudioWPatch
 sherpa-onnx
 numpy
+
+# M3: Windows Core Audio (read-only), for device changes (CA5)
+comtypes
