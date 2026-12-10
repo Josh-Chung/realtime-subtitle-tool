@@ -7,10 +7,11 @@ one sentence.
 
 > **Status: early build -- not usable yet.** The specification, the default
 > settings, the project setup, milestone M1 (capture, recognition and a
-> packaged app that decodes a test recording) and milestone M2 (the PC test
-> chose the recognition model) are done; the app is built
+> packaged app that decodes a test recording), milestone M2 (the PC test
+> chose the recognition model) and milestone M3 (the live pipeline, run from
+> the command line with `--session`) are done; the app is built
 > through six milestones (see [Roadmap](#roadmap)). Everything below describes what
-> version 1 will do; none of it works yet.
+> version 1 will do; the window, translation and saved files are still to come.
 
 ## What it will do
 
@@ -62,7 +63,7 @@ tested rule during the build:
 |---|---|---|
 | M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Done (2026-12-09) |
 | M2 | PC test: the recognition model chosen on real hardware | Done (2026-12-10) |
-| M3 | Live pipeline: two streams, sessions, device changes, echo guard | Not started |
+| M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Not started |
 | M5 | Subtitle window, tray, settings and saved files | Not started |
 | M6 | Release: installer, first-run model download, Test my PC | Not started |
