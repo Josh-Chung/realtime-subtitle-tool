@@ -34,11 +34,13 @@ pin the exact versions; when a version changes, re-check its row.
 | openai | 3.66.0 | Apache-2.0 (PyPI, read 2026-12-10) | OpenAI-compatible connector (TR5), OpenAI's official SDK |
 | opentelemetry-api | 1.46.1 | Apache-2.0 (PyPI, read 2026-12-10) | Needed by anthropic: the tracing interface only, which does nothing without the separate OpenTelemetry SDK; that SDK is not installed, so nothing is traced or sent (B1) |
 | PyAudioWPatch | 0.2.12.9 | Apache-2.0 | WASAPI capture, loopback included. PortAudio is compiled into its `_portaudiowpatch.cp312-win_amd64.pyd` (see the next table) |
+| PySide6-Essentials | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) (PyPI, re-read 2026-12-10) | Essentials only (Qt Core, GUI, Widgets). PySide6-Addons, -WebEngine and -Pdf are left out: Qt states some add-on modules are GPL-only, which would force GPL on the app (https://www.qt.io/licensing/open-source-lgpl-obligations). LGPL duties: ship the license text, offer the source, keep the libraries as replaceable files (PK4) |
 | pydantic | 2.14.4 | MIT (PyPI, read 2026-12-10) | Needed by anthropic and openai |
 | pydantic-core | 2.50.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause (PyPI, read 2026-12-10) | Needed by keyring on Windows (also a development tool's dependency, below) |
 | sherpa-onnx | 2.0.4 | Apache-2.0 | Recognition |
 | sherpa-onnx-core | 2.0.4 | Apache-2.0 | Native core of sherpa-onnx |
+| shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) (PyPI, re-read 2026-12-10) | Required by PySide6-Essentials |
 | sniffio | 1.3.1 | MIT OR Apache-2.0 (PyPI, read 2026-12-10) | Needed by anthropic and openai |
 | truststore | 0.10.5 | MIT (PyPI, read 2026-12-10) | Needed by httpx2: TLS checks use the Windows certificate store |
 | typing-extensions | 4.16.0 | PSF-2.0 (PyPI, read 2026-12-10) | Needed by pydantic, anthropic and openai |
@@ -57,8 +59,6 @@ pin the exact versions; when a version changes, re-check its row.
 
 | Package | Version checked | License | Milestone | Notes |
 |---|---|---|---|---|
-| PySide6-Essentials | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) | M5 | Essentials only (Qt Core, GUI, Widgets). PySide6-Addons, -WebEngine and -Pdf are left out: Qt states some add-on modules are GPL-only, which would force GPL on the app (https://www.qt.io/licensing/open-source-lgpl-obligations). LGPL duties: ship the license text, offer the source, keep the libraries as replaceable files (PK4) |
-| shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) | M5 | Required by PySide6-Essentials |
 | lameenc | 1.9.0 | LGPL-3.0-or-later (PyPI and the repository's LICENSE, read 2026-12-10) | M5 | The MP3 encoder (AF2, PK4), Josh's choice on 2026-12-10. It builds LAME into its one `.pyd` module, which stays a separate, replaceable file in the one-folder build. LAME is "licensed under the LGPL" (https://lame.sourceforge.io/, no version number given; read 2026-12-10); lameenc's `CMakeLists.txt` on main fetches LAME 4.0 (SHA-256 pinned there). LAME's own decoder, mpglib, is GPL (https://lame.sourceforge.io/license.txt): lameenc builds without it (`--disable-decoder`; on Windows `patch-lame.cmake` removes the mpglib sources and `HAVE_MPGLIB`, and LAME 4.0 no longer ships them), read 2026-12-10; the M6 notices check confirms it in the shipped module |
 
 Their own dependencies are recorded here when they enter a lock file.
