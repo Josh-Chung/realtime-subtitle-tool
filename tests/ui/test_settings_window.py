@@ -2,6 +2,7 @@
 
 import copy
 
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor
 
 from realtime_subtitles.infra.settings import load_defaults
@@ -9,8 +10,22 @@ from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_window import SettingsWindow
 
 
+class QuietMeter(QObject):
+    """Stands in for the level meter: never opens a microphone."""
+
+    reading = Signal(float, str)
+    problem = Signal(str)
+
+    def start(self, name, channel):
+        pass
+
+    def stop(self):
+        pass
+
+
 def make(qapp):
-    window = SettingsWindow(copy.deepcopy(load_defaults()), list_devices=lambda: [])  # never the real audio system
+    window = SettingsWindow(copy.deepcopy(load_defaults()), list_devices=lambda: [],  # never the real audio system
+                            meter=QuietMeter())
     changes = []
     window.changed.connect(lambda *change: changes.append(change))
     return window, changes

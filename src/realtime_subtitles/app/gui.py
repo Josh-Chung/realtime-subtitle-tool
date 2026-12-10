@@ -106,6 +106,7 @@ def run_app(argv: list[str] | None = None) -> int:
     controller.hotkey_problem.connect(settings_window.show_hotkey_problem)
     tray.open_settings.connect(settings_window.open)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
+    controller.finished.connect(settings_window.close)  # its level meter lets go of the microphone
     controller.finished.connect(app.quit)
     pump.start()
     controller.launch()

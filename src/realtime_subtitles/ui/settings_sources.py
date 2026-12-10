@@ -7,15 +7,18 @@ is offered for a multi-channel device only (CA2). The device list is read
 when the page is first shown and on Refresh -- never at launch (SE1).
 The device, the channel and the recognition options are read at Start, so a
 change made during a session says it applies from the next session.
+The level meter reads the chosen microphone while the page shows and no
+session runs (ui/level_meter.py says why), so the gain knob can be set (CA2).
 """
 
 from typing import Callable
 
-from PySide6.QtWidgets import QCheckBox, QPushButton
+from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton
 
 from realtime_subtitles.audio.convert import BOTH, INPUT_1, INPUT_2
 from realtime_subtitles.audio.devices import INPUT, AudioDevice, find_device, list_wasapi_devices
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
+from realtime_subtitles.ui.level_meter import HINTS, LevelBar, MicLevel
 from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText
 
 NEXT_SESSION = "applies from the next session"
@@ -29,6 +32,8 @@ CHANNEL_NOTE = ("On an audio interface, pick the input your microphone is plugge
                 "voice and adds the other input's noise.")
 HEADPHONES_NOTE = ("With speakers, the microphone hears the PC audio again, so a line can show twice. The tool drops "
                    "most such echoes; headphones avoid them.")
+LEVEL_PROMPT = "Speak to see your level."
+METER_RESTS = "The level meter rests during a session and returns when it stops."
 MUTE_NOTE = "Off by default: it would also hide you talking over a video."
 CLEANUP_NOTE = "From both sources, before a line is shown, translated or saved."
 OPTIONS = (("microphone", "device"), ("microphone", "input_channel"),
@@ -38,13 +43,14 @@ OPTIONS = (("microphone", "device"), ("microphone", "input_channel"),
 class SourcesPage(Page):
     title = "Sources"
 
-    def __init__(self, settings: dict, list_devices: Callable[[], list[AudioDevice]] = list_wasapi_devices):
+    def __init__(self, settings: dict, list_devices: Callable[[], list[AudioDevice]] = list_wasapi_devices, meter=None):
         super().__init__()
         self._values = {section: dict(settings[section]) for section in ("sources", "microphone", "echo_guard", "cleanup")}
         self._list_devices = list_devices
         self._devices: list[AudioDevice] | None = None  # None until the page is first shown
         self._running = False
         self._started: tuple = ()
+        self.meter = meter if meter is not None else MicLevel()
 
         self.group("Sources")
         self.source_boxes = {source: QCheckBox(label) for source, label in SOURCES.items()}
@@ -62,6 +68,11 @@ class SourcesPage(Page):
             self.channel_box.addItem(label, channel)
         self.row("Input", self.channel_box)
         self.full_row(HelpText(CHANNEL_NOTE))
+        self.level_bar, self.level_hint = LevelBar(), QLabel(LEVEL_PROMPT)
+        self.row("Level", self.level_bar, self.level_hint)
+        self.meter_problem, self.meter_note = WarningText(), HelpText()
+        self.full_row(self.meter_problem)
+        self.full_row(self.meter_note)
         self.device_note = HelpText()
         self.full_row(self.device_note)
         self.headphones_note = HelpText(HEADPHONES_NOTE)
@@ -86,11 +97,30 @@ class SourcesPage(Page):
         self.refresh_button.clicked.connect(self.refresh_devices)
         self.mute_box.toggled.connect(lambda on: self._set("echo_guard", "mute_microphone_while_pc_plays", on))
         self.cleanup_box.toggled.connect(lambda on: self._set("cleanup", "repeats_and_fillers", on))
+        self.meter.reading.connect(self._reading)
+        self.meter.problem.connect(lambda text: self.meter_problem.say([text]))
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
         if self._devices is None:
             self.refresh_devices()
+        self._run_meter()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self.meter.stop()
+
+    def _run_meter(self) -> None:
+        """Read the chosen microphone while the page shows and no session runs; otherwise let it go."""
+        if self.isVisible() and not self._running:
+            self.meter_problem.say([])
+            self.meter.start(self._values["microphone"]["device"], self._values["microphone"]["input_channel"])
+        else:
+            self.meter.stop()
+
+    def _reading(self, level: float, hint: str) -> None:
+        self.level_bar.set_level(level)
+        self.level_hint.setText(HINTS[hint])
 
     def refresh_devices(self) -> None:
         """Ask Windows for the devices now; a failure is said, and the saved choice stays."""
@@ -105,17 +135,24 @@ class SourcesPage(Page):
     def _set(self, section: str, key: str, value) -> None:
         self._values[section][key] = value
         self._show()
+        if section == "microphone":
+            self._run_meter()
         self.changed.emit(section, key, value)
 
     def reflect(self, section: str, key: str, value) -> None:
         if section in self._values:
+            moved = self._values[section].get(key) != value
             self._values[section][key] = value
             self._show()
+            if moved and section == "microphone":
+                self._run_meter()
 
     def set_running(self, running: bool) -> None:
         self._running = running
         self._started = self._options()
         self._show()
+        self.meter_note.say(METER_RESTS if running else "")
+        self._run_meter()
 
     def _options(self) -> tuple:
         return tuple(self._values[section][key] for section, key in OPTIONS)
