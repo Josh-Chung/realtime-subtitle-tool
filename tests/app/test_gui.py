@@ -31,6 +31,32 @@ def test_with_transcript_saving_on_its_files_open_in_the_chosen_folder(settings,
     assert sorted(path.suffix for path in (tmp_path / "chosen").iterdir()) == [".srt", ".txt"]
 
 
+def test_with_audio_saving_on_its_file_opens_in_the_chosen_folder(settings, tmp_path):
+    settings["audio_file"]["enabled"] = True
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    sinks["audio"].close()
+    assert list(sinks) == ["audio"] and [path.suffix for path in (tmp_path / "chosen").iterdir()] == [".mp3"]
+
+
+def test_one_session_s_transcript_and_audio_files_share_one_name(settings, tmp_path):
+    settings["transcript"].update(enabled=True, plain_text=True, srt=True)
+    settings["audio_file"]["enabled"] = True
+    (tmp_path / "chosen" / "earlier.txt").write_text("", encoding="utf-8")  # another file, not this session's
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    for sink in sinks.values():
+        sink.close()
+    names = {path.stem for path in (tmp_path / "chosen").iterdir() if path.name != "earlier.txt"}
+    assert len(names) == 1 and len(list((tmp_path / "chosen").iterdir())) == 4  # .txt, .srt and .mp3 under one name
+
+
+def test_audio_saving_on_with_transcript_saving_off_opens_only_the_audio_file(settings, tmp_path):
+    settings["transcript"]["enabled"] = False
+    settings["audio_file"]["enabled"] = True
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    sinks["audio"].close()
+    assert list(sinks) == ["audio"]
+
+
 def test_a_missing_speech_model_is_named_and_nothing_is_loaded(monkeypatch, tmp_path):
     monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path))
     told = []

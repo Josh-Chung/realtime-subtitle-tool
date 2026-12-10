@@ -122,6 +122,13 @@ def test_recording_and_saving_marks_follow_the_current_session_not_the_switch():
     assert [mark.kind for mark in model.marks()] == [RECORDING]
 
 
+def test_audio_saving_stopped_by_itself_takes_the_rec_dot_away_and_leaves_the_transcript_s_mark():
+    model = SubtitleModel()
+    model.set_saving(transcript=True, audio=True)
+    model.handle(SavingNotice(SAVING_STOPPED, "Audio saving stopped: less than 1 GB is free on the disk.", "audio"))
+    assert [mark.kind for mark in model.marks()] == [SAVING]  # AF5: the transcript goes on
+
+
 def test_a_translation_pause_shows_until_translation_resumes():
     model = SubtitleModel()
     model.handle(TranslationNotice(PAUSED, "Free translation limit reached for this month."))

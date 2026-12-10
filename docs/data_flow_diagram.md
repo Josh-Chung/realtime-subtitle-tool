@@ -65,6 +65,7 @@ flowchart LR
         STORE["Subtitle store"]
         DIR["Direction rule (TR3) and the last three finals as context (TR5)"]
         ORD["Spoken order (TF5): a line waits for every line spoken before it, and for an open sentence on either source that started earlier"]
+        TXT["Transcript file: TXT / SRT (TF1-TF4), in the save folder; in the default folder when it is missing or lost (SF1, SF3)"]
     end
 
     subgraph TRQ["Translator: a pool of 3 worker threads"]
@@ -81,10 +82,9 @@ flowchart LR
         OA["OpenAI-compatible connector (opt-in, TR5)"]
     end
 
-    subgraph WR["Writer thread"]
-        TXT["Transcript file: TXT / SRT (TF1-TF4), in the save folder; in the default folder when it is missing or lost (SF1, SF3)"]
-        MIX["Mixer, never clips (AF2)"]
-        MP3["Audio file: MP3 (AF1-AF5)"]
+    subgraph AFT["Audio file thread: every 0.5 s, 1 s behind the session clock"]
+        MIX["Mixer: silence where no source delivered (AF3); a soft limiter, never past about -0.9 dBFS (AF2)"]
+        MP3["Audio file: MP3, 32 kbps mono 16 kHz, flushed every 0.5 s (AF1-AF4); stops below 1 GB free (AF5); same folders as the transcript (SF1, SF3)"]
     end
 
     subgraph GUI["Qt GUI thread"]
@@ -129,8 +129,8 @@ What each path carries, and what it never carries:
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped or muted finals, audio |
 | Translator to network | The final's text; for Claude and the OpenAI-compatible services also the last three finals, marked as context, in the user message and never in the instructions (TR5) | Audio, partials, keys in logs (TR9) |
 | Translator to usage file | Characters and tokens per provider per month, the 90% warning flag, the pause date (TR7) | Subtitle text, keys |
-| Coordinator to writer | Finals with their translation or "not translated" mark, in spoken order: by start time across both sources (TF5) | Partials, echo-dropped or muted finals |
-| Capture to mixer | The 16 kHz copies, silence where a source delivers nothing (AF3) | -- |
+| Coordinator to transcript file | Finals with their translation or "not translated" mark, in spoken order: by start time across both sources (TF5) | Partials, echo-dropped or muted finals |
+| Capture to mixer | The 16 kHz copies the recognizers hear, silence included, each at its place on the session clock; a stretch no source delivered is silence (AF3); audio more than 1 s late is left out | -- |
 | Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
 | Device monitor to PortAudio | "Something changed": the defaults or the set of active devices differ from a second ago | Any change to a device (B3): Core Audio is only read |
 | Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |

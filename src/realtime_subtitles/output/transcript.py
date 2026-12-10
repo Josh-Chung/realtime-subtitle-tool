@@ -108,8 +108,8 @@ class TranscriptFiles:
     """
 
     def __init__(self, chosen: Path, default: Path, wall_start: datetime, plain_text: bool = True, srt: bool = False,
-                 notify=lambda notice: None, now=datetime.now, clock=time.monotonic):
-        self._default, self._wall_start = default, wall_start
+                 notify=lambda notice: None, now=datetime.now, clock=time.monotonic, name=session_name):
+        self._default, self._wall_start, self._name = default, wall_start, name
         self._plain_text, self._srt = plain_text, srt
         self._notify, self._now, self._clock = notify, now, clock
         self._started = clock()  # the session clock's zero, within a few milliseconds
@@ -156,7 +156,7 @@ class TranscriptFiles:
                 folder.mkdir(parents=True, exist_ok=True)
             if not folder.is_dir():
                 return None
-            name = session_name(folder, at)
+            name = self._name(folder, at)  # shared with the audio file, so one session's files share one name
             if self._plain_text:
                 writers.append(PlainTextTranscript(folder / f"{name}.txt", self._wall_start))
             if self._srt:

@@ -18,6 +18,9 @@ stream shows a falling-behind mark and drops partials until it catches up
 (RE7). A failing recognizer stops its own stream only (CA1).
 
 Everything leaves through one queue: RecognitionEvents and StreamNotices.
+While audio saving is on, the session's audio file (output/audio_file.py)
+gets the same 16 kHz audio the recognizer hears, silence included, each
+piece at its place on the session's clock (AF2, AF3).
 """
 
 import queue
@@ -81,7 +84,7 @@ class StreamWorker:
     """Listens to one source from start() to stop()."""
 
     def __init__(self, source: str, open_device, engine: Engine, out: queue.Queue,
-                 input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS):
+                 input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS, tap=None):
         self._source = source
         self._open_device = open_device  # () -> an open CaptureStream; raises DeviceMissing or OSError
         self._engine = engine
@@ -89,6 +92,7 @@ class StreamWorker:
         self._input_channel = input_channel
         self._clean_up = clean_up
         self._retry_seconds = retry_seconds
+        self._tap = tap  # the session's audio file, or None: tap.add(source, position, samples)
         self._backlog = AudioBacklog(RECOGNIZER_RATE)
         self._stopping = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -143,11 +147,15 @@ class StreamWorker:
     def _retry_delay(self) -> float:
         return MISSING_RETRY_SECONDS if self._state == DISCONNECTED else self._retry_seconds
 
-    def _put_silence(self, count: int) -> int:
-        if count <= 0:
-            return 0
-        self._backlog.put(np.zeros(count, dtype=np.float32))
-        return count
+    def _put(self, samples: np.ndarray, position: int) -> int:
+        """Hand on audio that starts at position on the session's clock; returns how many samples."""
+        self._backlog.put(samples)
+        if self._tap is not None:
+            self._tap.add(self._source, position, samples)
+        return samples.size
+
+    def _put_silence(self, count: int, position: int) -> int:
+        return self._put(np.zeros(count, dtype=np.float32), position) if count > 0 else 0
 
     def _capture(self) -> None:
         written = round(self._joined_at * RECOGNIZER_RATE)  # 16 kHz samples, counted on the session's clock
@@ -157,7 +165,7 @@ class StreamWorker:
             while not self._stopping.is_set():
                 elapsed = time.monotonic() - self._session_start
                 if stream is None:
-                    written += self._put_silence(round(elapsed * RECOGNIZER_RATE) - written)
+                    written += self._put_silence(round(elapsed * RECOGNIZER_RATE) - written, written)
                     if time.monotonic() >= retry_at:
                         stream = self._open(after_change)
                         if stream is not None:
@@ -180,12 +188,10 @@ class StreamWorker:
                     continue
                 if frames.size:
                     choice = ALL_CHANNELS if stream.device.kind == LOOPBACK else self._input_channel
-                    mono = resampler.process(to_mono(frames, stream.device.channels, choice))
-                    self._backlog.put(mono)
-                    written += mono.size
+                    written += self._put(resampler.process(to_mono(frames, stream.device.channels, choice)), written)
                     continue
                 if stream.device.kind == LOOPBACK:  # nothing plays: feed silence (CA4)
-                    written += self._put_silence(silence_frames_needed(elapsed, written, RECOGNIZER_RATE))
+                    written += self._put_silence(silence_frames_needed(elapsed, written, RECOGNIZER_RATE), written)
                 self._stopping.wait(POLL_SECONDS)
         finally:
             if stream is not None:

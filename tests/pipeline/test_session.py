@@ -79,6 +79,27 @@ class FakeSink:
         self.closes += 1
 
 
+class FakeAudio(FakeSink):
+    """Stands in for the audio file: it also hears the streams, on the session's clock (AF2-AF3)."""
+
+    def __init__(self):
+        super().__init__()
+        self.started_at, self.pieces, self.closed_at = None, [], None
+
+    def start(self, session_start):
+        self.started_at = session_start
+
+    def add(self, source, position, samples):
+        self.pieces.append((source, position, samples.size))
+
+    def write(self, line):
+        self.lines.append(line)  # the real one ignores lines; closing twice is allowed
+
+    def close(self):
+        super().close()
+        self.closed_at = self.closed_at or time.monotonic()
+
+
 class Switches:
     """The saving switches, read by the session at Start (SE2)."""
 
@@ -86,7 +107,7 @@ class Switches:
         self.on, self.opened = dict(on), []
 
     def __call__(self):
-        sinks = {name: FakeSink() for name, on in self.on.items() if on}
+        sinks = {name: FakeAudio() if name == "audio" else FakeSink() for name, on in self.on.items() if on}
         self.opened.append(sinks)
         return sinks
 
@@ -157,9 +178,10 @@ def test_switching_saving_off_mid_session_closes_that_file_at_once_and_the_sessi
     assert time.monotonic() - started < 0.2
     transcript, audio = switches.opened[0]["transcript"], switches.opened[0]["audio"]
     assert transcript.closes == 1 and [line.number for line in transcript.lines] == [1]
+    assert audio.closes == 0  # the other file goes on
     session.stop()
     assert transcript.closes == 1  # closed once, so the file stays valid
-    assert [line.number for line in audio.lines] == [1, 2] and audio.closes == 1
+    assert [line.number for line in audio.lines] == [1, 2] and audio.closes >= 1
 
 
 def test_one_failing_stream_never_stops_the_other():
@@ -323,3 +345,30 @@ def test_the_session_hands_the_mute_option_to_its_coordinator(monkeypatch):
     session.start()
     session.stop()
     assert seen["mute_microphone"] is True
+
+
+def test_the_audio_file_starts_on_the_session_clock_and_every_stream_hands_it_its_audio():
+    switches = Switches(audio=True)
+    session = pc_session(switches, echo_guard=None)
+    before = time.monotonic()
+    session.start()
+    time.sleep(0.4)
+    session.start_source(StreamPlan(MICROPHONE, Devices(), lambda: ClockEngine(MICROPHONE)))
+    time.sleep(0.4)
+    session.stop()
+    audio = switches.opened[0]["audio"]
+    assert before <= audio.started_at <= time.monotonic()
+    pc = [position for source, position, _ in audio.pieces if source == PC_AUDIO]
+    mic = [position for source, position, _ in audio.pieces if source == MICROPHONE]
+    assert pc[0] == 0 and mic and mic[0] >= int(0.3 * RATE)  # the microphone joined at about 0.4 s
+
+
+def test_stop_closes_the_audio_file_once_the_streams_stop_not_after_the_wait_for_translations():
+    switches = Switches(audio=True)
+    session = pc_session(switches, translate=lambda line, reply: None)  # no translation ever answers
+    session.start()
+    time.sleep(0.6)
+    stopping = time.monotonic()
+    session.stop()  # waits 5 s for the translations
+    audio = switches.opened[0]["audio"]
+    assert audio.closed_at - stopping < 1.0  # so the file's length is the session's, not 5 s more

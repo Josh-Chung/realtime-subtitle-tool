@@ -5,20 +5,21 @@ device (SE1). The speech model loads on the first Start, on the session
 thread, while the tray says so; every later session reuses it with fresh
 decoders. Settings are the user's own file over the defaults, and every
 change is saved at once. Files open at Start only while their saving switch
-is on (TF1, SE2).
+is on (TF1, AF1, SE2), and one session's files share one name (SF1).
 """
 
 import os
 import queue
 import sys
 from datetime import datetime
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 
 from realtime_subtitles.app.live import LiveSession
 from realtime_subtitles.app.translate import chosen_provider, usage_file
 from realtime_subtitles.infra.settings import load_defaults
-from realtime_subtitles.output.save_folder import resolve
+from realtime_subtitles.output.audio_file import AUDIO, AudioFile
+from realtime_subtitles.output.save_folder import resolve, session_name
 from realtime_subtitles.output.transcript import TranscriptFiles
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.sherpa_engine import EngineMaker
@@ -28,13 +29,18 @@ LOADING = "Loading the speech model; subtitles begin in a few seconds."
 
 
 def open_sinks(settings: dict, notify, default_folder: Path) -> dict:
-    """The files the saving switches ask for, opened now, at Start (SE2); none while saving is off (TF1)."""
-    transcript = settings["transcript"]
-    if not transcript["enabled"] or not (transcript["plain_text"] or transcript["srt"]):
-        return {}
-    files = TranscriptFiles(resolve(settings["save_folder"]["path"]), default_folder, datetime.now(),
-                            transcript["plain_text"], transcript["srt"], notify=notify)
-    return {"transcript": files}
+    """The files the saving switches ask for, opened now, at Start (SE2); none while saving is off (TF1, AF1)."""
+    transcript, sinks = settings["transcript"], {}
+    if not (transcript["enabled"] and (transcript["plain_text"] or transcript["srt"])) and not settings["audio_file"]["enabled"]:
+        return sinks
+    chosen, started = resolve(settings["save_folder"]["path"]), datetime.now()
+    name = cache(session_name)  # asked once per folder and time, so the session's files share the answer
+    if transcript["enabled"] and (transcript["plain_text"] or transcript["srt"]):
+        sinks["transcript"] = TranscriptFiles(chosen, default_folder, started, transcript["plain_text"], transcript["srt"],
+                                              notify=notify, name=name)
+    if settings["audio_file"]["enabled"]:
+        sinks[AUDIO] = AudioFile(chosen, default_folder, started, notify=notify, name=name)
+    return sinks
 
 
 class SpeechModel:

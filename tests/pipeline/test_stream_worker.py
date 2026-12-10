@@ -317,3 +317,49 @@ def test_a_stream_that_joins_mid_session_hears_no_padding_and_its_times_are_on_t
     assert engine.heard().size < int(1.5 * RATE)  # only the time since it joined, never the half minute before
     lines = [item for item in drain(out) if isinstance(item, RecognitionEvent)]
     assert [(line.start, line.end) for line in lines] == [(pytest.approx(30.2), pytest.approx(30.5))]
+
+
+class Tap:
+    """Stands in for the session's audio file (AF2-AF3)."""
+
+    def __init__(self):
+        self.pieces = []
+
+    def add(self, source, position, samples):
+        self.pieces.append((source, position, samples.copy()))
+
+    def heard(self) -> np.ndarray:
+        return np.concatenate([samples for _, _, samples in self.pieces])
+
+    def contiguous_from(self, first: int) -> bool:
+        expected = first
+        for _, position, samples in self.pieces:
+            if position != expected:
+                return False
+            expected += samples.size
+        return True
+
+
+def test_the_audio_file_gets_what_the_recognizer_hears_each_piece_at_its_place_on_the_session_clock():
+    engine, out, tap = RecordingEngine(), queue.Queue(), Tap()
+    stream = FakeStream(device(), [voice_on_channel_1(0.1), voice_on_channel_1(0.2)])
+    run(StreamWorker(MICROPHONE, Opener(stream), engine, out, tap=tap), 0.3)
+    assert {source for source, _, _ in tap.pieces} == {MICROPHONE} and tap.contiguous_from(0)
+    assert np.array_equal(tap.heard(), engine.heard())
+
+
+def test_a_missing_device_gives_the_audio_file_silence_for_the_stretch():
+    tap = Tap()
+    run(StreamWorker(MICROPHONE, Opener(DeviceMissing("Test device")), RecordingEngine(), queue.Queue(),
+                     retry_seconds=0.05, tap=tap), 0.6)
+    assert tap.heard().size >= int(0.5 * RATE) and not tap.heard().any() and tap.contiguous_from(0)
+
+
+def test_a_stream_that_joins_mid_session_gives_the_audio_file_its_audio_from_the_time_it_joined():
+    tap = Tap()
+    worker = StreamWorker(MICROPHONE, Opener(DeviceMissing("Test device")), RecordingEngine(), queue.Queue(),
+                          retry_seconds=0.05, tap=tap)
+    worker.start(time.monotonic() - 30.0, joined_at=30.0)
+    time.sleep(0.3)
+    worker.stop()
+    assert tap.contiguous_from(30 * RATE)

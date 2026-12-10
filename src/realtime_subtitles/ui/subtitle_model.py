@@ -99,8 +99,11 @@ class SubtitleModel:
                 self._translation = item
             elif item.kind == RESUMED:
                 self._translation = None
-        elif isinstance(item, SavingNotice) and item.kind == SAVING_STOPPED:
-            self._saving = False
+        elif isinstance(item, SavingNotice) and item.kind == SAVING_STOPPED:  # that file stopped by itself
+            if item.name == "audio":
+                self._recording = False
+            else:
+                self._saving = False
         elif isinstance(item, SessionStarted):  # in the queue's order, so no line of the last session is lost
             self.reset()
             self.set_saving(transcript="transcript" in item.saving, audio="audio" in item.saving)

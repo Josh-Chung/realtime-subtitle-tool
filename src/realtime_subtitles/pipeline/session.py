@@ -8,6 +8,9 @@ open sentence and releases its device, waits at most 5 seconds for pending
 translations, keeps the rest marked "not translated" and closes the files
 (SE3). A source switched off mid-session lets go of its device at once and
 keeps its open sentence; one switched on joins the session's clock (DI4).
+The audio file hears every stream from the capture threads, starts on the
+session's clock, and closes as soon as the streams stop -- it waits for no
+translation, so its length is the session's (AF2-AF3).
 
 The coordinator runs on the session's own thread. The streams, the
 translator and saving_off() reach it only through its inbox, so the files
@@ -21,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from realtime_subtitles.audio.convert import INPUT_1
+from realtime_subtitles.output.audio_file import AUDIO
 from realtime_subtitles.pipeline.coordinator import Coordinator, Line, SentenceClosed
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
 from realtime_subtitles.pipeline.stream_worker import StreamWorker
@@ -84,6 +88,7 @@ class Session:
         self._workers: dict[str, StreamWorker] = {}
         self._session_start = 0.0
         self._sink_names: list[str] = []
+        self._audio = None  # the audio file while audio saving is on: it hears the streams themselves
         self._thread: threading.Thread | None = None
         self._coordinator: Coordinator | None = None
 
@@ -98,6 +103,7 @@ class Session:
                                                       self._echo_guard, mute_microphone=self._mute_microphone)
         sinks = self._open_sinks()
         self._sink_names = list(sinks)
+        self._audio = sinks.get(AUDIO)
         self._ui.put(SessionStarted(tuple(sinks)))  # one queue serves every session: this marks where this one begins
         for name, sink in sinks.items():
             coordinator.add_sink(name, sink)
@@ -105,11 +111,14 @@ class Session:
         self._thread.start()
         self._workers = {plan.source: self._worker(plan) for plan in self._plans}
         self._session_start = time.monotonic()  # after the engines exist, so every clock begins at zero together
+        if self._audio is not None:
+            self._audio.start(self._session_start)
         for worker in self._workers.values():
             worker.start(self._session_start)
 
     def _worker(self, plan: StreamPlan) -> StreamWorker:
-        return StreamWorker(plan.source, plan.open_device, plan.make_engine(), self._inbox, plan.input_channel, self._clean_up)
+        return StreamWorker(plan.source, plan.open_device, plan.make_engine(), self._inbox, plan.input_channel, self._clean_up,
+                            tap=self._audio)
 
     @property
     def sources(self) -> list[str]:
@@ -143,6 +152,8 @@ class Session:
         """End the session (SE3); returns once every device and file is closed."""
         for worker in self._workers.values():
             worker.stop()  # its open sentence becomes a final; its device is released
+        if self._audio is not None:
+            self._audio.close()  # closing again at the end, from the coordinator, does nothing
         if self._thread is not None:
             self._inbox.put(_STOP)
             self._thread.join()
