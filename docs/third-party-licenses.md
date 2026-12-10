@@ -69,6 +69,7 @@ Their own dependencies are recorded here when they enter a lock file.
 |---|---|---|
 | pytest | 9.2.0 | MIT |
 | pyarrow | 26.0.1 | Apache-2.0 (PyPI, read 2026-12-09); reads the ASCEND test file to cut the public test slice |
+| srt | 3.5.3 | MIT (PyPI, read 2026-12-10); parses the SRT transcript file in the M5 gate tests (TF4) |
 | pyinstaller | 6.22.3 | GPL-2.0-or-later with the bootloader exception (see above) |
 | pyinstaller-hooks-contrib | 2026.11 | Apache-2.0 and GPL-2.0 (PyPI classifiers); which parts end up in the build is checked at M6 |
 | altgraph | 0.17.5 | MIT |
