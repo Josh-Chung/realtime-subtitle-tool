@@ -22,13 +22,13 @@ class FakeHost:
 def test_the_settings_choose_the_streams_and_the_microphone():
     settings = copy.deepcopy(load_defaults())
     settings["microphone"].update(device="Headset Microphone (USB)", input_channel=INPUT_2)
-    plans = plans_from(settings, FakeHost(), {PC_AUDIO: "pc engine", MICROPHONE: "mic engine"})
+    plans = plans_from(settings, FakeHost(), {PC_AUDIO: "pc engine", MICROPHONE: "mic engine"}.__getitem__)
     assert [(plan.source, plan.open_device, plan.make_engine(), plan.input_channel) for plan in plans] == [
         (PC_AUDIO, (LOOPBACK, ""), "pc engine", "input1"),
         (MICROPHONE, (INPUT, "Headset Microphone (USB)"), "mic engine", INPUT_2),
     ]
     settings["sources"]["pc_audio"] = False
-    assert [plan.source for plan in plans_from(settings, FakeHost(), {})] == [MICROPHONE]
+    assert [plan.source for plan in plans_from(settings, FakeHost(), {}.__getitem__)] == [MICROPHONE]
 
 
 def test_the_echo_guard_takes_the_contracts_values_or_is_off():

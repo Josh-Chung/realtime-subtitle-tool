@@ -10,13 +10,18 @@ Every device's format, volume and mute, and Windows' defaults, are read
 before and after: a session must leave them as it found them (B3; the M3
 gate). Each kept line goes to the chosen translator (M4), and its
 translation, or a "not translated" mark, prints beneath it as it arrives.
-No files (M5) yet.
+The command line saves no files.
+
+LiveSession holds what a session needs for its life; the app's sessions
+run through it too, so both open and let go of the same things.
 """
 
 import queue
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
+from typing import Callable
 
 from realtime_subtitles.audio.core_audio import AudioState, audio_state, run_on_com_thread
 from realtime_subtitles.audio.device_monitor import DeviceMonitor
@@ -31,7 +36,7 @@ from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
 from realtime_subtitles.pipeline.session import Session, StreamPlan
 from realtime_subtitles.pipeline.stream_worker import LABELS, StreamNotice
 from realtime_subtitles.recognition import models
-from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO, SHORT_LABELS
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO, SHORT_LABELS, Engine
 from realtime_subtitles.recognition.sherpa_engine import create_engines
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import TranslationNotice, Translator
@@ -49,16 +54,18 @@ class LiveReport:
     not_translated: int = 0
 
 
-def plans_from(settings: dict, host, engines: dict) -> list[StreamPlan]:
-    """The streams the settings switch on (CA1), each with its engine."""
-    sources, microphone = settings["sources"], settings["microphone"]
-    plans = []
-    if sources["pc_audio"]:
-        plans.append(StreamPlan(PC_AUDIO, host.opener(LOOPBACK), lambda: engines[PC_AUDIO]))
-    if sources["microphone"]:
-        plans.append(StreamPlan(MICROPHONE, host.opener(INPUT, microphone["device"]), lambda: engines[MICROPHONE],
-                                microphone["input_channel"]))
-    return plans
+def plan_for(source: str, settings: dict, host, make_engine: Callable[[str], Engine]) -> StreamPlan:
+    """How to open one source, and a way to make its engine (CA1, CA2)."""
+    if source == PC_AUDIO:
+        return StreamPlan(PC_AUDIO, host.opener(LOOPBACK), partial(make_engine, PC_AUDIO))
+    microphone = settings["microphone"]
+    return StreamPlan(MICROPHONE, host.opener(INPUT, microphone["device"]), partial(make_engine, MICROPHONE),
+                      microphone["input_channel"])
+
+
+def plans_from(settings: dict, host, make_engine: Callable[[str], Engine]) -> list[StreamPlan]:
+    """The streams the settings switch on (CA1), each with a way to make its engine."""
+    return [plan_for(source, settings, host, make_engine) for source in (PC_AUDIO, MICROPHONE) if settings["sources"][source]]
 
 
 def echo_guard_from(settings: dict) -> EchoGuardSettings | None:
@@ -102,6 +109,70 @@ def show_item(item, report: LiveReport, show_text: bool, out) -> None:
         out(f"      -> {item.translation if item.status == TRANSLATED else '(not translated)'}")
 
 
+class LiveSession:
+    """One session with all it needs for its life: the audio host, the device monitor and the translator.
+
+    The command line and the app both run sessions through it, so the two
+    never differ in what is opened or in the order it is let go. start() and
+    stop() block (stop for up to 5 seconds, SE3): the app calls them off its
+    GUI thread.
+    """
+
+    def __init__(self, settings: dict, make_engine: Callable[[str], Engine], ui: queue.Queue, open_sinks: Callable = dict,
+                 provider=None, usage: Usage | None = None):
+        self._settings, self._make_engine = settings, make_engine
+        self.device_changes = 0  # changes Windows reported during the session (plugging, a new default)
+        self._host = AudioHost()
+        self._monitor = DeviceMonitor(self._on_change)
+        self._translator = None
+        if provider is not None:
+            self._translator = Translator(provider, tuple(settings["language"]["pair"]), usage=usage, notify=ui.put)
+        self._session = Session(plans_from(settings, self._host, make_engine), ui, open_sinks,
+                                translate=self._translator and self._translator.translate,
+                                echo_guard=echo_guard_from(settings), clean_up=settings["cleanup"]["repeats_and_fillers"])
+
+    def _on_change(self, old, new) -> None:
+        started = time.monotonic()
+        self._host.restart()
+        self.device_changes += 1
+        log_event("devices_changed", restart_ms=round((time.monotonic() - started) * 1000), active=len(new.active))
+
+    @property
+    def echoes_dropped(self) -> int:
+        return self._session.echoes_dropped
+
+    @property
+    def sources(self) -> list[str]:
+        return self._session.sources
+
+    def start(self) -> None:
+        if self._translator is not None:
+            self._translator.start()
+        self._monitor.start()
+        self._session.start()
+        log_event("session_started")
+
+    def stop(self) -> None:
+        """Waits a moment for pending translations (SE3), then lets go of everything."""
+        try:
+            self._session.stop()
+        finally:
+            if self._translator is not None:
+                self._translator.stop()
+            self._monitor.stop()
+            self._host.close()
+            log_event("session_stopped")
+
+    def start_source(self, source: str) -> None:
+        self._session.start_source(plan_for(source, self._settings, self._host, self._make_engine))
+
+    def stop_source(self, source: str) -> None:
+        self._session.stop_source(source)
+
+    def saving_off(self, name: str) -> None:
+        self._session.saving_off(name)
+
+
 def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = True, out=print,
              provider=None, usage: Usage | None = None) -> LiveReport:
     """Run one session for seconds (Ctrl+C ends it early); out(text) shows each line and notice.
@@ -109,30 +180,13 @@ def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = Tr
     With a provider, each kept line is translated, and usage is counted."""
     report = LiveReport(translating=provider is not None)
     before = run_on_com_thread(audio_state)
-    host = AudioHost()
-
-    def on_change(old, new):
-        started = time.monotonic()
-        host.restart()
-        report.device_changes += 1
-        log_event("devices_changed", restart_ms=round((time.monotonic() - started) * 1000), active=len(new.active))
-
-    monitor = DeviceMonitor(on_change)
     ui: queue.Queue = queue.Queue()
-    translator = None
-    if provider is not None:
-        translator = Translator(provider, tuple(settings["language"]["pair"]), usage=usage, notify=ui.put)
-    session = Session(plans_from(settings, host, engines), ui, dict, translate=translator and translator.translate,
-                      echo_guard=echo_guard_from(settings), clean_up=settings["cleanup"]["repeats_and_fillers"])
+    live = LiveSession(settings, engines.__getitem__, ui, provider=provider, usage=usage)
 
     def take(item) -> None:
         show_item(item, report, show_text, out)
 
-    if translator is not None:
-        translator.start()
-    monitor.start()
-    session.start()
-    log_event("session_started")
+    live.start()
     try:
         deadline = time.monotonic() + seconds
         while (left := deadline - time.monotonic()) > 0:
@@ -143,15 +197,11 @@ def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = Tr
     except KeyboardInterrupt:  # Ctrl+C ends the session early
         pass
     finally:
-        session.stop()  # waits a moment for pending translations (SE3)
-        if translator is not None:
-            translator.stop()
-        monitor.stop()
-        host.close()
-        log_event("session_stopped")
+        live.stop()
     while not ui.empty():  # the open sentences Stop closed
         take(ui.get())
-    report.echoes_dropped = session.echoes_dropped
+    report.echoes_dropped = live.echoes_dropped
+    report.device_changes = live.device_changes
     report.changed = differences(before, run_on_com_thread(audio_state))
     return report
 
