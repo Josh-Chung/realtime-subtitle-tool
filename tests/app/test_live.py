@@ -77,3 +77,106 @@ def test_a_session_on_the_real_devices_leaves_them_as_it_found_them():
     assert report.device_changes == 0, "a device changed during the test; run it again"
     assert report.changed == []
     assert "PC audio listening" in report.notices and "Microphone listening" in report.notices
+
+
+# Translation in a live session (M4)
+
+from dataclasses import replace
+
+from realtime_subtitles.app import live
+from realtime_subtitles.app.live import LiveReport, describe, show_item
+from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
+from realtime_subtitles.pipeline.stream_worker import LISTENING, StreamNotice
+from realtime_subtitles.recognition.engine import FINAL, RecognitionEvent
+from realtime_subtitles.translation.provider import ProviderReply
+from realtime_subtitles.translation.quota import Usage
+from realtime_subtitles.translation.translator import PAUSED, TranslationNotice
+
+
+def a_line(number=1, text="hello there", source=MICROPHONE):
+    return Line(number, RecognitionEvent(FINAL, text, source, 0.0, 1.0, ""))
+
+
+def test_a_translated_line_shows_once_then_its_translation():
+    report, seen = LiveReport(translating=True), []
+    show_item(a_line(), report, True, seen.append)
+    show_item(replace(a_line(), translation="你好", status=TRANSLATED), report, True, seen.append)
+    show_item(a_line(2, "a second line"), report, True, seen.append)
+    show_item(replace(a_line(2, "a second line"), status=NOT_TRANSLATED), report, True, seen.append)
+    assert seen == ["[Mic] hello there", "      -> 你好", "[Mic] a second line", "      -> (not translated)"]
+    assert (report.lines[MICROPHONE], report.translated, report.not_translated) == (2, 1, 1)
+
+
+def test_without_a_translator_a_line_shows_once_with_no_mark():
+    report, seen = LiveReport(), []
+    show_item(replace(a_line(source=PC_AUDIO), status=NOT_TRANSLATED), report, True, seen.append)
+    assert seen == ["[PC] hello there"] and report.lines[PC_AUDIO] == 1 and report.not_translated == 0
+
+
+def test_no_text_shows_only_notices_and_counts():
+    report, seen = LiveReport(translating=True), []
+    show_item(a_line(), report, False, seen.append)
+    show_item(replace(a_line(), translation="你好", status=TRANSLATED), report, False, seen.append)
+    show_item(StreamNotice(MICROPHONE, LISTENING, "Microphone listening"), report, False, seen.append)
+    show_item(TranslationNotice(PAUSED, "Translation is paused"), report, False, seen.append)
+    assert seen == ["  (Microphone listening)", "  (Translation is paused)"]
+    assert report.translated == 1 and report.notices == ["Microphone listening", "Translation is paused"]
+
+
+def test_the_summary_counts_translations_when_translating(tmp_path):
+    report = LiveReport(translating=True, translated=3, not_translated=1)
+    report.lines[MICROPHONE] = 4
+    assert "Translated 3 of 4 lines; 1 not translated." in describe(report, 5.0, tmp_path / "x.log")
+    assert "Translated" not in describe(LiveReport(), 5.0, tmp_path / "x.log")
+
+
+class EchoProvider:
+    name, label = "stub", "Stub"
+
+    def translate(self, request, timeout):
+        return ProviderReply("好的", input_tokens=5, output_tokens=2)
+
+
+class OneLineSession:
+    """Stands in for the session: one final, handed to the translator as the coordinator would."""
+
+    def __init__(self, plans, ui, open_sinks, translate=None, echo_guard=None, clean_up=True):
+        self.ui, self.translate, self.echoes_dropped = ui, translate, 0
+
+    def start(self):
+        line = a_line()
+        if self.translate is None:
+            self.ui.put(replace(line, status=NOT_TRANSLATED))
+            return
+        self.ui.put(line)
+        self.translate(line, lambda answer: self.ui.put(
+            replace(line, translation=answer.text or "", status=TRANSLATED if answer.text else NOT_TRANSLATED)))
+
+    def stop(self):
+        pass
+
+
+class Idle:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def opener(self, kind, name=""):
+        return None
+
+    start = stop = close = restart = lambda self: None
+
+
+@pytest.mark.parametrize("translating", [True, False])
+def test_a_session_hands_its_finals_to_the_chosen_translator(monkeypatch, tmp_path, translating):
+    for name, stand_in in (("Session", OneLineSession), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    monkeypatch.setattr(live, "run_on_com_thread", lambda read: AudioState((), ()))
+    usage = Usage(tmp_path / "usage.json")
+    seen = []
+    report = run_live(0.5, load_defaults(), {}, True, seen.append,
+                      provider=EchoProvider() if translating else None, usage=usage if translating else None)
+    if translating:
+        assert seen == ["[Mic] hello there", "      -> 好的"] and report.translated == 1
+        assert usage.counts("stub")["input_tokens"] == 5
+    else:
+        assert seen == ["[Mic] hello there"] and report.translated == 0

@@ -8,7 +8,9 @@ the notices and the counts, for a run whose words should not be seen.
 
 Every device's format, volume and mute, and Windows' defaults, are read
 before and after: a session must leave them as it found them (B3; the M3
-gate). No translation (M4) and no files (M5) yet.
+gate). Each kept line goes to the chosen translator (M4), and its
+translation, or a "not translated" mark, prints beneath it as it arrives.
+No files (M5) yet.
 """
 
 import queue
@@ -21,15 +23,18 @@ from realtime_subtitles.audio.device_monitor import DeviceMonitor
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK
 from realtime_subtitles.audio.host import AudioHost
 from realtime_subtitles.infra.log import log_event, start_log_file
+from realtime_subtitles.app.translate import chosen_provider, usage_file
 from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.infra.settings import load_defaults
-from realtime_subtitles.pipeline.coordinator import Line
+from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, TRANSLATED, Line
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
 from realtime_subtitles.pipeline.session import Session, StreamPlan
 from realtime_subtitles.pipeline.stream_worker import LABELS, StreamNotice
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.recognition.sherpa_engine import create_engines
+from realtime_subtitles.translation.quota import Usage
+from realtime_subtitles.translation.translator import TranslationNotice, Translator
 
 SHORT_LABELS = {PC_AUDIO: "PC", MICROPHONE: "Mic"}  # the source marks of TF3
 
@@ -41,6 +46,9 @@ class LiveReport:
     notices: list[str] = field(default_factory=list)
     device_changes: int = 0  # changes Windows reported during the session (plugging, a new default)
     changed: list[str] = field(default_factory=list)  # what differs on the devices after the session
+    translating: bool = False
+    translated: int = 0
+    not_translated: int = 0
 
 
 def plans_from(settings: dict, host, engines: dict) -> list[StreamPlan]:
@@ -74,9 +82,34 @@ def differences(before: AudioState, after: AudioState) -> list[str]:
     return changed
 
 
-def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = True, out=print) -> LiveReport:
-    """Run one session for seconds (Ctrl+C ends it early); out(text) shows each line and notice."""
-    report = LiveReport()
+def show_item(item, report: LiveReport, show_text: bool, out) -> None:
+    """One item from the session: a notice, a line as it first shows, or what became of its translation."""
+    if isinstance(item, (StreamNotice, TranslationNotice)):
+        report.notices.append(item.message)
+        out(f"  ({item.message})")
+        return
+    if not isinstance(item, Line):
+        return
+    if item.status == PENDING or not report.translating:  # a line shows once
+        report.lines[item.final.source] += 1
+        if show_text:
+            out(f"[{SHORT_LABELS[item.final.source]}] {item.final.text}")
+    if not report.translating or item.status == PENDING:
+        return
+    if item.status == TRANSLATED:
+        report.translated += 1
+    elif item.status == NOT_TRANSLATED:
+        report.not_translated += 1
+    if show_text:
+        out(f"      -> {item.translation if item.status == TRANSLATED else '(not translated)'}")
+
+
+def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = True, out=print,
+             provider=None, usage: Usage | None = None) -> LiveReport:
+    """Run one session for seconds (Ctrl+C ends it early); out(text) shows each line and notice.
+
+    With a provider, each kept line is translated, and usage is counted."""
+    report = LiveReport(translating=provider is not None)
     before = run_on_com_thread(audio_state)
     host = AudioHost()
 
@@ -88,18 +121,17 @@ def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = Tr
 
     monitor = DeviceMonitor(on_change)
     ui: queue.Queue = queue.Queue()
-    session = Session(plans_from(settings, host, engines), ui, dict, echo_guard=echo_guard_from(settings),
-                      clean_up=settings["cleanup"]["repeats_and_fillers"])
+    translator = None
+    if provider is not None:
+        translator = Translator(provider, tuple(settings["language"]["pair"]), usage=usage, notify=ui.put)
+    session = Session(plans_from(settings, host, engines), ui, dict, translate=translator and translator.translate,
+                      echo_guard=echo_guard_from(settings), clean_up=settings["cleanup"]["repeats_and_fillers"])
 
     def take(item) -> None:
-        if isinstance(item, StreamNotice):
-            report.notices.append(item.message)
-            out(f"  ({item.message})")
-        elif isinstance(item, Line):
-            report.lines[item.final.source] += 1
-            if show_text:
-                out(f"[{SHORT_LABELS[item.final.source]}] {item.final.text}")
+        show_item(item, report, show_text, out)
 
+    if translator is not None:
+        translator.start()
     monitor.start()
     session.start()
     log_event("session_started")
@@ -113,7 +145,9 @@ def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = Tr
     except KeyboardInterrupt:  # Ctrl+C ends the session early
         pass
     finally:
-        session.stop()
+        session.stop()  # waits a moment for pending translations (SE3)
+        if translator is not None:
+            translator.stop()
         monitor.stop()
         host.close()
         log_event("session_stopped")
@@ -134,16 +168,27 @@ def describe(report: LiveReport, seconds: float, log_path: Path) -> str:
         devices = "DEVICES CHANGED BY THE SESSION: " + "; ".join(report.changed)
     else:
         devices = "Devices untouched: every device's format, volume and mute, and Windows' defaults, are as before."
-    return "\n".join([lines, devices, f"Log: {log_path}"])
+    translated = []
+    if report.translating:
+        total = sum(report.lines.values())
+        translated = [f"Translated {report.translated} of {total} lines; {report.not_translated} not translated."]
+    return "\n".join([lines, *translated, devices, f"Log: {log_path}"])
 
 
-def live_command(seconds: float, show_text: bool = True, out=print) -> tuple[str, int]:
-    """--session: the report, and the exit code (1 if the session changed a device)."""
+def live_command(seconds: float, show_text: bool = True, out=print, translator: str | None = None, model: str = "",
+                 region: str = "", base_url: str = "") -> tuple[str, int]:
+    """--session: the report, and the exit code (1 if the session changed a device).
+
+    translator names the provider; None takes the Settings Contract's (Microsoft)."""
     spec = models.load_model_spec()
     problems = models.check_files(spec, models.model_dir(spec))
     if problems:
         return f"Model files in {models.model_dir(spec)} are not usable: {'; '.join(problems)}", 1
     log_path = start_log_file(data_root() / "logs")
     engines = create_engines(spec.key, [PC_AUDIO, MICROPHONE], shared=True)
-    report = run_live(seconds, load_defaults(), engines, show_text, out)
+    settings = load_defaults()
+    provider, problem = chosen_provider(translator or settings["translator"]["provider"], model, region, base_url)
+    if provider is None:
+        out(f"  ({problem} Original subtitles continue without translation.)")
+    report = run_live(seconds, settings, engines, show_text, out, provider, Usage(usage_file()) if provider else None)
     return describe(report, seconds, log_path), 1 if report.changed and not report.device_changes else 0
