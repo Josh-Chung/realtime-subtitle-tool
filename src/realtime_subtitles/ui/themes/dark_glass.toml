@@ -1,0 +1,12 @@
+# Dark glass, the default (DI2): a dark see-through panel, light text.
+# Each semantic role points at a primitive in ui/tokens.py (T3).
+label = "Dark glass"
+surface_window = "plum_12"
+opacity_background = 0.85
+text_original = "parchment_91"
+text_translation = "parchment_83"
+text_partial = "parchment_72"
+mark_source = "parchment_78"
+state_recording = "red_recording"
+text_effect = "shadow"
+effect_color = "plum_08"

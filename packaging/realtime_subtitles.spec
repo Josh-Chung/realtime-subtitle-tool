@@ -34,6 +34,8 @@ a = Analysis(
         # The subtitle typeface, its license and its pins (M5)
         (str(UI / "fonts.toml"), "realtime_subtitles/ui"),
         (str(UI / "fonts"), "realtime_subtitles/ui/fonts"),
+        # The four themes, the layout roles and the settings window's colors (T3)
+        (str(UI / "themes"), "realtime_subtitles/ui/themes"),
         # The Settings Contract's defaults (infra/settings.py)
         (str(ROOT / "config" / "defaults.toml"), "config"),
         # The public-domain test WAV for the clean-sandbox test (PK5).

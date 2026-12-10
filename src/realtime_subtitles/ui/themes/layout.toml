@@ -1,0 +1,10 @@
+# Layout roles (T3), the same in every theme: each points at a primitive in ui/tokens.py.
+# H2: the gap inside a pair (original to translation) is at least one spacing
+# step smaller than the gap between pairs.
+space_line_gap = "space_1"
+space_pair_gap = "space_3"
+space_panel_padding = "space_4"
+space_mark_gap = "space_2"
+space_settings_row = "space_2"
+space_settings_section = "space_5"
+space_settings_padding = "space_4"

@@ -1,0 +1,11 @@
+# High contrast (DI2): an opaque black panel and the brightest text.
+label = "High contrast"
+surface_window = "black"
+opacity_background = 1.0
+text_original = "white"
+text_translation = "parchment_90"
+text_partial = "white"
+mark_source = "parchment_90"
+state_recording = "red_recording"
+text_effect = "shadow"
+effect_color = "black"
