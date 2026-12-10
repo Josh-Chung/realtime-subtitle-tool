@@ -170,6 +170,11 @@ class SubtitleWindow(QWidget):
         width = round(main.width() * tokens.WINDOW_WIDTH_SHARE)
         self.setGeometry(*placement.place(saved, screens_now(), width, self.natural_height(), self._space["space_window_margin"]))
 
+    def fit_height(self) -> None:
+        """The line pairs or the type size changed: tall enough for them, the bottom edge and width kept."""
+        geometry, height = self.geometry(), self.natural_height()
+        self.setGeometry(geometry.x(), geometry.bottom() + 1 - height, geometry.width(), height)
+
     def reset_position(self) -> None:
         self.place({})
 

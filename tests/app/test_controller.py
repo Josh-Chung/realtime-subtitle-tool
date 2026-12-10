@@ -65,6 +65,7 @@ class FakeHotkeys(QObject):
         self.refused, self.registered, self.unregistered = set(refused), {}, False
 
     def register(self, name, text):
+        self.registered.pop(name, None)  # like HotkeyHost: the old combination is freed first
         if text in self.refused:
             return f"{text} is taken by another program. Pick another combination in settings."
         self.registered[name] = text
@@ -246,3 +247,72 @@ def test_quit_stops_the_session_lets_go_of_the_hotkeys_then_finishes(app, qapp):
     app.quit()
     settle(app, qapp)
     assert app.sessions.log == [("start", 1), ("stop", 1)] and app.hotkeys.unregistered and finished == [True]
+
+
+def test_a_theme_chosen_in_settings_reaches_the_live_window_without_a_restart(app, qapp):
+    app.apply_setting("window", "theme", "light_glass")
+    assert app.window.look.theme == "light_glass" and ("window", "theme", "light_glass") in app.saved
+
+
+def test_a_user_color_and_font_size_reach_the_live_window_on_top_of_the_theme(app, qapp):
+    app.apply_setting("window", "original_color", "#123456")
+    app.apply_setting("window", "font_size", 30)
+    assert app.window.look.original == "#123456" and app.window.look.size_original == 30
+    app.apply_setting("window", "original_color", None)  # back to the theme's own
+    assert app.window.look.original == theme.load_look("dark_glass").original
+
+
+def test_more_line_pairs_show_at_once_and_the_window_grows_upward_to_fit(app, qapp):
+    app.window.setGeometry(100, 300, 800, 200)
+    app.apply_setting("window", "line_pairs", 5)
+    geometry = app.window.geometry()
+    assert app.window.model.pairs == 5 and geometry.height() == app.window.natural_height()
+    assert geometry.y() + geometry.height() == 500 and geometry.width() == 800  # the bottom edge stays put
+
+
+def test_hiding_source_marks_in_settings_reaches_the_window(app, qapp):
+    app.apply_setting("window", "show_source_mark", False)
+    assert app.window.show_source_marks is False
+
+
+def test_switches_in_settings_take_the_same_path_as_the_tray(app, qapp):
+    app.start()
+    app.apply_setting("sources", MICROPHONE, False)
+    app.apply_setting("audio_file", "enabled", True)
+    app.apply_setting("window", "locked", True)
+    settle(app, qapp)
+    assert ("stop_source", MICROPHONE, 1) in app.sessions.log and app.window.locked
+    assert any("applies from the next session" in text for text in app.messages)
+
+
+def test_other_settings_are_saved_for_the_next_start_and_leave_the_session_alone(app, qapp):
+    app.start()
+    app.apply_setting("microphone", "input_channel", "both")
+    app.apply_setting("save_folder", "path", "D:/elsewhere")
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1)] and ("microphone", "input_channel", "both") in app.saved
+    app.stop()
+    app.start()
+    settle(app, qapp)
+    assert app.sessions.made[1].settings["save_folder"]["path"] == "D:/elsewhere"
+
+
+def test_every_saved_change_is_told_so_an_open_settings_window_can_follow_the_tray(app):
+    told = []
+    app.setting_changed.connect(lambda *change: told.append(change))
+    app.tray.lock_toggled.emit(True)
+    app.apply_setting("window", "line_pairs", 4)
+    assert told == [("window", "locked", True), ("window", "line_pairs", 4)]
+
+
+def test_a_new_hotkey_is_taken_and_a_refused_one_keeps_the_old_combination(app):
+    problems = []
+    app.hotkey_problem.connect(lambda *problem: problems.append(problem))
+    app.apply_hotkeys()
+    app.apply_setting("hotkeys", "show_hide_window", "Ctrl+Alt+J")
+    assert app.hotkeys.registered["show_hide_window"] == "Ctrl+Alt+J" and problems == [("show_hide_window", "")]
+    app.hotkeys.refused = {"Ctrl+Alt+K"}
+    app.apply_setting("hotkeys", "show_hide_window", "Ctrl+Alt+K")
+    assert app.hotkeys.registered["show_hide_window"] == "Ctrl+Alt+J"  # still works
+    assert app.settings["hotkeys"]["show_hide_window"] == "Ctrl+Alt+J" and ("hotkeys", "show_hide_window", "Ctrl+Alt+K") not in app.saved
+    assert problems[-1][0] == "show_hide_window" and "Ctrl+Alt+K" in problems[-1][1]

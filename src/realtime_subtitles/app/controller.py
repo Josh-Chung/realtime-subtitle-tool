@@ -9,7 +9,10 @@ the tray answer at once. The live session is only ever touched on that
 background thread.
 
 Every switch the user flips is saved at once and read by the next Start
-(SE2). Mid-session, a saving switch turned on applies from the next session,
+(SE2). A change made in the settings window takes the same paths: a look
+setting reaches the live window at once (DI2); a switch acts as it does from
+the tray; anything else -- a device, the save folder, the translator -- is
+saved for the next Start. Mid-session, a saving switch turned on applies from the next session,
 and says so; turned off, its file closes at once and its mark goes. A source
 switched off lets go of its device at once; switched on, it joins the
 session (DI4).
@@ -27,11 +30,13 @@ from realtime_subtitles.output.save_folder import SavingNotice, resolve
 from realtime_subtitles.pipeline.session import on_launch
 from realtime_subtitles.pipeline.stream_worker import STOPPED, StreamNotice
 from realtime_subtitles.translation.translator import TranslationNotice
+from realtime_subtitles.ui import theme
 
 HOTKEYS = ("start_stop_session", "show_hide_window")
 SAVING = {"transcript": ("transcript", "Saving the transcript"), "audio": ("audio_file", "Saving audio")}
 NEXT_SESSION = "{} applies from the next session."
 TEST_MY_PC_LATER = "Test my PC arrives with the installer."
+LOOK = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
 
 
 class Controller(QObject):
@@ -39,6 +44,8 @@ class Controller(QObject):
 
     message = Signal(str)  # words for the user; the tray shows them
     finished = Signal()  # after Quit: the session is stopped, the app may close
+    setting_changed = Signal(str, str, object)  # every change saved, from anywhere: an open settings window follows
+    hotkey_problem = Signal(str, str)  # a hotkey's name and why it was refused; empty once it is taken
     _start_failed = Signal(int, str)
 
     def __init__(self, settings: dict, new_session: Callable, save: Callable, window, tray, hotkeys,
@@ -143,6 +150,43 @@ class Controller(QObject):
         if live is not None:
             live.stop()
 
+    def apply_setting(self, section: str, key: str, value) -> None:
+        """A change made in the settings window."""
+        if section == "sources":
+            self.set_source(key, value)
+        elif section in ("transcript", "audio_file") and key == "enabled":
+            self.set_saving("transcript" if section == "transcript" else "audio", value)
+        elif (section, key) == ("window", "locked"):
+            self.set_locked(value)
+        elif section == "hotkeys":
+            self.set_hotkey(key, value)
+        else:
+            self._remember(section, key, value)
+            if section == "window":
+                self._show_window_setting(key, value)
+
+    def _show_window_setting(self, key: str, value) -> None:
+        if key in LOOK:
+            shown = self.settings["window"]
+            self.window.set_look(theme.load_look(shown["theme"], shown))
+            self.window.fit_height()
+        elif key == "line_pairs":
+            self.window.model.pairs = value
+            self.window.fit_height()
+            self.window.refresh()
+        elif key == "show_source_mark":
+            self.window.set_show_source_marks(value)
+
+    def set_hotkey(self, name: str, text: str) -> None:
+        """Taken and saved; refused, the old combination is taken back, so the hotkey keeps working (DI4)."""
+        problem = self.hotkeys.register(name, text)
+        if problem:
+            self.hotkeys.register(name, self.settings["hotkeys"][name])
+            self.hotkey_problem.emit(name, problem)
+            return
+        self._remember("hotkeys", name, text)
+        self.hotkey_problem.emit(name, "")
+
     def toggle_session(self) -> None:
         self.stop() if self.running else self.start()
 
@@ -187,6 +231,7 @@ class Controller(QObject):
             self._save_setting(section, key, value)
         except OSError as error:
             self.message.emit(f"Settings could not be saved: {error.strerror or error}")
+        self.setting_changed.emit(section, key, value)
 
     # --- the window, the folder, notices --------------------------------------------------
 
