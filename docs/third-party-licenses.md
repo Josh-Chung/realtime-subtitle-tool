@@ -15,11 +15,34 @@ pin the exact versions; when a version changes, re-check its row.
 
 | Package | Version | License | Notes |
 |---|---|---|---|
+| annotated-types | 0.8.0 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
+| anthropic | 2.19.0 | Apache-2.0 (PyPI, read 2026-12-10) | Claude connector (TR5), Anthropic's official SDK |
+| anyio | 4.16.0 | MIT (PyPI, read 2026-12-10) | Needed by httpx2, anthropic and openai |
 | comtypes | 1.5.0 | MIT (PyPI, read 2026-12-10) | Windows Core Audio, read-only: device-change detection (CA5) and the M3 devices-untouched check. Pure Python, no dependencies. The interface definitions are the project's own, taken from the Windows SDK headers (`audio/core_audio.py`) |
+| docstring-parser | 0.18.0 | MIT (PyPI, read 2026-12-10) | Needed by anthropic |
+| h11 | 0.16.0 | MIT (PyPI, read 2026-12-10) | Needed by httpcore2 |
+| httpcore2 | 2.18.1 | BSD-3-Clause (PyPI, read 2026-12-10) | Needed by httpx2 |
+| httpx2 | 2.18.1 | BSD-3-Clause (PyPI, read 2026-12-10) | HTTP client for Microsoft Translator; the one anthropic and openai already use (the planned `httpx` 0.29.0 is not used) |
+| idna | 3.21 | BSD-3-Clause (PyPI, read 2026-12-10) | Needed by httpx2 |
+| jaraco.classes | 3.4.0 | MIT (PyPI classifier, read 2026-12-10) | Needed by keyring |
+| jaraco.context | 6.1.2 | MIT (PyPI, read 2026-12-10) | Needed by keyring |
+| jaraco.functools | 4.6.0 | MIT (PyPI, read 2026-12-10) | Needed by keyring |
+| jiter | 0.19.0 | MIT (PyPI, read 2026-12-10) | Needed by anthropic and openai |
+| keyring | 25.7.0 | MIT (PyPI, read 2026-12-10) | Windows Credential Manager, one entry per provider's key (TR9) |
+| more-itertools | 11.2.1 | MIT (PyPI, read 2026-12-10) | Needed by the jaraco packages |
 | numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | |
+| openai | 3.66.0 | Apache-2.0 (PyPI, read 2026-12-10) | OpenAI-compatible connector (TR5), OpenAI's official SDK |
+| opentelemetry-api | 1.46.1 | Apache-2.0 (PyPI, read 2026-12-10) | Needed by anthropic: the tracing interface only, which does nothing without the separate OpenTelemetry SDK; that SDK is not installed, so nothing is traced or sent (B1) |
 | PyAudioWPatch | 0.2.12.9 | Apache-2.0 | WASAPI capture, loopback included. PortAudio is compiled into its `_portaudiowpatch.cp312-win_amd64.pyd` (see the next table) |
+| pydantic | 2.14.4 | MIT (PyPI, read 2026-12-10) | Needed by anthropic and openai |
+| pydantic-core | 2.50.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
+| pywin32-ctypes | 0.2.3 | BSD-3-Clause (PyPI, read 2026-12-10) | Needed by keyring on Windows (also a development tool's dependency, below) |
 | sherpa-onnx | 2.0.4 | Apache-2.0 | Recognition |
 | sherpa-onnx-core | 2.0.4 | Apache-2.0 | Native core of sherpa-onnx |
+| sniffio | 1.3.1 | MIT OR Apache-2.0 (PyPI, read 2026-12-10) | Needed by anthropic and openai |
+| truststore | 0.10.5 | MIT (PyPI, read 2026-12-10) | Needed by httpx2: TLS checks use the Windows certificate store |
+| typing-extensions | 4.16.0 | PSF-2.0 (PyPI, read 2026-12-10) | Needed by pydantic, anthropic and openai |
+| typing-inspection | 0.4.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
 
 ## Shipped components that are not pip packages
 
@@ -35,10 +58,6 @@ pin the exact versions; when a version changes, re-check its row.
 |---|---|---|---|---|
 | PySide6-Essentials | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) | M5 | Essentials only (Qt Core, GUI, Widgets). PySide6-Addons, -WebEngine and -Pdf are left out: Qt states some add-on modules are GPL-only, which would force GPL on the app (https://www.qt.io/licensing/open-source-lgpl-obligations). LGPL duties: ship the license text, offer the source, keep the libraries as replaceable files (PK4) |
 | shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) | M5 | Required by PySide6-Essentials |
-| keyring | 25.7.0 | MIT | M4 | Windows Credential Manager (TR9) |
-| anthropic | 2.18.0 | Apache-2.0 | M4 | Claude connector (TR5) |
-| openai | 3.66.0 | Apache-2.0 | M4 | OpenAI-compatible connector (TR5) |
-| httpx | 0.29.0 | BSD-3-Clause | M4 | HTTP client for Microsoft Translator |
 | MP3 encoder | -- | to be chosen | M5 | Chosen under PK4: a license that allows bundling, as a separate DLL if LGPL |
 
 Their own dependencies are recorded here when they enter a lock file.
