@@ -6,6 +6,9 @@
 # folder and never bundled in the build (RE5).
 
 default = "x-asr-zh-en-480ms"
+# The PC test's candidates (RE3), the default first. The other entries are
+# helper models a candidate names: punctuation and voice activity detection.
+shortlist = ["x-asr-zh-en-480ms", "zipformer-bilingual-zh-en-2023-02-20", "sense-voice-small-2024-07-17"]
 
 [models.x-asr-zh-en-480ms]
 name = "X-ASR-zh-en, streaming, 480 ms chunks"
@@ -52,3 +55,113 @@ remote_path = "deployment/models/chunk-480ms-model/tokens.txt"
 local_name = "tokens.txt"
 size = 58806
 sha256 = "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c"
+
+[models.zipformer-bilingual-zh-en-2023-02-20]
+name = "sherpa-onnx streaming Zipformer, bilingual zh-en, 2023-02-20 (int8 encoder and joiner)"
+license = "Apache-2.0"
+source = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20"
+revision = "98590b7ed6443e77b714204da2757d75e1a642f4"
+checked = "2026-12-09"
+kind = "transducer"
+# Empty: sherpa-onnx reads the model type from the file's own metadata.
+model_type = ""
+feature_dim = 80
+language_guess = ""
+# It writes no punctuation of its own (RE3).
+punctuation = "ct-transformer-punct-zh-en-int8"
+
+# sha256 for the .onnx files is Hugging Face's published LFS checksum. The
+# decoder stays float32 (int8 would save 0.7 MB). tokens.txt is not an LFS
+# file: its sha256 was taken by the agent from a download whose size and git
+# blob id (980dd6cd2d71532898b1eac4a4ac9a91302083b6) match the publisher's.
+[[models.zipformer-bilingual-zh-en-2023-02-20.files]]
+role = "encoder"
+remote_path = "encoder-epoch-99-avg-1.int8.onnx"
+local_name = "encoder-epoch-99-avg-1.int8.onnx"
+size = 181895032
+sha256 = "8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b"
+
+[[models.zipformer-bilingual-zh-en-2023-02-20.files]]
+role = "decoder"
+remote_path = "decoder-epoch-99-avg-1.onnx"
+local_name = "decoder-epoch-99-avg-1.onnx"
+size = 13876452
+sha256 = "2e3b5ec371f8899ee6acd829fd753ba45772df57a91bdf37cde3136354e7db7d"
+
+[[models.zipformer-bilingual-zh-en-2023-02-20.files]]
+role = "joiner"
+remote_path = "joiner-epoch-99-avg-1.int8.onnx"
+local_name = "joiner-epoch-99-avg-1.int8.onnx"
+size = 3228404
+sha256 = "1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0"
+
+[[models.zipformer-bilingual-zh-en-2023-02-20.files]]
+role = "tokens"
+remote_path = "tokens.txt"
+local_name = "tokens.txt"
+size = 56317
+sha256 = "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3"
+
+[models.ct-transformer-punct-zh-en-int8]
+name = "CT-Transformer punctuation, zh-en, vocab 272727 (int8 conversion by sherpa-onnx)"
+license = "Apache-2.0"
+source = "https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2"
+# A release asset has no git revision: the archive's published SHA-256 pins it.
+revision = "archive sha256 c0d5aa5f8eeb686032345e180bedf39319dc2e0556781c6264bcadba8328a6e1"
+checked = "2026-12-09"
+kind = "punctuation"
+
+# remote_path is the file's path inside the archive. Its sha256 was taken by
+# the agent from the archive above, after the archive matched its digest.
+[[models.ct-transformer-punct-zh-en-int8.files]]
+role = "model"
+remote_path = "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx"
+local_name = "model.int8.onnx"
+size = 75519198
+sha256 = "65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1"
+
+[models.sense-voice-small-2024-07-17]
+name = "SenseVoice-Small (int8 conversion by sherpa-onnx), phrase by phrase"
+# Tested only: shipped only if it wins the PC test and Josh then accepts
+# this license (docs/third-party-licenses.md).
+license = "FunASR Model Open Source License Agreement 1.1"
+source = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+revision = "2365baeacb507f821a0c8120fcee3d484dba7a07"
+checked = "2026-12-09"
+kind = "sense_voice"
+# One language guess per phrase, read from the model's own language tag.
+language_guess = "phrase"
+vad = "silero-vad"
+
+# model.int8.onnx: Hugging Face's published LFS checksum. tokens.txt: taken by
+# the agent from a download whose size and git blob id
+# (2cfc92fc2ff26aaa690b7c01fd96b41109413881) match the publisher's.
+[[models.sense-voice-small-2024-07-17.files]]
+role = "model"
+remote_path = "model.int8.onnx"
+local_name = "model.int8.onnx"
+size = 239233841
+sha256 = "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
+
+[[models.sense-voice-small-2024-07-17.files]]
+role = "tokens"
+remote_path = "tokens.txt"
+local_name = "tokens.txt"
+size = 315894
+sha256 = "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+
+[models.silero-vad]
+name = "Silero VAD (sherpa-onnx copy)"
+license = "MIT"
+source = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+revision = "release asset updated 2025-07-11T07:04:32Z"
+checked = "2026-12-09"
+kind = "vad"
+
+# sha256 is the GitHub release's published digest.
+[[models.silero-vad.files]]
+role = "model"
+remote_path = "silero_vad.onnx"
+local_name = "silero_vad.onnx"
+size = 643854
+sha256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"

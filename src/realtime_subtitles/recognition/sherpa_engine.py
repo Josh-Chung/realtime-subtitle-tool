@@ -1,40 +1,61 @@
-"""A sherpa-onnx streaming transducer behind the engine interface (RE1, RE2)."""
+"""sherpa-onnx recognizers behind the engine interface (RE1, RE2, RE3).
 
+A streaming transducer (X-ASR, the bilingual Zipformer) gives partials and
+finals; SenseVoice reads one phrase at a time, cut by Silero VAD, and gives
+finals only. create_engine builds whichever the model list names.
+"""
+
+import re
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
 
 from realtime_subtitles.audio.convert import RECOGNIZER_RATE
-from realtime_subtitles.recognition.engine import RecognitionEvent, SentenceTracker
-from realtime_subtitles.recognition.models import ModelSpec
+from realtime_subtitles.recognition.engine import FINAL, Engine, RecognitionEvent, SentenceTracker
+from realtime_subtitles.recognition.models import ModelSpec, load_model_spec, model_dir
 
 # Silence fed after the last chunk so the model decodes the stream's tail:
 # one 480 ms chunk plus the encoder's look-ahead, with room to spare.
 TAIL_SILENCE_SECONDS = 1.0
 # Threads per recognizer; the PC test sets it per PC (RE4, RE7).
 DEFAULT_THREADS = 2
+# How much speech the voice activity detector may hold; above its own
+# 20 s phrase limit.
+VAD_BUFFER_SECONDS = 30
+LANGUAGE_TAG = re.compile(r"<\|(zh|en)\|>")
+
+
+def load_transducer(spec: ModelSpec, folder: Path, num_threads: int = DEFAULT_THREADS):
+    """Load a streaming transducer model; endpoints use sherpa-onnx's default rules."""
+    if spec.kind != "transducer":
+        raise ValueError(f"{spec.key} is a {spec.kind} model, not a transducer")
+    return sherpa_onnx.OnlineRecognizer.from_transducer(
+        tokens=str(spec.path_of(folder, "tokens")),
+        encoder=str(spec.path_of(folder, "encoder")),
+        decoder=str(spec.path_of(folder, "decoder")),
+        joiner=str(spec.path_of(folder, "joiner")),
+        num_threads=num_threads,
+        sample_rate=RECOGNIZER_RATE,
+        feature_dim=spec.feature_dim,
+        decoding_method="greedy_search",
+        model_type=spec.model_type,
+        enable_endpoint_detection=True,
+    )
 
 
 class SherpaTransducerEngine:
-    """One stream's recognizer. Endpoints use sherpa-onnx's default rules."""
+    """One stream's recognition: its own decoding state over a loaded model.
 
-    def __init__(self, spec: ModelSpec, folder: Path, source: str, num_threads: int = DEFAULT_THREADS):
-        if spec.kind != "transducer":
-            raise ValueError(f"{spec.key} is a {spec.kind} model, not a transducer")
-        self._recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
-            tokens=str(spec.path_of(folder, "tokens")),
-            encoder=str(spec.path_of(folder, "encoder")),
-            decoder=str(spec.path_of(folder, "decoder")),
-            joiner=str(spec.path_of(folder, "joiner")),
-            num_threads=num_threads,
-            sample_rate=RECOGNIZER_RATE,
-            feature_dim=spec.feature_dim,
-            decoding_method="greedy_search",
-            model_type=spec.model_type,
-            enable_endpoint_detection=True,
-        )
-        self._stream = self._recognizer.create_stream()
+    The model is loaded here, or passed in to share one loaded model between
+    streams; the decoding state (sherpa-onnx's stream) is always this
+    engine's own, and only this engine's thread may use it.
+    """
+
+    def __init__(self, spec: ModelSpec, folder: Path, source: str, num_threads: int = DEFAULT_THREADS, recognizer=None):
+        self.recognizer = recognizer or load_transducer(spec, folder, num_threads)
+        self._stream = self.recognizer.create_stream()
         self._tracker = SentenceTracker(source, spec.language_guess)
 
     def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
@@ -47,17 +68,127 @@ class SherpaTransducerEngine:
         return self._decode() + self._tracker.close()
 
     def _decode(self) -> list[RecognitionEvent]:
-        while self._recognizer.is_ready(self._stream):
-            self._recognizer.decode_stream(self._stream)
-        result = self._recognizer.get_result_all(self._stream)
+        while self.recognizer.is_ready(self._stream):
+            self.recognizer.decode_stream(self._stream)
+        result = self.recognizer.get_result_all(self._stream)
         # start_time is the sentence's start in the stream; token times are
         # relative to it, and run a little late (a token is timed when the
         # model emits it).
         times = result.timestamps or [0.0]
-        at_endpoint = self._recognizer.is_endpoint(self._stream)
+        at_endpoint = self.recognizer.is_endpoint(self._stream)
         events = self._tracker.update(
             result.text.strip(), result.start_time + times[0], result.start_time + times[-1], at_endpoint
         )
         if at_endpoint:
-            self._recognizer.reset(self._stream)
+            self.recognizer.reset(self._stream)
         return events
+
+
+def language_of(tag: str) -> str:
+    """SenseVoice's "<|zh|>" or "<|en|>" as "zh" or "en"; anything else is ""."""
+    match = LANGUAGE_TAG.fullmatch(tag.strip())
+    return match.group(1) if match else ""
+
+
+class SherpaSenseVoiceEngine:
+    """Phrase by phrase: Silero VAD cuts the speech, SenseVoice reads each phrase.
+
+    VAD uses sherpa-onnx's default rules (a phrase ends after 0.5 s of
+    silence, and is at most 20 s long). Each phrase becomes one final with
+    the model's language guess; there are no partials.
+    """
+
+    def __init__(self, spec: ModelSpec, folder: Path, vad: ModelSpec, vad_folder: Path, source: str, num_threads: int = DEFAULT_THREADS):
+        self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+            model=str(spec.path_of(folder, "model")),
+            tokens=str(spec.path_of(folder, "tokens")),
+            num_threads=num_threads,
+            sample_rate=RECOGNIZER_RATE,
+            use_itn=True,  # punctuation, as the subtitles would show it
+        )
+        config = sherpa_onnx.VadModelConfig()
+        config.silero_vad.model = str(vad.path_of(vad_folder, "model"))
+        config.sample_rate = RECOGNIZER_RATE
+        self._vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=VAD_BUFFER_SECONDS)
+        self._window = config.silero_vad.window_size
+        self._pending = np.zeros(0, dtype=np.float32)
+        self._source = source
+
+    def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
+        self._pending = np.concatenate([self._pending, samples])
+        whole = len(self._pending) // self._window * self._window
+        for offset in range(0, whole, self._window):
+            self._vad.accept_waveform(self._pending[offset : offset + self._window])
+        self._pending = self._pending[whole:]
+        return self._read_phrases()
+
+    def finish(self) -> list[RecognitionEvent]:
+        if self._pending.size:
+            self._vad.accept_waveform(np.pad(self._pending, (0, self._window - self._pending.size)))
+            self._pending = np.zeros(0, dtype=np.float32)
+        self._vad.flush()
+        return self._read_phrases()
+
+    def _read_phrases(self) -> list[RecognitionEvent]:
+        events = []
+        while not self._vad.empty():
+            phrase = self._vad.front
+            stream = self._recognizer.create_stream()
+            stream.accept_waveform(RECOGNIZER_RATE, phrase.samples)
+            self._recognizer.decode_stream(stream)
+            text = stream.result.text.strip()
+            start = phrase.start / RECOGNIZER_RATE
+            if text:
+                end = start + len(phrase.samples) / RECOGNIZER_RATE
+                events.append(RecognitionEvent(FINAL, text, self._source, start, end, language_of(stream.result.lang)))
+            self._vad.pop()
+        return events
+
+
+class PunctuatedEngine:
+    """Adds punctuation to another engine's finals, for a model without its own."""
+
+    def __init__(self, inner: Engine, spec: ModelSpec, folder: Path):
+        model = sherpa_onnx.OfflinePunctuationModelConfig(ct_transformer=str(spec.path_of(folder, "model")), num_threads=1)
+        self._punctuation = sherpa_onnx.OfflinePunctuation(sherpa_onnx.OfflinePunctuationConfig(model=model))
+        self._inner = inner
+
+    def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
+        return self._punctuate(self._inner.accept(samples))
+
+    def finish(self) -> list[RecognitionEvent]:
+        return self._punctuate(self._inner.finish())
+
+    def _punctuate(self, events: list[RecognitionEvent]) -> list[RecognitionEvent]:
+        return [replace(e, text=self._punctuation.add_punctuation(e.text)) if e.kind == FINAL else e for e in events]
+
+
+def create_engines(key: str, sources: list[str], num_threads: int = DEFAULT_THREADS, shared: bool = False) -> dict[str, Engine]:
+    """One engine per source for the model the list names, with its helper models.
+
+    shared=True loads a streaming transducer once for all the sources, each
+    keeping its own decoding state (a deviation from CA1's "its own
+    recognizer", measured by the PC test and decided by Josh).
+    """
+    spec = load_model_spec(key)
+    if spec.kind == "transducer":
+        recognizer = load_transducer(spec, model_dir(spec), num_threads) if shared else None
+        engines: dict[str, Engine] = {}
+        for source in sources:
+            engine: Engine = SherpaTransducerEngine(spec, model_dir(spec), source, num_threads, recognizer)
+            if spec.punctuation:
+                punctuation = load_model_spec(spec.punctuation)
+                engine = PunctuatedEngine(engine, punctuation, model_dir(punctuation))
+            engines[source] = engine
+        return engines
+    if shared:
+        raise ValueError(f"sharing one model is built for streaming transducers only, not {spec.kind}")
+    if spec.kind == "sense_voice":
+        vad = load_model_spec(spec.vad)
+        return {source: SherpaSenseVoiceEngine(spec, model_dir(spec), vad, model_dir(vad), source, num_threads) for source in sources}
+    raise ValueError(f"{key} is a {spec.kind} model, not a recognizer")
+
+
+def create_engine(key: str, source: str, num_threads: int = DEFAULT_THREADS) -> Engine:
+    """One source's engine for the model the list names."""
+    return create_engines(key, [source], num_threads)[source]

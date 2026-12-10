@@ -8,3 +8,6 @@
 
 pytest
 pyinstaller
+
+# Reads the public test set (ASCEND parquet) to cut the PC-test slice
+pyarrow

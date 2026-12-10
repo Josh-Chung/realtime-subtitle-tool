@@ -3,6 +3,7 @@
 --decode-wav decodes a WAV file; the clean-sandbox test runs it on the test
 WAV (packaging-and-release.md PK5). --capture-test captures both sources for
 a few seconds and counts their frames (the milestone M1 gate on the PC).
+--record saves both sources as WAV files for the PC test (RE4).
 """
 
 import argparse
@@ -13,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from realtime_subtitles.app.capture_test import capture_command
+from realtime_subtitles.app.record import default_folder, record_command
 from realtime_subtitles.app.selfcheck import write_report
 from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
 from realtime_subtitles.recognition import models
@@ -48,9 +50,9 @@ def _decode_command(wav_path: Path, model_folder: Path | None, out: Path | None)
     folder = model_folder or models.model_dir(spec)
     if not wav_path.is_file():
         return _fail(f"WAV file not found: {wav_path}")
-    missing = [file.local_name for file in spec.files if not (folder / file.local_name).is_file()]
-    if missing:
-        return _fail(f"Model files missing in {folder}: {', '.join(missing)}")
+    problems = models.check_files(spec, folder)
+    if problems:
+        return _fail(f"Model files in {folder} are not usable: {'; '.join(problems)}")
     engine = SherpaTransducerEngine(spec, folder, PC_AUDIO)
     try:
         events = decode_wav(wav_path, engine)
@@ -68,11 +70,24 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--decode-wav", type=Path, metavar="WAV", help="decode a 16-bit PCM WAV file")
     mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
+    mode.add_argument("--record", type=float, metavar="SECONDS", help="record both sources to WAV files for the PC test")
     parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
     parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
+    parser.add_argument("--record-dir", type=Path, help="folder for --record (default: pc-test in the data folder)")
     args = parser.parse_args(argv)
     if args.capture_test is not None:
         report, code = capture_command(args.capture_test)
+        write_report(report, sys.stdout)
+        return code
+    if args.record is not None:
+        folder = args.record_dir or default_folder()
+        write_report(f"Getting ready to record {args.record:g} s into {folder.resolve()} ...", sys.stdout)
+
+        def announce():
+            write_report("Recording now: speak or play audio (Ctrl+C stops early).", sys.stdout)
+            sys.stdout.flush()
+
+        report, code = record_command(args.record, folder, on_start=announce)
         write_report(report, sys.stdout)
         return code
     return _decode_command(args.decode_wav, args.model_dir, args.out)

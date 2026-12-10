@@ -15,6 +15,7 @@ RECOGNIZER_RATE = 16000  # samples per second the recognizer reads
 # its length: more zeros, a sharper cut-off, more work per sample.
 CUTOFF_FRACTION = 0.45
 FILTER_ZEROS = 8
+BLOCK_SAMPLES = 2**15  # inputs per step: the weights are gathered per output, so memory grows with the step
 
 # Which channels of a device become the mono signal (Settings Contract
 # `[microphone] input_channel`; PC audio always uses ALL_CHANNELS).
@@ -87,6 +88,9 @@ class Resampler:
     def process(self, samples: np.ndarray) -> np.ndarray:
         """Take the next mono chunk; return every output it completes."""
         samples = np.asarray(samples, dtype=np.float32)
+        if len(samples) > BLOCK_SAMPLES:  # a whole recording at once: step through it
+            steps = range(0, len(samples), BLOCK_SAMPLES)
+            return np.concatenate([self.process(samples[i : i + BLOCK_SAMPLES]) for i in steps])
         self._received += len(samples)
         if self._passthrough:
             return samples.copy()

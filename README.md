@@ -6,8 +6,9 @@ translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
 > **Status: early build -- not usable yet.** The specification, the default
-> settings, the project setup and milestone M1 (capture, recognition and a
-> packaged app that decodes a test recording) are done; the app is built
+> settings, the project setup, milestone M1 (capture, recognition and a
+> packaged app that decodes a test recording) and milestone M2 (the PC test
+> chose the recognition model) are done; the app is built
 > through six milestones (see [Roadmap](#roadmap)). Everything below describes what
 > version 1 will do; none of it works yet.
 
@@ -58,7 +59,7 @@ tested rule during the build:
 | Milestone | Delivers | Status |
 |---|---|---|
 | M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Done (2026-12-09) |
-| M2 | PC test: the recognition model chosen on real hardware | Not started |
+| M2 | PC test: the recognition model chosen on real hardware | Done (2026-12-10) |
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Not started |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Not started |
 | M5 | Subtitle window, tray, settings and saved files | Not started |
@@ -116,13 +117,16 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
 4. Turn on the privacy guard once per clone: `git config core.hooksPath scripts/hooks`.
-5. Download the default recognition model (about 615 MB) into your models
-   folder. The app downloads it by itself from milestone M6; the file names,
-   sizes and SHA-256 pins are in
+5. Download the default recognition model (about 615 MB) into the data
+   folder's `models/`. The data folder holds models, PC-test recordings and
+   test sets: `%LOCALAPPDATA%\RealtimeSubtitles` by default, or the folder in
+   the environment variable `RTS_DATA_DIR` (for a larger drive). The app
+   downloads models by itself from milestone M6; the file names, sizes and
+   SHA-256 pins are in
    [`models.toml`](src/realtime_subtitles/recognition/models.toml). In Git Bash:
 
    ```sh
-   M="$LOCALAPPDATA/RealtimeSubtitles/models/x-asr-zh-en-480ms" && mkdir -p "$M"
+   M="${RTS_DATA_DIR:-$LOCALAPPDATA/RealtimeSubtitles}/models/x-asr-zh-en-480ms" && mkdir -p "$M"
    for f in encoder-480ms.onnx decoder-480ms.onnx joiner-480ms.onnx tokens.txt; do
      curl -fL -o "$M/$f" "https://huggingface.co/GilgameshWind/X-ASR-zh-en/resolve/689ff18c584d29910da37b6fe904db0c1489c9d1/deployment/models/chunk-480ms-model/$f"
    done
@@ -135,6 +139,26 @@ Windows 10 22H2 or Windows 11, x64.
    .venv/Scripts/python -m realtime_subtitles.app.main --decode-wav tests/fixtures/zh_en_librivox.wav
    .venv/Scripts/python -m realtime_subtitles.app.main --capture-test 10
    ```
+
+   For the PC test, `--record SECONDS` saves both sources as WAV files in
+   the data folder's `pc-test/`, never inside the repository (`--record-dir`
+   picks another folder).
+   Start speaking when it prints "Recording now" (opening the devices takes
+   a few seconds). It reports each file's peak level, flags a nearly silent
+   one, and reports any microphone sound lost because the PC was too busy:
+   record 5 seconds while speaking first, to check the input channel and the
+   gain.
+
+   The PC test itself (milestone M2) needs the shortlist's model files (each
+   with its source and pin in `models.toml`) and the public test slice: put
+   ASCEND's test file in the data folder's `test-sets/ascend/`, then run
+
+   ```sh
+   .venv/Scripts/python tools/make_ascend_slice.py
+   .venv/Scripts/python -m realtime_subtitles.pctest
+   ```
+
+   Results are summed up in [docs/pc-test-report.md](docs/pc-test-report.md).
 
 7. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
    the Windows Sandbox feature first; it needs Windows Pro or Enterprise):

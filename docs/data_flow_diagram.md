@@ -47,6 +47,10 @@ flowchart LR
         E2["Engine interface (RE1)"]
     end
 
+    MODEL[("X-ASR model, loaded once (M2 decision); each stream keeps its own state")]
+    MODEL -.-> E1
+    MODEL -.-> E2
+
     subgraph COORD["Coordinator thread"]
         EG{"Echo guard (CA6): microphone finals only"}
         CLK["Session clock (SE2)"]
