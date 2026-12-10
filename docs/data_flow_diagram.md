@@ -41,10 +41,12 @@ flowchart LR
 
     subgraph REC_PC["Recognizer thread: PC audio"]
         E1["Engine interface (RE1)"]
+        CL1["Cleanup: repeats and fillers (on by default)"]
     end
 
     subgraph REC_MIC["Recognizer thread: microphone"]
         E2["Engine interface (RE1)"]
+        CL2["Cleanup: repeats and fillers (on by default)"]
     end
 
     MODEL[("X-ASR model, loaded once (M2 decision); each stream keeps its own state")]
@@ -83,8 +85,8 @@ flowchart LR
 
     OUT --> LB --> WD --> CV1 --> Q1 --> E1
     MIC --> RD --> CH --> CV2 --> Q2 --> E2
-    E1 -- "partials and finals" --> STORE
-    E2 -- "partials and finals" --> EG
+    E1 --> CL1 -- "partials and finals" --> STORE
+    E2 --> CL2 -- "partials and finals" --> EG
     STORE -. "PC finals and the open PC partial, last 5 s" .-> EG
     EG -- "kept" --> STORE
     EG -. "dropped: never shown, translated or saved" .-> X(("discarded"))
@@ -108,7 +110,7 @@ What each path carries, and what it never carries:
 |---|---|---|
 | Device to capture thread | Audio, at the device's own format | Any change to the device (CA3) |
 | Capture to recognizer | 16 kHz mono audio in bounded queues; queue length is the backlog (RE7) | -- |
-| Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1) | -- |
+| Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped finals, audio |
 | Translator to network | The final's text plus the last three finals as marked context (TR5) | Audio, partials, keys in logs (TR9) |
 | Coordinator to writer | Finals with their translation or "not translated" mark (TF5) | Partials, echo-dropped finals |

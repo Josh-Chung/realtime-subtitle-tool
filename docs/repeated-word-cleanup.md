@@ -196,3 +196,21 @@ so doubled two-character verbs (讨论讨论) stay. Path A: build.
   once, on this PC, and the counts are recorded here; the recording never
   leaves the data folder.
 - **Cost:** timed over the slice's finals, under 1 millisecond a line.
+
+## Results (2026-12-10)
+
+- **Examples:** all 31 rows (the URD's 17 and the PRD's 14) pass
+  ([`test_stumbles.py`](../tests/pipeline/test_stumbles.py)). With a cleaner
+  that changes nothing, the 16 rows that need a cut fail.
+- **The public slice:** the rule cut 14 words from X-ASR's text: 9 words in 6
+  stumble repeats (很很忙, 就就, 我们我们, 就是就是, 会会, 这个这个) and 5 filler
+  sounds (呃, "uh"). A J-check by Claude found all 14 right. The known gaps
+  stayed in, as designed: "topic topic", "too too many", 不会不会, 高高三.
+  The permanent test finds no wrong cuts. It cleans the transcript with the
+  same rule, so it cannot catch a word list that is too broad; the example
+  table's rows that must stay, and the reading check below, guard that.
+- **Josh's reading** (counts only, judged by Josh's own marks): 4 cuts.
+  Three were stumbles Josh made; one was a repeat X-ASR wrote where the
+  script has the word once. No word Josh said once was removed, and the 3
+  real doubled words X-ASR wrote (from 看看, 谢谢, 对对对) all survived.
+- **Cost:** under 1 millisecond a line, timed over the slice's finals.

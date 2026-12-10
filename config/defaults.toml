@@ -43,6 +43,11 @@ window_seconds = 5.0
 short_final_units = 4
 mute_microphone_while_pc_plays = false
 
+[cleanup]
+# Stumble repeats and filler sounds leave every line, from both sources
+# (docs/repeated-word-cleanup.md)
+repeats_and_fillers = true
+
 [window]
 # DI1-DI3
 theme = "dark_glass"
