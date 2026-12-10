@@ -32,6 +32,11 @@ def test_the_reference_is_the_numbered_lines_of_the_reading_script():
     assert runner.reference_from_script(script) == "今天 check 了 email。\nOK."
 
 
+def test_struck_out_words_were_not_said_and_highlighted_words_were_added():
+    script = "1. ~~今天早上我先~~ check ==了==一下 email。\n2. 你把 link ==发==发到 group。\n"
+    assert runner.reference_from_script(script) == "check 了一下 email。\n你把 link 发发到 group。"
+
+
 def test_a_stream_repeats_its_recordings_until_long_enough_and_keeps_the_first_pass_spans():
     audio, spans = runner.build_stream([item("a", 1, "x"), item("b", 1, None)], seconds=10)
     assert spans == [("a", 0.0, 1.0), ("b", 3.0, 4.0)]

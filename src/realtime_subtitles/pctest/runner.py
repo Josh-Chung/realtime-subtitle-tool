@@ -21,6 +21,7 @@ from realtime_subtitles.recognition.engine import FINAL, Engine, RecognitionEven
 
 ITEM_GAP_SECONDS = 2.0
 SCRIPT_LINE = re.compile(r"^\d+\.\s+(.*\S)\s*$")
+STRUCK_OUT = re.compile(r"~~.*?~~")  # the reader's mark for words not said
 
 
 @dataclass(frozen=True)
@@ -37,8 +38,13 @@ class CandidateResult:
 
 
 def reference_from_script(text: str) -> str:
-    """The reading script's numbered lines, one per line, numbers removed."""
-    return "\n".join(m.group(1) for line in text.splitlines() if (m := SCRIPT_LINE.match(line)))
+    """The reading script's numbered lines, one per line, numbers removed.
+
+    The reader marks the script to match the recording: ~~words~~ were not
+    said and are dropped; ==words== were said in addition and are kept.
+    """
+    lines = (m.group(1) for line in text.splitlines() if (m := SCRIPT_LINE.match(line)))
+    return "\n".join(STRUCK_OUT.sub("", line).replace("==", "").strip() for line in lines)
 
 
 def build_stream(items: list[TestItem], seconds: float) -> tuple[np.ndarray, list[tuple[str, float, float]]]:
