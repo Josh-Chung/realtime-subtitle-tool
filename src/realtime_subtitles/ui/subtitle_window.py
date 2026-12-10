@@ -1,0 +1,391 @@
+"""The subtitle window: frameless, always on top, painted from the subtitle model (DI1-DI3, V1).
+
+Unlocked, it shows its Start and Stop buttons, moves when dragged and
+resizes from its edges. Locked, it hides them and lets every click through
+to the program beneath: Qt's "transparent for input" flag, set on the live
+window so it never hides or flickers (win32_flags reads it back). Outline
+only has no background, and Windows passes clicks through a fully clear
+pixel even when unlocked, so the unlocked panel never goes below the lowest
+background opacity.
+
+Everything painted comes from the Look (ui/theme.py) and the layout roles.
+set_look() re-points them and repaints, so a changed setting shows at once
+(DI2). Layout (DI3, V1): the newest pair at the bottom, older pairs above,
+fading one step each; the original line ranks first -- larger and bold --
+with the translation beneath it, smaller and in a quieter tone; a partial
+line is lighter and regular until it becomes final. Lines are centered and
+wrap at the window's width. The text has its own layer, so the shadow falls
+behind the text and never behind the panel. Status marks sit top right,
+each an icon and a text label (H5); the PC / Mic tag sits before each
+original line, and can be hidden.
+"""
+
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFontInfo, QFontMetricsF, QGuiApplication, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
+from PySide6.QtWidgets import QGraphicsDropShadowEffect, QHBoxLayout, QPushButton, QWidget
+
+from realtime_subtitles.recognition.engine import SHORT_LABELS
+from realtime_subtitles.ui import placement, theme, tokens
+from realtime_subtitles.ui.subtitle_model import (
+    FINAL_ROW, KEY_REJECTED_MARK, RECORDING, SAVING, STREAM_STOPPED, STREAM_TROUBLE, TRANSLATION_PAUSED, Mark, Row,
+    SubtitleModel,
+)
+from realtime_subtitles.ui.typeface import subtitle_font
+
+PLACEMENT_SETTLE_MS = 500  # a move or resize is reported once the window has stood still this long
+_HAIRLINE = 1.0  # the smallest renderable line: tag borders and icon strokes (T1: not a decision)
+
+
+def screens_now() -> list[placement.Screen]:
+    """The connected screens' available areas, in Qt's device-independent pixels."""
+    primary = QGuiApplication.primaryScreen()
+    return [
+        placement.Screen(area.x(), area.y(), area.width(), area.height(), screen.devicePixelRatio(), screen.name() == primary.name())
+        for screen in QGuiApplication.screens() for area in [screen.availableGeometry()]
+    ]
+
+
+def _wrap(text: str, font, width: float, indent: float = 0.0) -> tuple[QTextLayout, list]:
+    """Break text into lines no wider than width; the first line leaves room for a tag."""
+    layout = QTextLayout(text, font)
+    option = QTextOption()
+    option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+    layout.setTextOption(option)
+    layout.beginLayout()
+    lines = []
+    while (line := layout.createLine()).isValid():
+        line.setLineWidth(max(_HAIRLINE, width - (indent if not lines else 0.0)))
+        line.setPosition(QPointF(0, 0))
+        lines.append(line)
+    layout.endLayout()
+    return layout, lines
+
+
+class _TextLayer(QWidget):
+    """The lines and marks, above the panel; the shadow effect sits on this layer only."""
+
+    def __init__(self, window: "SubtitleWindow"):
+        super().__init__(window)
+        self._window = window
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        self._window.paint_text(painter, QRectF(self.rect()))
+        painter.end()
+
+
+class SubtitleWindow(QWidget):
+    """Used from the GUI thread only."""
+
+    start_requested = Signal()
+    stop_requested = Signal()
+    placement_changed = Signal(str, list)  # the monitor setup, and [x, y, width, height] there
+
+    def __init__(self, model: SubtitleModel, look: theme.Look, show_source_marks: bool = True):
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setMouseTracking(True)
+        self.model = model
+        self.show_source_marks = show_source_marks
+        self.locked = False
+        self._space = theme.layout()
+        self._text = _TextLayer(self)
+        self._controls = QWidget(self)
+        row = QHBoxLayout(self._controls)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(self._space["space_mark_gap"])
+        self.start_button, self.stop_button = QPushButton("Start", self._controls), QPushButton("Stop", self._controls)
+        for button, signal in ((self.start_button, self.start_requested), (self.stop_button, self.stop_requested)):
+            button.setCursor(Qt.CursorShape.ArrowCursor)
+            button.clicked.connect(signal.emit)
+            row.addWidget(button)
+        self._settle = QTimer(self, singleShot=True, interval=PLACEMENT_SETTLE_MS)
+        self._settle.timeout.connect(self._report_placement)
+        self.set_running(False)
+        self.set_look(look)
+
+    # --- what is shown -------------------------------------------------------------
+
+    def set_look(self, look: theme.Look) -> None:
+        """A theme or a user setting changed: re-point every value and repaint (DI2)."""
+        self.look = look
+        self._fonts = {
+            "original": subtitle_font(look, look.size_original, bold=True),
+            "partial": subtitle_font(look, look.size_original),
+            "translation": subtitle_font(look, look.size_translation),
+            "mark": subtitle_font(look, look.size_mark),
+            "tag": subtitle_font(look, look.size_mark, bold=True),
+        }
+        if look.effect == theme.OUTLINE:
+            self._text.setGraphicsEffect(None)
+        else:
+            shadow = QGraphicsDropShadowEffect(self._text)
+            shadow.setBlurRadius(tokens.SHADOW_TEXT_BLUR)
+            shadow.setOffset(0, 0)
+            shadow.setColor(QColor(look.effect_color))
+            self._text.setGraphicsEffect(shadow)
+        colors = theme.settings_colors()
+        radius, space = tokens.RADII["radius_small"], self._space
+        self._controls.setStyleSheet(
+            f"QPushButton {{ background: {colors['accent_control']}; color: {colors['text_on_accent']}; border: none;"
+            f" border-radius: {radius}px; padding: {space['space_icon_gap']}px {space['space_pair_gap']}px; }}"
+            f" QPushButton:disabled {{ background: {colors['surface_control']}; color: {colors['text_help']}; }}")
+        for button in (self.start_button, self.stop_button):
+            button.setFont(self._fonts["tag"])
+        self._controls.adjustSize()
+        self.update()
+
+    def set_show_source_marks(self, show: bool) -> None:
+        self.show_source_marks = show
+        self.update()
+
+    def set_locked(self, locked: bool) -> None:
+        """Locked: click-through, no buttons. Set on the live window, so it never hides (DI1)."""
+        self.locked = locked
+        self._controls.setVisible(not locked)
+        if self.windowHandle() is not None:
+            self.windowHandle().setFlag(Qt.WindowType.WindowTransparentForInput, locked)
+        self.update()
+
+    def set_running(self, running: bool) -> None:
+        """Only the button that applies is enabled."""
+        self.start_button.setEnabled(not running)
+        self.stop_button.setEnabled(running)
+
+    def refresh(self) -> None:
+        """The model changed."""
+        self.update()
+
+    # --- where it is -----------------------------------------------------------------
+
+    def place(self, saved: dict) -> None:
+        """The remembered place for this monitor setup, or bottom center of the main screen (DI1)."""
+        main = QGuiApplication.primaryScreen().availableGeometry()
+        width = round(main.width() * tokens.WINDOW_WIDTH_SHARE)
+        self.setGeometry(*placement.place(saved, screens_now(), width, self.natural_height(), self._space["space_window_margin"]))
+
+    def reset_position(self) -> None:
+        self.place({})
+
+    def natural_height(self) -> int:
+        """Tall enough for the visible pairs, one line each, and the marks above them."""
+        space = self._space
+        pair = self._advance(self._fonts["original"]) + space["space_line_gap"] + self._advance(self._fonts["translation"])
+        pairs = max(1, self.model.pairs)
+        return round(2 * space["space_panel_padding"] + self._band_height(True) + space["space_pair_gap"]
+                     + pairs * pair + (pairs - 1) * space["space_pair_gap"])
+
+    def moveEvent(self, event) -> None:
+        self._settle.start()
+
+    def resizeEvent(self, event) -> None:
+        self._text.setGeometry(self.rect())
+        padding = self._space["space_panel_padding"]
+        self._controls.move(padding, padding)
+        self._settle.start()
+
+    def _report_placement(self) -> None:
+        rect = self.geometry()
+        self.placement_changed.emit(placement.setup_key(screens_now()), [rect.x(), rect.y(), rect.width(), rect.height()])
+
+    # --- moving and resizing (unlocked) -------------------------------------------------
+
+    def _edges(self, position: QPointF):
+        grip, edges = self._space["space_resize_grip"], []
+        if position.x() < grip:
+            edges.append(Qt.Edge.LeftEdge)
+        elif position.x() > self.width() - grip:
+            edges.append(Qt.Edge.RightEdge)
+        if position.y() < grip:
+            edges.append(Qt.Edge.TopEdge)
+        elif position.y() > self.height() - grip:
+            edges.append(Qt.Edge.BottomEdge)
+        return edges
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() != Qt.MouseButton.LeftButton or self.windowHandle() is None:
+            return
+        edges = self._edges(event.position())
+        if edges:
+            combined = edges[0]
+            for edge in edges[1:]:
+                combined |= edge
+            self.windowHandle().startSystemResize(combined)
+        else:
+            self.windowHandle().startSystemMove()
+
+    def mouseMoveEvent(self, event) -> None:
+        edges = set(self._edges(event.position()))
+        shapes = Qt.CursorShape
+        if edges in ({Qt.Edge.LeftEdge, Qt.Edge.TopEdge}, {Qt.Edge.RightEdge, Qt.Edge.BottomEdge}):
+            shape = shapes.SizeFDiagCursor
+        elif edges in ({Qt.Edge.RightEdge, Qt.Edge.TopEdge}, {Qt.Edge.LeftEdge, Qt.Edge.BottomEdge}):
+            shape = shapes.SizeBDiagCursor
+        elif edges & {Qt.Edge.LeftEdge, Qt.Edge.RightEdge}:
+            shape = shapes.SizeHorCursor
+        elif edges:
+            shape = shapes.SizeVerCursor
+        else:
+            shape = shapes.SizeAllCursor
+        self.setCursor(shape)
+
+    # --- painting ----------------------------------------------------------------------
+
+    def paintEvent(self, event) -> None:
+        opacity = self.look.background_opacity
+        if not self.locked:
+            opacity = max(opacity, tokens.OPACITY_BACKGROUND_RANGE[0])  # something to grab
+        if opacity <= 0:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        surface = QColor(self.look.surface)
+        surface.setAlphaF(opacity)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(surface)
+        radius = tokens.RADII["radius_panel"]
+        painter.drawRoundedRect(QRectF(self.rect()), radius, radius)
+        painter.end()
+
+    def _advance(self, font) -> float:
+        """One line's height: the subtitle line height times the font's size (H4)."""
+        return tokens.LINE_HEIGHTS["line_subtitle"] * QFontInfo(font).pixelSize()
+
+    def _band_height(self, with_marks: bool) -> float:
+        marks = QFontMetricsF(self._fonts["mark"]).height() if with_marks else 0.0
+        controls = 0.0 if self.locked else self._controls.sizeHint().height()
+        return max(marks, controls)
+
+    def paint_text(self, painter: QPainter, bounds: QRectF) -> None:
+        """The status marks, then the rows from the bottom up (called by the text layer)."""
+        space = self._space
+        padding = space["space_panel_padding"]
+        area = bounds.adjusted(padding, padding, -padding, -padding)
+        marks = self.model.marks()
+        if marks:
+            self._paint_marks(painter, marks, area)
+        band = self._band_height(bool(marks))
+        rows_top = area.top() + (band + space["space_pair_gap"] if band else 0.0)
+        painter.setClipRect(QRectF(bounds.left(), rows_top, bounds.width(), bounds.bottom() - rows_top))
+        bottom = area.bottom()
+        for row in reversed(self.model.rows()):
+            bottom = self._paint_row(painter, row, area, bottom) - space["space_pair_gap"]
+            if bottom < rows_top:
+                break
+
+    def _paint_row(self, painter: QPainter, row: Row, area: QRectF, bottom: float) -> float:
+        """One row, its bottom at bottom; returns its top."""
+        final = row.kind == FINAL_ROW
+        painter.setOpacity(theme.older_alpha(row.age) if final else 1.0)
+        if final:
+            bottom = self._paint_block(painter, row.translation, self._fonts["translation"], self.look.translation, area, bottom)
+            bottom -= self._space["space_line_gap"]
+        tag = SHORT_LABELS.get(row.source) if self.show_source_marks else None
+        font = self._fonts["original" if final else "partial"]
+        top = self._paint_block(painter, row.original, font, self.look.original if final else self.look.partial, area, bottom, tag)
+        painter.setOpacity(1.0)
+        return top
+
+    def _paint_block(self, painter, text, font, color, area: QRectF, bottom: float, tag: str | None = None) -> float:
+        """Centered, wrapped lines ending at bottom, the tag before the first; returns the top."""
+        tag_width = self._tag_width(tag) if tag else 0.0
+        indent = tag_width + self._space["space_mark_gap"] if tag else 0.0
+        layout, lines = _wrap(text, font, area.width(), indent)
+        advance = self._advance(font)
+        top = bottom - advance * len(lines)
+        for number, line in enumerate(lines):
+            lead = indent if number == 0 else 0.0
+            left = area.left() + (area.width() - lead - line.naturalTextWidth()) / 2
+            line_top = top + number * advance
+            if number == 0 and tag:
+                self._paint_tag(painter, tag, left, line_top, advance, tag_width)
+            words = text[line.textStart():line.textStart() + line.textLength()]
+            baseline = line_top + (advance - line.height()) / 2 + line.ascent()
+            self._paint_words(painter, QPointF(left + lead, baseline), font, words, color)
+        return top
+
+    def _paint_words(self, painter: QPainter, origin: QPointF, font, words: str, color: str) -> None:
+        """Text at a baseline: outlined for Outline only, plain under the shadow layer otherwise."""
+        if self.look.effect == theme.OUTLINE:
+            path = QPainterPath()
+            path.addText(origin, font, words)
+            pen = QPen(QColor(self.look.effect_color), self._outline_width(font))
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.strokePath(path, pen)
+            painter.fillPath(path, QColor(color))
+            return
+        painter.setFont(font)
+        painter.setPen(QColor(color))
+        painter.drawText(origin, words)
+
+    def _outline_width(self, font) -> float:
+        """The outline grows with the text: the token's width at the original line's size, less for smaller text."""
+        return tokens.OUTLINE_TEXT_WIDTH * font.pointSizeF() / tokens.TYPE_SIZES["size_original"]
+
+    def _tag_width(self, tag: str) -> float:
+        return QFontMetricsF(self._fonts["tag"]).horizontalAdvance(tag) + 2 * self._space["space_icon_gap"]
+
+    def _paint_tag(self, painter: QPainter, tag: str, left: float, line_top: float, advance: float, width: float) -> None:
+        """The source tag: its label in a hairline rounded box (G4)."""
+        metrics = QFontMetricsF(self._fonts["tag"])
+        box = QRectF(left, line_top + (advance - metrics.height()) / 2, width, metrics.height())
+        radius = tokens.RADII["radius_small"]
+        if self.look.effect == theme.OUTLINE:
+            painter.setPen(QPen(QColor(self.look.effect_color), _HAIRLINE + self._outline_width(self._fonts["tag"])))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(box, radius, radius)
+        painter.setPen(QPen(QColor(self.look.mark), _HAIRLINE))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(box, radius, radius)
+        origin = QPointF(box.left() + self._space["space_icon_gap"], box.top() + metrics.ascent())
+        self._paint_words(painter, origin, self._fonts["tag"], tag, self.look.mark)
+
+    def _paint_marks(self, painter: QPainter, marks: list[Mark], area: QRectF) -> None:
+        """Right to left from the top right corner: each mark's icon, then its label (H5)."""
+        font, space = self._fonts["mark"], self._space
+        metrics = QFontMetricsF(font)
+        icon = metrics.capHeight()
+        right = area.right()
+        for mark in reversed(marks):
+            right -= metrics.horizontalAdvance(mark.label)
+            self._paint_words(painter, QPointF(right, area.top() + metrics.ascent()), font, mark.label, self.look.mark)
+            right -= space["space_icon_gap"] + icon
+            self._paint_icon(painter, mark.kind, QRectF(right, area.top() + metrics.ascent() - icon, icon, icon))
+            right -= space["space_mark_gap"]
+
+    def _paint_icon(self, painter: QPainter, kind: str, box: QRectF) -> None:
+        """A small shape per mark kind, so a mark is told apart without its color; outlined in Outline only."""
+        if self.look.effect == theme.OUTLINE:
+            width = _HAIRLINE + self._outline_width(self._fonts["mark"])
+            self._icon_shape(painter, kind, box, QColor(self.look.effect_color), width, outlined=True)
+        self._icon_shape(painter, kind, box, QColor(self.look.recording if kind == RECORDING else self.look.mark), _HAIRLINE)
+
+    @staticmethod
+    def _icon_shape(painter: QPainter, kind: str, box: QRectF, color: QColor, width: float, outlined: bool = False) -> None:
+        filled = kind in (RECORDING, STREAM_STOPPED, TRANSLATION_PAUSED)
+        pen = QPen(color, width)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen if outlined or not filled else Qt.PenStyle.NoPen)
+        painter.setBrush(color if filled else Qt.BrushStyle.NoBrush)
+        middle = box.center()
+        if kind == RECORDING:  # a dot
+            painter.drawEllipse(box)
+        elif kind == STREAM_STOPPED:  # a stop square
+            painter.drawRect(box)
+        elif kind == TRANSLATION_PAUSED:  # two bars
+            bar = box.width() / 3
+            painter.drawRect(QRectF(box.left(), box.top(), bar, box.height()))
+            painter.drawRect(QRectF(box.right() - bar, box.top(), bar, box.height()))
+        elif kind == SAVING:  # an arrow down
+            painter.drawLine(QPointF(middle.x(), box.top()), QPointF(middle.x(), box.bottom()))
+            painter.drawLine(QPointF(box.left(), middle.y()), QPointF(middle.x(), box.bottom()))
+            painter.drawLine(QPointF(box.right(), middle.y()), QPointF(middle.x(), box.bottom()))
+        elif kind == STREAM_TROUBLE:  # a warning triangle
+            painter.drawPolygon([QPointF(middle.x(), box.top()), box.bottomRight(), box.bottomLeft()])
+        elif kind == KEY_REJECTED_MARK:  # a cross
+            painter.drawLine(box.topLeft(), box.bottomRight())
+            painter.drawLine(box.topRight(), box.bottomLeft())

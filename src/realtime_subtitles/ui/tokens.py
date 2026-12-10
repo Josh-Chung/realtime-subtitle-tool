@@ -61,6 +61,8 @@ SHADOW_TEXT_BLUR = 6  # every other theme: a soft shadow behind the text, pixels
 OPACITY_BACKGROUND_RANGE = (0.3, 1.0)
 OPACITY_OLDER = (1.0, 0.86, 0.74)  # the newest pair, then each older pair; older ones keep the last step
 
+WINDOW_WIDTH_SHARE = 0.6  # the subtitle window's default width, of the main screen's (DI1); its height fits the pairs
+
 MOTION_SCROLL_MS = 180  # an older pair moving up (T2: the only motion)
 
 CONTRAST_MIN = 4.5  # V1: every text against its background, the worse of pure black and pure white behind glass
