@@ -6,8 +6,9 @@ translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
 > **Status: early build -- not usable yet.** The specification, the default
-> settings, the project setup and milestone M1 (capture, recognition and a
-> packaged app that decodes a test recording) are done; the app is built
+> settings, the project setup, milestone M1 (capture, recognition and a
+> packaged app that decodes a test recording) and milestone M2 (the PC test
+> chose the recognition model) are done; the app is built
 > through six milestones (see [Roadmap](#roadmap)). Everything below describes what
 > version 1 will do; none of it works yet.
 
@@ -58,7 +59,7 @@ tested rule during the build:
 | Milestone | Delivers | Status |
 |---|---|---|
 | M1 | Packaged skeleton: capture of both sources, the engine interface, a one-folder exe | Done (2026-12-09) |
-| M2 | PC test: the recognition model chosen on real hardware | In progress |
+| M2 | PC test: the recognition model chosen on real hardware | Done (2026-12-10) |
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Not started |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Not started |
 | M5 | Subtitle window, tray, settings and saved files | Not started |
