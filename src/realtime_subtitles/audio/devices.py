@@ -36,6 +36,10 @@ class AudioDevice:
         return self.name
 
 
+class DeviceMissing(Exception):
+    """The chosen device is not in Windows' list: unplugged, or turned off (CA5)."""
+
+
 def find_device(devices: list[AudioDevice], kind: str, name: str) -> AudioDevice | None:
     """The device of this kind with this name, found afresh each time (CA1).
 

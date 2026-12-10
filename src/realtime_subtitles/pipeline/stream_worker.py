@@ -1,0 +1,194 @@
+"""One source's live stream: a capture thread, its backlog, a recognizer thread.
+
+Capture (CA1-CA5): open_device finds the device afresh each time and opens
+it read-only; its frames become 16 kHz mono on the chosen input channel
+(CA2). While a loopback device sends nothing (CA4), or no device is open at
+all -- busy (CA3) or unplugged (CA5) -- silence keeps the stream on the
+session clock, so the open sentence still closes and both sources share one
+clock (SE2). A device that refuses to open, or fails while being read, is
+tried again every few seconds; it never crashes the app.
+
+Recognition: 480 ms chunks go to the engine (RE2). Each line is cleaned of
+stumble repeats and fillers while that setting is on, and a final left empty
+is dropped (docs/repeated-word-cleanup.md). Past 3 seconds of backlog the
+stream shows a falling-behind mark and drops partials until it catches up
+(RE7). A failing recognizer stops its own stream only (CA1).
+
+Everything leaves through one queue: RecognitionEvents and StreamNotices.
+"""
+
+import queue
+import threading
+import time
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from realtime_subtitles.audio.capture import POLL_SECONDS
+from realtime_subtitles.audio.convert import ALL_CHANNELS, INPUT_1, RECOGNIZER_RATE, Resampler, to_mono
+from realtime_subtitles.audio.devices import LOOPBACK, DeviceMissing
+from realtime_subtitles.audio.watchdog import silence_frames_needed
+from realtime_subtitles.pipeline.stumbles import remove_stumbles
+from realtime_subtitles.recognition.backlog import AudioBacklog
+from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PARTIAL, PC_AUDIO, Engine, RecognitionEvent
+
+RETRY_SECONDS = 3.0  # CA3: a busy or missing device is tried again this often
+TAKE_SECONDS = 0.1  # how long the recognizer waits for a chunk before looking up
+
+# A stream's states and events, as the user sees them
+LISTENING = "listening"
+BUSY = "busy"
+DISCONNECTED = "disconnected"
+FALLING_BEHIND = "falling_behind"
+CAUGHT_UP = "caught_up"
+STOPPED = "stopped"
+
+LABELS = {PC_AUDIO: "PC audio", MICROPHONE: "Microphone"}
+MESSAGES = {
+    LISTENING: "{} listening",
+    BUSY: "{} in use by another program",
+    DISCONNECTED: "{} disconnected",
+    FALLING_BEHIND: "{} is falling behind",
+    CAUGHT_UP: "{} has caught up",
+    STOPPED: "{} stopped: recognition failed",
+}
+
+
+@dataclass(frozen=True)
+class StreamNotice:
+    """A change in one stream's state, with the words the user sees."""
+
+    source: str
+    kind: str
+    message: str
+
+
+def _close_quietly(stream) -> None:
+    try:
+        stream.close()
+    except OSError:  # an unplugged device may fail even to close
+        pass
+
+
+class StreamWorker:
+    """Listens to one source from start() to stop()."""
+
+    def __init__(self, source: str, open_device, engine: Engine, out: queue.Queue,
+                 input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS):
+        self._source = source
+        self._open_device = open_device  # () -> an open CaptureStream; raises DeviceMissing or OSError
+        self._engine = engine
+        self._out = out
+        self._input_channel = input_channel
+        self._clean_up = clean_up
+        self._retry_seconds = retry_seconds
+        self._backlog = AudioBacklog(RECOGNIZER_RATE)
+        self._stopping = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._state = ""
+        self._session_start = 0.0
+
+    def start(self, session_start: float) -> None:
+        """Start listening; times count from session_start, a time.monotonic() reading."""
+        self._session_start = session_start
+        self._threads = [
+            threading.Thread(target=self._capture, name=f"capture-{self._source}", daemon=True),
+            threading.Thread(target=self._recognize, name=f"recognize-{self._source}", daemon=True),
+        ]
+        for thread in self._threads:
+            thread.start()
+
+    def stop(self) -> None:
+        """Release the device, recognize what is left, close the open sentence (SE3)."""
+        self._stopping.set()
+        for thread in self._threads:
+            thread.join()
+
+    def _notify(self, kind: str) -> None:
+        self._out.put(StreamNotice(self._source, kind, MESSAGES[kind].format(LABELS[self._source])))
+
+    def _set_state(self, kind: str) -> None:
+        if kind != self._state:
+            self._state = kind
+            self._notify(kind)
+
+    def _open(self):
+        try:
+            stream = self._open_device()
+        except DeviceMissing:
+            self._set_state(DISCONNECTED)
+            return None
+        except OSError:  # held by another program, or its format changed under us
+            self._set_state(BUSY)
+            return None
+        self._set_state(LISTENING)
+        return stream
+
+    def _put_silence(self, count: int) -> int:
+        if count <= 0:
+            return 0
+        self._backlog.put(np.zeros(count, dtype=np.float32))
+        return count
+
+    def _capture(self) -> None:
+        written = 0  # 16 kHz samples given to the backlog since the session started
+        stream, resampler, retry_at = None, None, 0.0
+        try:
+            while not self._stopping.is_set():
+                elapsed = time.monotonic() - self._session_start
+                if stream is None:
+                    written += self._put_silence(round(elapsed * RECOGNIZER_RATE) - written)
+                    if time.monotonic() >= retry_at:
+                        stream = self._open()
+                        if stream is not None:
+                            resampler = Resampler(stream.device.sample_rate)
+                            continue
+                        retry_at = time.monotonic() + self._retry_seconds
+                    self._stopping.wait(POLL_SECONDS)
+                    continue
+                try:
+                    frames = stream.read_ready()
+                except OSError:
+                    _close_quietly(stream)
+                    stream = None
+                    self._set_state(BUSY)
+                    retry_at = time.monotonic() + self._retry_seconds
+                    continue
+                if frames.size:
+                    choice = ALL_CHANNELS if stream.device.kind == LOOPBACK else self._input_channel
+                    mono = resampler.process(to_mono(frames, stream.device.channels, choice))
+                    self._backlog.put(mono)
+                    written += mono.size
+                    continue
+                if stream.device.kind == LOOPBACK:  # nothing plays: feed silence (CA4)
+                    written += self._put_silence(silence_frames_needed(elapsed, written, RECOGNIZER_RATE))
+                self._stopping.wait(POLL_SECONDS)
+        finally:
+            if stream is not None:
+                _close_quietly(stream)
+            self._backlog.close()
+
+    def _recognize(self) -> None:
+        chunk = round(CHUNK_SECONDS * RECOGNIZER_RATE)
+        behind = False
+        try:
+            while not self._backlog.drained:
+                samples = self._backlog.take(chunk, timeout=TAKE_SECONDS)
+                if samples is None:
+                    continue
+                if self._backlog.falling_behind != behind:
+                    behind = not behind
+                    self._notify(FALLING_BEHIND if behind else CAUGHT_UP)
+                self._forward(self._engine.accept(samples), keep_partials=not behind)
+            self._forward(self._engine.finish(), keep_partials=False)
+        except Exception:  # the model failed: stop this stream, never the other (CA1)
+            self._notify(STOPPED)
+            self._stopping.set()
+
+    def _forward(self, events: list[RecognitionEvent], keep_partials: bool) -> None:
+        for event in events:
+            if event.kind == PARTIAL and not keep_partials:
+                continue
+            text = remove_stumbles(event.text) if self._clean_up else event.text
+            if text:
+                self._out.put(event if text == event.text else replace(event, text=text))

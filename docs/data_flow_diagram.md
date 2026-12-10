@@ -25,13 +25,13 @@ flowchart LR
     end
 
     subgraph CAP_PC["Capture thread: PC audio"]
-        LB["WASAPI loopback, reads without callbacks"]
+        LB["WASAPI loopback, reads without callbacks; silence while no device is open"]
         WD["Silence watchdog (CA4)"]
         CV1["To 16 kHz mono"]
     end
 
     subgraph CAP_MIC["Capture thread: microphone"]
-        RD["Reads without callbacks"]
+        RD["Reads without callbacks; silence while no device is open"]
         CH["Input channel: 1, 2 or both (CA2)"]
         CV2["To 16 kHz mono"]
     end
@@ -109,7 +109,7 @@ What each path carries, and what it never carries:
 | Path | Carries | Never carries |
 |---|---|---|
 | Device to capture thread | Audio, at the device's own format | Any change to the device (CA3) |
-| Capture to recognizer | 16 kHz mono audio in bounded queues; queue length is the backlog (RE7) | -- |
+| Capture to recognizer | 16 kHz mono audio; what waits in the queue is the backlog. Past 3 s waiting the stream shows "falling behind" and drops partials until under 1 s waits (RE7). While no device is open, silence keeps the stream on the session clock | -- |
 | Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped finals, audio |
 | Translator to network | The final's text plus the last three finals as marked context (TR5) | Audio, partials, keys in logs (TR9) |
@@ -136,7 +136,8 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> Open: session starts
     Open --> Busy: another program holds the device
-    Busy --> Open: retry every few seconds succeeds
+    Open --> Busy: a read fails (another program changed the format)
+    Busy --> Open: retry every 3 s succeeds
     Open --> Disconnected: device unplugged
     Disconnected --> Open: device returns (within about 2 s)
     Open --> Open: Windows default changes, reopened within about 2 s

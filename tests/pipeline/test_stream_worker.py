@@ -1,0 +1,253 @@
+"""One source's live stream (CA1-CA5, RE7; the M3 gate's worker checks)."""
+
+import queue
+import time
+from collections import deque
+
+import numpy as np
+import pytest
+
+from realtime_subtitles.audio.convert import BOTH, INPUT_1, INPUT_2
+from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice, DeviceMissing
+from realtime_subtitles.pipeline import stream_worker
+from realtime_subtitles.pipeline.stream_worker import (
+    BUSY, CAUGHT_UP, DISCONNECTED, FALLING_BEHIND, LISTENING, STOPPED, StreamNotice, StreamWorker,
+)
+from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
+
+RATE = 16000
+LEVEL = 0.5
+# The engine's endpoint: sherpa-onnx's rule2_min_trailing_silence default
+# (1.2 s, read from sherpa-onnx 2.0.4 on 2026-12-10)
+ENDPOINT_SECONDS = 1.2
+
+
+def device(kind=INPUT, channels=2) -> AudioDevice:
+    return AudioDevice(name="Test device", kind=kind, channels=channels, sample_rate=RATE, is_default=True, index=0)
+
+
+def voice_on_channel_1(seconds: float) -> np.ndarray:
+    """Two-channel interleaved frames: a tone on channel 1, silence on channel 2."""
+    tone = LEVEL * np.sin(2 * np.pi * 440 * np.arange(int(seconds * RATE)) / RATE).astype(np.float32)
+    return np.column_stack([tone, np.zeros_like(tone)]).ravel()
+
+
+class FakeStream:
+    """A device that has these pieces ready, one per read, then nothing."""
+
+    def __init__(self, device, pieces=(), fail_after=None):
+        self.device, self._pieces, self.closed, self._fail_after = device, deque(pieces), False, fail_after
+
+    def read_ready(self) -> np.ndarray:
+        if self._fail_after is not None and not self._pieces:
+            raise OSError(-9999, "Unanticipated host error")
+        return self._pieces.popleft() if self._pieces else np.zeros(0, np.float32)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class Opener:
+    """Opens the given streams in turn; an exception in the list is raised instead."""
+
+    def __init__(self, *results):
+        self.results, self.calls = list(results), 0
+
+    def __call__(self):
+        self.calls += 1
+        result = self.results.pop(0) if len(self.results) > 1 else self.results[0]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+class RecordingEngine:
+    def __init__(self, events=()):
+        self.samples, self.finished, self._events = [], False, list(events)
+
+    def accept(self, samples):
+        self.samples.append(samples.copy())
+        events, self._events = self._events, []
+        return events
+
+    def finish(self):
+        self.finished = True
+        return []
+
+    def heard(self) -> np.ndarray:
+        return np.concatenate(self.samples) if self.samples else np.zeros(0, np.float32)
+
+
+class EndpointEngine:
+    """Says "hello" while it hears sound; closes the sentence after ENDPOINT_SECONDS of silence."""
+
+    def __init__(self):
+        self.speaking, self.silence = False, 0
+
+    def accept(self, samples):
+        if np.abs(samples).max(initial=0) > 0:
+            self.speaking, self.silence = True, 0
+            return [RecognitionEvent(PARTIAL, "hello", PC_AUDIO, 0.0, 0.3, "en")]
+        self.silence += samples.size
+        if self.speaking and self.silence >= ENDPOINT_SECONDS * RATE:
+            self.speaking = False
+            return [RecognitionEvent(FINAL, "hello", PC_AUDIO, 0.0, 0.3, "en")]
+        return []
+
+    def finish(self):
+        return []
+
+
+def drain(out: queue.Queue) -> list:
+    items = []
+    while not out.empty():
+        items.append(out.get())
+    return items
+
+
+def wait_for(out: queue.Queue, seen: list, test, timeout: float):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            item = out.get(timeout=0.02)
+        except queue.Empty:
+            continue
+        seen.append(item)
+        if test(item):
+            return item
+    return None
+
+
+def run(worker: StreamWorker, seconds: float) -> None:
+    worker.start(time.monotonic())
+    time.sleep(seconds)
+    worker.stop()
+
+
+@pytest.mark.parametrize(("choice", "expected_peak"), [(INPUT_1, LEVEL), (INPUT_2, 0.0), (BOTH, LEVEL / 2)])
+def test_the_chosen_input_channel_reaches_the_recognizer(choice, expected_peak):
+    engine, out = RecordingEngine(), queue.Queue()
+    stream = FakeStream(device(INPUT, channels=2), [voice_on_channel_1(1.0)])
+    run(StreamWorker(MICROPHONE, Opener(stream), engine, out, input_channel=choice), 0.3)
+    heard = engine.heard()
+    assert heard.size >= RATE  # all of it, the last part at Stop
+    assert np.abs(heard).max() == pytest.approx(expected_peak, abs=0.01)
+
+
+def test_a_loopback_stream_that_stops_sending_still_closes_its_sentence():
+    out, speech_seconds = queue.Queue(), 0.3
+    stream = FakeStream(device(LOOPBACK), [voice_on_channel_1(speech_seconds)])
+    worker = StreamWorker(PC_AUDIO, Opener(stream), EndpointEngine(), out)
+    started = time.monotonic()
+    worker.start(started)
+    final = wait_for(out, [], lambda item: getattr(item, "kind", "") == FINAL, timeout=5.0)
+    took = time.monotonic() - started
+    worker.stop()
+    assert final is not None, "the open sentence never closed: no silence was fed"
+    # the sound, the watchdog's slack, the endpoint, one chunk, and room for a busy PC
+    assert took < speech_seconds + 0.1 + ENDPOINT_SECONDS + 0.48 + 1.0
+
+
+@pytest.mark.parametrize("clean_up", [True, False])
+def test_lines_are_cleaned_before_they_leave_the_stream_while_the_setting_is_on(clean_up):
+    events = [RecognitionEvent(PARTIAL, "我很很", MICROPHONE, 0.0, 0.5, "zh"),
+              RecognitionEvent(FINAL, "我很很忙", MICROPHONE, 0.0, 0.9, "zh")]
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE, 0.1, np.float32)])
+    run(StreamWorker(MICROPHONE, Opener(stream), RecordingEngine(events), out, clean_up=clean_up), 0.3)
+    texts = [item.text for item in drain(out) if isinstance(item, RecognitionEvent)]
+    assert texts == (["我很", "我很忙"] if clean_up else ["我很很", "我很很忙"])
+
+
+def test_an_all_filler_final_never_leaves_the_stream():
+    events = [RecognitionEvent(FINAL, "呃", MICROPHONE, 0.0, 0.4, "zh"),
+              RecognitionEvent(FINAL, "我觉得可以", MICROPHONE, 0.5, 1.2, "zh")]
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE, 0.1, np.float32)])
+    run(StreamWorker(MICROPHONE, Opener(stream), RecordingEngine(events), out), 0.3)
+    assert [item.text for item in drain(out) if isinstance(item, RecognitionEvent)] == ["我觉得可以"]
+
+
+def test_a_busy_device_is_reported_and_retried_not_a_crash():
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1))
+    opener = Opener(OSError(-9985, "Device unavailable"), OSError(-9985, "Device unavailable"), stream)
+    run(StreamWorker(MICROPHONE, opener, RecordingEngine(), out, retry_seconds=0.05), 0.4)
+    notices = [item for item in drain(out) if isinstance(item, StreamNotice)]
+    assert notices[0] == StreamNotice(MICROPHONE, BUSY, "Microphone in use by another program")
+    assert notices[1].kind == LISTENING
+    assert opener.calls == 3
+    assert stream.closed
+
+
+def test_a_device_lost_while_reading_is_reported_and_reopened():
+    out = queue.Queue()
+    lost = FakeStream(device(INPUT, 1), [np.full(800, 0.1, np.float32)], fail_after=True)
+    again = FakeStream(device(INPUT, 1))
+    run(StreamWorker(MICROPHONE, Opener(lost, again), RecordingEngine(), out, retry_seconds=0.05), 0.4)
+    kinds = [item.kind for item in drain(out) if isinstance(item, StreamNotice)]
+    assert kinds == [LISTENING, BUSY, LISTENING]
+    assert lost.closed and again.closed
+
+
+def test_an_unplugged_microphone_is_reported_and_resumes_when_it_returns():
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1))
+    opener = Opener(DeviceMissing("Test device"), stream)
+    run(StreamWorker(MICROPHONE, opener, RecordingEngine(), out, retry_seconds=0.05), 0.3)
+    notices = [item for item in drain(out) if isinstance(item, StreamNotice)]
+    assert notices[0] == StreamNotice(MICROPHONE, DISCONNECTED, "Microphone disconnected")
+    assert notices[1].kind == LISTENING
+
+
+def test_a_missing_device_keeps_the_stream_on_the_session_clock():
+    engine, out = RecordingEngine(), queue.Queue()
+    run(StreamWorker(MICROPHONE, Opener(DeviceMissing("Test device")), engine, out, retry_seconds=0.05), 0.6)
+    assert engine.heard().size >= int(0.5 * RATE)  # silence stood in for the missing device
+    assert not np.abs(engine.heard()).any()
+
+
+class SlowEngine(RecordingEngine):
+    """Slower than the audio arrives: a partial every chunk, a final every fourth."""
+
+    def accept(self, samples):
+        super().accept(samples)
+        time.sleep(0.02)
+        n = len(self.samples)
+        return [RecognitionEvent(FINAL if n % 4 == 0 else PARTIAL, f"line {n}", MICROPHONE, 0.0, 0.1, "en")]
+
+
+def test_a_slow_recognizer_shows_the_mark_and_drops_partials_until_it_catches_up():
+    out = queue.Queue()
+    chunk = np.full(int(0.48 * RATE), 0.1, np.float32)
+    stream = FakeStream(device(INPUT, 1), [chunk] * 13)  # about 6 s, ready faster than it is decoded
+    run(StreamWorker(MICROPHONE, Opener(stream), SlowEngine(), out), 1.0)
+    items = drain(out)
+    kinds = [getattr(item, "kind", None) for item in items]
+    assert FALLING_BEHIND in kinds and CAUGHT_UP in kinds
+    behind = items[kinds.index(FALLING_BEHIND) + 1 : kinds.index(CAUGHT_UP)]
+    assert [item.kind for item in behind if isinstance(item, RecognitionEvent)].count(PARTIAL) == 0
+    assert any(isinstance(item, RecognitionEvent) and item.kind == FINAL for item in behind)
+    notice = items[kinds.index(FALLING_BEHIND)]
+    assert notice.message == "Microphone is falling behind"
+
+
+class BrokenEngine(RecordingEngine):
+    def accept(self, samples):
+        raise RuntimeError("model failed")
+
+
+def test_a_failing_recognizer_stops_only_its_own_stream_with_a_notice():
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE, 0.1, np.float32)])
+    run(StreamWorker(MICROPHONE, Opener(stream), BrokenEngine(), out), 0.3)
+    notices = [item for item in drain(out) if isinstance(item, StreamNotice)]
+    assert notices[-1].kind == STOPPED
+    assert stream.closed
+
+
+def test_stop_closes_the_open_sentence_and_the_device():
+    engine, out = RecordingEngine(), queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE // 10, 0.1, np.float32)])
+    run(StreamWorker(MICROPHONE, Opener(stream), engine, out), 0.2)
+    assert engine.finished and stream.closed
