@@ -293,6 +293,26 @@ def test_a_folder_lost_mid_session_moves_audio_to_a_new_file_named_and_timed_fro
     assert abs(found - (round(4.5 * RATE) - moved_from)) <= 0.05 * RATE  # its times count from the move
 
 
+def test_a_folder_lost_in_the_last_write_still_takes_no_audio_after_closing(tmp_path, monkeypatch):
+    import weakref
+
+    chosen, drive = tmp_path / "usb", {"lost": False}
+    chosen.mkdir()
+    real_create = audio_file._create
+    monkeypatch.setattr(audio_file, "_create",
+                        lambda path: LosableFile(real_create(path), drive) if path.parent == chosen else real_create(path))
+    clock = Clock()
+    audio = open_file(chosen, tmp_path / "default", [], clock)
+    feed(audio, clock, 2.0)
+    drive["lost"] = True
+    audio.close()  # the last write moves to the default folder
+    late = np.full(RATE, 0.1, dtype=np.float32)
+    held = weakref.ref(late)
+    audio.add(PC_AUDIO, 2 * RATE, late)
+    del late
+    assert held() is None
+
+
 def test_a_line_is_the_transcript_s_business(tmp_path):
     audio = open_file(tmp_path, tmp_path / "default", [], Clock())
     audio.write(object())  # the coordinator hands every sink its lines; the audio file takes none
@@ -332,3 +352,44 @@ def test_a_process_killed_mid_session_leaves_a_file_that_plays_to_within_2_secon
         recorder.wait()
     played = decode(tmp_path / "2026-12-08_14-03.mp3").size / RATE
     assert played >= 4.0 - 2.0, f"the file plays {played:.2f} s"
+
+
+class StalledFile:
+    """A disk that is waking up: each write waits until it is let go."""
+
+    def __init__(self, real, woken):
+        self._real, self._woken = real, woken
+
+    def write(self, data):
+        self._woken.wait(5.0)
+        return self._real.write(data)
+
+    def flush(self):
+        self._real.flush()
+
+    def close(self):
+        self._real.close()
+
+
+def test_a_slow_disk_never_holds_up_the_capture_threads(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    woken = threading.Event()
+    real_create = audio_file._create
+    monkeypatch.setattr(audio_file, "_create", lambda path: StalledFile(real_create(path), woken))
+    clock = Clock()
+    audio = open_file(tmp_path, tmp_path / "default", [], clock)
+    for source in (PC_AUDIO, MICROPHONE):
+        audio.add(source, 0, np.full(3 * RATE, 0.1, dtype=np.float32))
+    clock.now += 3.0
+    writer = threading.Thread(target=audio.write_ready)
+    writer.start()  # it encodes, then waits on the disk
+    time.sleep(0.2)
+    started = time.monotonic()
+    audio.add(PC_AUDIO, 3 * RATE, np.full(RATE // 2, 0.1, dtype=np.float32))  # a capture thread hands over more
+    took = time.monotonic() - started
+    woken.set()
+    writer.join()
+    audio.close()
+    assert took < 0.05, f"handing over audio waited {took:.2f} s on the disk"  # its device buffer would overflow

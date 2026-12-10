@@ -9,7 +9,9 @@ session's time and every SRT cue lines up with it (AF3). The sum passes a
 soft limiter that leaves ordinary levels untouched and never reaches full
 scale, keeping headroom for the encoder (AF2). Each half second's MP3 frames
 are written and flushed at once, so a crash loses at most the last 2 seconds
-(AF4).
+(AF4). Handing audio over never waits on the disk: the capture threads share
+only the mixer, never the file, so a save folder on a disk that is waking
+up cannot overflow a device's buffer (MEMORY.md Error Memory, --record).
 
 The encoder is lameenc (LAME, LGPL; docs/third-party-licenses.md): 32 kbps
 CBR, mono, 16 kHz. It writes no LAME header, so players do not skip the
@@ -112,14 +114,20 @@ def _new_encoder():
 
 
 class AudioFile:
-    """The session's MP3. Capture threads call add(); its own thread writes; close() from any thread, more than once."""
+    """The session's MP3. Capture threads call add(); its own thread writes; close() from any thread, more than once.
+
+    Two locks: the mixer's, held only for moments by add() and by taking a
+    mix; and the file's, held by the writing thread and close() while they
+    encode and write. add() never takes the file's lock."""
 
     def __init__(self, chosen: Path, default: Path, wall_start: datetime, notify: Callable = lambda notice: None,
                  now: Callable[[], datetime] = datetime.now, clock: Callable[[], float] = time.monotonic,
                  free_bytes: Callable[[Path], int] = _free_bytes, name: Callable = session_name):
         self._default, self._notify, self._now, self._clock = default, notify, now, clock
         self._free_bytes, self._name = free_bytes, name
-        self._lock = threading.Lock()
+        self._mix_lock = threading.Lock()  # the mixer and _taking: capture threads and the writer
+        self._file_lock = threading.Lock()  # the encoder and the file: the writer and close()
+        self._taking = False  # whether audio from the capture threads is still wanted
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
         self._mixer = Mixer()
@@ -128,7 +136,8 @@ class AudioFile:
         self._fed = False  # whether the open file's encoder has been given audio
         self.folder: Path | None = None
         self.session_start: float | None = None
-        if self._open([chosen, default], wall_start) and self.folder != chosen:
+        self._taking = self._open([chosen, default], wall_start)  # a move later leaves it as it is
+        if self._taking and self.folder != chosen:
             self._tell(SAVING_MOVED, f"The save folder {chosen} is not available. This session's audio is saved in {self.folder}.")
 
     @property
@@ -145,8 +154,8 @@ class AudioFile:
 
     def add(self, source: str, position: int, samples: np.ndarray) -> None:
         """One source's audio, from its capture thread, at its place on the session's clock (in samples)."""
-        with self._lock:
-            if self._file is not None:
+        with self._mix_lock:
+            if self._taking:
                 self._mixer.add(position, samples)
 
     def write(self, line) -> None:
@@ -154,7 +163,7 @@ class AudioFile:
 
     def write_ready(self) -> None:
         """Mix, encode, write and flush what is due: everything up to LAG_SECONDS before now."""
-        with self._lock:
+        with self._file_lock:
             if self._file is not None and self.session_start is not None:
                 self._write(self._elapsed() - round(LAG_SECONDS * RATE))
 
@@ -163,7 +172,9 @@ class AudioFile:
         self._stopping.set()
         if self._thread is not None and self._thread is not threading.current_thread():
             self._thread.join()
-        with self._lock:
+        with self._file_lock:
+            with self._mix_lock:
+                self._taking = False  # nothing more from the capture threads, so the mixer holds still
             if self._file is not None and self.session_start is not None:
                 self._write(max(self._elapsed(), self._mixer.furthest), last=True)
             self._close_file()
@@ -179,7 +190,8 @@ class AudioFile:
         if not self._enough_space(self.folder):
             self._stop(LOW_DISK)
             return
-        mixed = self._mixer.take(until)
+        with self._mix_lock:
+            mixed = self._mixer.take(until)  # moments; the encoding and the disk come after, outside it
         try:
             self._encode(mixed, last)
         except OSError as error:
@@ -242,6 +254,8 @@ class AudioFile:
 
     def _stop(self, message: str) -> None:
         """Audio saving ends for this session; what was written stays."""
+        with self._mix_lock:
+            self._taking, self._mixer = False, Mixer(self._mixer.position)  # and what it held is let go
         if self._file is not None:
             try:
                 self._file.write(self._flush())
