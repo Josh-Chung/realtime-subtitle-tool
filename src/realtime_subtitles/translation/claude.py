@@ -6,12 +6,11 @@ and the attempt's timeout. The prompt is the shared one (prompt.py). An empty
 key leaves the SDK to find its own credentials -- ANTHROPIC_API_KEY, or an
 `ant auth login` browser sign-in (TR9).
 
-Model IDs and prices, from Anthropic's models overview and pricing pages
-(platform.claude.com/docs/en/about-claude/models/overview.md and
-.../pricing.md, read 2026-12-10):
-- claude-haiku-5-5, the preset: comparative latency "Fastest"; $0.10 input
-  and $0.50 output per million tokens for prompts up to 100,000 tokens.
-- claude-opus-5-5, one setting away: "Moderate" latency; $4 and $20.
+Model IDs, from Anthropic's models overview
+(platform.claude.com/docs/en/about-claude/models/overview.md, read
+2026-12-10): claude-haiku-5-5, the preset, with comparative latency
+"Fastest"; claude-opus-5-5, one setting away, "Moderate". Their prices are
+in presets.py.
 
 Request options per model, from Anthropic's API reference as packaged with
 Claude Code's claude-api skill (2026-12-10): Haiku 5.5 accepts thinking
