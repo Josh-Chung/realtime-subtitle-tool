@@ -19,7 +19,7 @@ from realtime_subtitles.audio.convert import BOTH, INPUT_1, INPUT_2
 from realtime_subtitles.audio.devices import INPUT, AudioDevice, find_device, list_wasapi_devices
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui.level_meter import HINTS, LevelBar, MicLevel
-from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText
+from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText, measure
 
 NEXT_SESSION = "applies from the next session"
 WAITS = f"This {NEXT_SESSION}: the running session keeps what it opened with."
@@ -69,7 +69,9 @@ class SourcesPage(Page):
         self.row("Input", self.channel_box)
         self.full_row(HelpText(CHANNEL_NOTE))
         self.level_bar, self.level_hint = LevelBar(), QLabel(LEVEL_PROMPT)
-        self.row("Level", self.level_bar, self.level_hint)
+        self.level_hint.setFixedWidth(measure())  # its own line: the longest hint never runs off the edge
+        self.row("Level", self.level_bar)
+        self.full_row(self.level_hint)
         self.meter_problem, self.meter_note = WarningText(), HelpText()
         self.full_row(self.meter_problem)
         self.full_row(self.meter_note)

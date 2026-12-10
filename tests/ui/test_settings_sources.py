@@ -195,3 +195,13 @@ def test_a_microphone_the_meter_cannot_read_is_said(make, qapp):
     qapp.processEvents()
     assert page.meter_problem.isHidden()  # each start tries afresh
     page.hide()
+
+
+def test_the_longest_hint_fits_on_the_page(make, qapp):
+    from PySide6.QtGui import QFontMetrics
+
+    from realtime_subtitles.ui.level_meter import HINTS
+
+    page = make()
+    widest = max(QFontMetrics(page.level_hint.font()).horizontalAdvance(text) for text in HINTS.values())
+    assert widest <= page.level_hint.width()
