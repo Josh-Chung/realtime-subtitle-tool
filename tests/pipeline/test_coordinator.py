@@ -62,6 +62,22 @@ def test_a_microphone_final_repeating_a_recent_pc_final_is_never_shown_translate
     assert coordinator.echoes_dropped == 1
 
 
+def test_a_dropped_echo_is_logged_without_its_text(tmp_path):
+    from realtime_subtitles.infra import log
+
+    path = log.start_log_file(tmp_path)
+    try:
+        coordinator, ui, sent, sink = setup()
+        coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE))
+        coordinator.handle(event(FINAL, MICROPHONE, PC_LINE, end=11.0))
+        for handler in log._logger.handlers:
+            handler.flush()
+        text = path.read_text(encoding="utf-8")
+    finally:
+        log.stop_log_file()
+    assert text.splitlines()[-1].endswith("echo_dropped source=microphone") and "讨论" not in text
+
+
 def test_a_microphone_final_repeating_the_open_pc_sentence_is_dropped():
     coordinator, ui, sent, sink = setup()
     coordinator.handle(event(PARTIAL, PC_AUDIO, "so the next step is to ship the build"))

@@ -63,10 +63,16 @@ class Session:
         self._workers: list[StreamWorker] = []
         self._sink_names: list[str] = []
         self._thread: threading.Thread | None = None
+        self._coordinator: Coordinator | None = None
+
+    @property
+    def echoes_dropped(self) -> int:
+        """Microphone finals the echo guard dropped so far (CA6)."""
+        return self._coordinator.echoes_dropped if self._coordinator else 0
 
     def start(self) -> None:
         """Open the chosen sources and, if saving is on, new files (SE2)."""
-        coordinator = Coordinator(self._ui, self._send_for_translation if self._translate else None, self._echo_guard)
+        coordinator = self._coordinator = Coordinator(self._ui, self._send_for_translation if self._translate else None, self._echo_guard)
         sinks = self._open_sinks()
         self._sink_names = list(sinks)
         for name, sink in sinks.items():

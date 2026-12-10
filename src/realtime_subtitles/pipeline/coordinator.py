@@ -13,6 +13,7 @@ import queue
 from collections import deque
 from dataclasses import dataclass, replace
 
+from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings, is_echo
 from realtime_subtitles.pipeline.stream_worker import StreamNotice
 from realtime_subtitles.recognition.engine import PARTIAL, PC_AUDIO, RecognitionEvent
@@ -98,6 +99,7 @@ class Coordinator:
                 self._pc_finals.popleft()
         elif self._echo_guard and is_echo(final, list(self._pc_finals), self._pc_open, self._echo_guard):
             self.echoes_dropped += 1  # never shown, translated or saved
+            log_event("echo_dropped", final.source)
             return
         self._count += 1
         line = Line(self._count, final)

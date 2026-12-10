@@ -179,3 +179,21 @@ def test_with_start_at_launch_off_launching_opens_no_device():
     assert started == []
     on_launch(True, lambda: started.append(True))
     assert started == [True]
+
+
+class EchoEngine(ClockEngine):
+    """Both sources hear the same sentence, as with speakers on."""
+
+    def finish(self):
+        return [RecognitionEvent(FINAL, "我们今天讨论一下这个项目的进度", self.source, 0.0, self.seen / RATE, "zh")]
+
+
+def test_the_session_counts_the_echoes_it_dropped():
+    plans = [StreamPlan(PC_AUDIO, Devices(), lambda: EchoEngine(PC_AUDIO))]
+    session = Session(plans, queue.Queue(), Switches())
+    run(session, 0.3)
+    assert session.echoes_dropped == 0
+    plans.append(StreamPlan(MICROPHONE, Devices(), lambda: EchoEngine(MICROPHONE)))
+    session = Session(plans, queue.Queue(), Switches())
+    run(session, 0.3)
+    assert session.echoes_dropped == 1

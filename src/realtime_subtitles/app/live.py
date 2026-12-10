@@ -1,0 +1,149 @@
+"""One live session from the command line (M3): --session SECONDS.
+
+Both sources listen through one PortAudio instance that restarts when
+Windows' devices change (CA5); lines are cleaned while that setting is on,
+and the echo guard drops microphone finals that repeat PC audio (CA6). Kept
+lines and stream notices print as they come -- or, with show_text off, only
+the notices and the counts, for a run whose words should not be seen.
+
+Every device's format, volume and mute, and Windows' defaults, are read
+before and after: a session must leave them as it found them (B3; the M3
+gate). No translation (M4) and no files (M5) yet.
+"""
+
+import queue
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from realtime_subtitles.audio.core_audio import AudioState, audio_state, run_on_com_thread
+from realtime_subtitles.audio.device_monitor import DeviceMonitor
+from realtime_subtitles.audio.devices import INPUT, LOOPBACK
+from realtime_subtitles.audio.host import AudioHost
+from realtime_subtitles.infra.log import log_event, start_log_file
+from realtime_subtitles.infra.paths import data_root
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.pipeline.coordinator import Line
+from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
+from realtime_subtitles.pipeline.session import Session, StreamPlan
+from realtime_subtitles.pipeline.stream_worker import LABELS, StreamNotice
+from realtime_subtitles.recognition import models
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
+from realtime_subtitles.recognition.sherpa_engine import create_engines
+
+SHORT_LABELS = {PC_AUDIO: "PC", MICROPHONE: "Mic"}  # the source marks of TF3
+
+
+@dataclass
+class LiveReport:
+    lines: dict[str, int] = field(default_factory=lambda: {PC_AUDIO: 0, MICROPHONE: 0})
+    echoes_dropped: int = 0
+    notices: list[str] = field(default_factory=list)
+    device_changes: int = 0  # changes Windows reported during the session (plugging, a new default)
+    changed: list[str] = field(default_factory=list)  # what differs on the devices after the session
+
+
+def plans_from(settings: dict, host, engines: dict) -> list[StreamPlan]:
+    """The streams the settings switch on (CA1), each with its engine."""
+    sources, microphone = settings["sources"], settings["microphone"]
+    plans = []
+    if sources["pc_audio"]:
+        plans.append(StreamPlan(PC_AUDIO, host.opener(LOOPBACK), lambda: engines[PC_AUDIO]))
+    if sources["microphone"]:
+        plans.append(StreamPlan(MICROPHONE, host.opener(INPUT, microphone["device"]), lambda: engines[MICROPHONE],
+                                microphone["input_channel"]))
+    return plans
+
+
+def echo_guard_from(settings: dict) -> EchoGuardSettings | None:
+    """The Settings Contract's echo guard (row 9), or None while it is off."""
+    guard = settings["echo_guard"]
+    if not guard["enabled"]:
+        return None
+    return EchoGuardSettings(guard["min_similarity"], guard["window_seconds"], guard["short_final_units"])
+
+
+def differences(before: AudioState, after: AudioState) -> list[str]:
+    """What a session changed on the devices: always empty (B3)."""
+    changed = ["Windows' default devices"] if before.defaults != after.defaults else []
+    after_by_id = {device.endpoint_id: device for device in after.devices}
+    for device in before.devices:
+        later = after_by_id.get(device.endpoint_id)
+        if later is not None:
+            changed += [f"{device.name}: {name}" for name in ("format", "volume", "muted") if getattr(device, name) != getattr(later, name)]
+    return changed
+
+
+def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = True, out=print) -> LiveReport:
+    """Run one session for seconds (Ctrl+C ends it early); out(text) shows each line and notice."""
+    report = LiveReport()
+    before = run_on_com_thread(audio_state)
+    host = AudioHost()
+
+    def on_change(old, new):
+        started = time.monotonic()
+        host.restart()
+        report.device_changes += 1
+        log_event("devices_changed", restart_ms=round((time.monotonic() - started) * 1000), active=len(new.active))
+
+    monitor = DeviceMonitor(on_change)
+    ui: queue.Queue = queue.Queue()
+    session = Session(plans_from(settings, host, engines), ui, dict, echo_guard=echo_guard_from(settings),
+                      clean_up=settings["cleanup"]["repeats_and_fillers"])
+
+    def take(item) -> None:
+        if isinstance(item, StreamNotice):
+            report.notices.append(item.message)
+            out(f"  ({item.message})")
+        elif isinstance(item, Line):
+            report.lines[item.final.source] += 1
+            if show_text:
+                out(f"[{SHORT_LABELS[item.final.source]}] {item.final.text}")
+
+    monitor.start()
+    session.start()
+    log_event("session_started")
+    try:
+        deadline = time.monotonic() + seconds
+        while (left := deadline - time.monotonic()) > 0:
+            try:
+                take(ui.get(timeout=min(left, 0.2)))
+            except queue.Empty:
+                pass
+    except KeyboardInterrupt:  # Ctrl+C ends the session early
+        pass
+    finally:
+        session.stop()
+        monitor.stop()
+        host.close()
+        log_event("session_stopped")
+    while not ui.empty():  # the open sentences Stop closed
+        take(ui.get())
+    report.echoes_dropped = session.echoes_dropped
+    report.changed = differences(before, run_on_com_thread(audio_state))
+    return report
+
+
+def describe(report: LiveReport, seconds: float, log_path: Path) -> str:
+    lines = (f"Session of {seconds:g} s: {report.lines[PC_AUDIO]} {LABELS[PC_AUDIO]} lines, "
+             f"{report.lines[MICROPHONE]} {LABELS[MICROPHONE].lower()} lines, {report.echoes_dropped} echoes dropped.")
+    if report.device_changes:
+        devices = (f"Devices changed {report.device_changes} time(s) during the session, so the before-and-after "
+                   "check does not apply; run again without plugging anything to check it.")
+    elif report.changed:
+        devices = "DEVICES CHANGED BY THE SESSION: " + "; ".join(report.changed)
+    else:
+        devices = "Devices untouched: every device's format, volume and mute, and Windows' defaults, are as before."
+    return "\n".join([lines, devices, f"Log: {log_path}"])
+
+
+def live_command(seconds: float, show_text: bool = True, out=print) -> tuple[str, int]:
+    """--session: the report, and the exit code (1 if the session changed a device)."""
+    spec = models.load_model_spec()
+    problems = models.check_files(spec, models.model_dir(spec))
+    if problems:
+        return f"Model files in {models.model_dir(spec)} are not usable: {'; '.join(problems)}", 1
+    log_path = start_log_file(data_root() / "logs")
+    engines = create_engines(spec.key, [PC_AUDIO, MICROPHONE], shared=True)
+    report = run_live(seconds, load_defaults(), engines, show_text, out)
+    return describe(report, seconds, log_path), 1 if report.changed and not report.device_changes else 0

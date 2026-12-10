@@ -151,6 +151,15 @@ Windows 10 22H2 or Windows 11, x64.
    record 5 seconds while speaking first, to check the input channel and the
    gain.
 
+   A live session (milestone M3): `--session SECONDS` listens to both
+   sources and prints each subtitle line as it closes, marked `[PC]` or
+   `[Mic]`, with any notice such as "Microphone disconnected"; Ctrl+C ends
+   it early. Plug or unplug a device while it runs, and it reopens within
+   about 2 seconds. At the end it checks that every device's format, volume
+   and mute, and Windows' default devices, are as before. `--no-text` prints
+   only the notices and counts. Events go to the data folder's `logs/`,
+   never with subtitle text.
+
    The PC test itself (milestone M2) needs the shortlist's model files (each
    with its source and pin in `models.toml`) and the public test slice: put
    ASCEND's test file in the data folder's `test-sets/ascend/`, then run

@@ -41,3 +41,19 @@ def test_the_test_wav_decodes_both_languages(tmp_path):
     text = out.read_text(encoding="utf-8")
     assert "许多梦" in text
     assert "seven years ago" in text.lower()
+
+
+def test_session_runs_a_live_session_and_no_text_hides_the_lines(monkeypatch, capsys):
+    from realtime_subtitles.app import main as app_main
+
+    calls = []
+
+    def fake_live_command(seconds, show_text, out):
+        calls.append((seconds, show_text))
+        return "Session of 2 s: 0 PC audio lines", 0
+
+    monkeypatch.setattr(app_main, "live_command", fake_live_command)
+    assert app_main.main(["--session", "2", "--no-text"]) == 0
+    assert app_main.main(["--session", "5"]) == 0
+    assert calls == [(2.0, False), (5.0, True)]
+    assert "Session of 2 s" in capsys.readouterr().out
