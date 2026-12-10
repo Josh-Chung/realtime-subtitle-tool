@@ -106,6 +106,7 @@ self-evident. Conflicts with instruction files: surface to the user.
 | 7 | Commit messages end with the `Co-Authored-By` line only -- never a `Claude-Session` link | The repo is public, and the link points to the user's private conversation (user choice) | 2026-12-09 | Active |
 | 8 | `llms.txt` (format: llmstxt.org v2.1, checked 2026-12-09) lists every doc in the repo (`AGENTS.md` and `GEMINI.md` are covered by the `CLAUDE.md` entry only while byte-identical to it); a commit that adds, moves, renames or removes a doc, or changes the project status, updates it in the same commit | An index that names a missing file or a stale status misleads AI readers (Living Documentation) | 2026-12-09 | Active |
 | 9 | In commands sent through the agent's Bash tool, a doubled backslash can reach the program as a single one, even inside a quoted heredoc; build a literal backslash with `printf '%s' '\'`, and keep regexes free of escaped backslashes (use `\S`-style classes instead) | It silently emptied a privacy-guard probe and broke a regex on 2026-12-09; both looked like passing or failing for the wrong reason | 2026-12-09 | Active |
+| 10 | Generated lock files (`requirements.txt`, `requirements-dev.txt`) are exempt from the BD-4 32 KB ceiling: never split them and do not flag them | uv writes them, nobody edits them by hand, and `pip install --require-hashes -r` needs each as one file; `requirements.txt` reached 36.9 KB with the M4 packages (user choice, 2026-12-10) | 2026-12-10 | Active |
 
 ---
 
