@@ -44,6 +44,7 @@ microphone on Input 1.
 | 13 | Audio saving | Off; when on, one mixed MP3 per session | AF1, AF2 |
 | 14 | Save folder | `Documents\Realtime Subtitles\` | SF1 |
 | 15 | PC test plan | A licensed public code-switching slice, about 5 minutes of the user's mixed speech, 5 minutes of PC audio; about 30-45 minutes of the user's time | RE4 |
+| 16 | Clean up repeats and fillers | On, both sources: stumble repeats and the filler sounds 呃, um, uh, er, erm leave every line before it is shown, translated or saved; anything unsure stays (added 2026-12-10) | [repeated-word-cleanup.md](repeated-word-cleanup.md) |
 
 Keys never go in this table, in `config/defaults.toml` or in any other file;
 they go in Windows Credential Manager (TR9).

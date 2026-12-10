@@ -19,6 +19,8 @@ one sentence.
   independent streams that only listen.
 - **Local recognition.** Speech recognition runs on your PC, free and
   streaming. The model is chosen by a PC test on your own hardware.
+  Stumbles -- a word said twice, a 呃 or an "um" -- are cleaned out of
+  each line (a setting, on by default).
 - **Online translation.** Microsoft Translator's free tier by default. Paid AI
   translation -- Claude, or any OpenAI-compatible service (GPT, Grok, DeepSeek,
   a custom one) -- only as a switch you turn on.
