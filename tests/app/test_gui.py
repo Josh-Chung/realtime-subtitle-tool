@@ -1,0 +1,44 @@
+"""The desktop app's wiring: files only while saving is on (TF1, SE2), a clear word when the model is missing."""
+
+import copy
+
+import pytest
+
+from realtime_subtitles.app import gui, main
+from realtime_subtitles.app.gui import SpeechModel, open_sinks
+from realtime_subtitles.infra.settings import load_defaults
+
+
+@pytest.fixture
+def settings(tmp_path):
+    chosen = copy.deepcopy(load_defaults())
+    chosen["save_folder"]["path"] = str(tmp_path / "chosen")
+    (tmp_path / "chosen").mkdir()
+    return chosen
+
+
+def test_with_transcript_saving_off_a_session_opens_no_file(settings, tmp_path):
+    assert open_sinks(settings, print, tmp_path / "default") == {}
+    assert list((tmp_path / "chosen").iterdir()) == [] and not (tmp_path / "default").exists()
+
+
+def test_with_transcript_saving_on_its_files_open_in_the_chosen_folder(settings, tmp_path):
+    settings["transcript"].update(enabled=True, plain_text=True, srt=True)
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    sinks["transcript"].close()
+    assert list(sinks) == ["transcript"]
+    assert sorted(path.suffix for path in (tmp_path / "chosen").iterdir()) == [".srt", ".txt"]
+
+
+def test_a_missing_speech_model_is_named_and_nothing_is_loaded(monkeypatch, tmp_path):
+    monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path))
+    told = []
+    with pytest.raises(FileNotFoundError, match="speech model"):
+        SpeechModel().ready(told.append)
+    assert told == []
+
+
+def test_the_program_with_no_command_opens_the_app(monkeypatch):
+    opened = []
+    monkeypatch.setattr(gui, "run_app", lambda: opened.append(True) or 0)
+    assert main.main([]) == 0 and opened == [True]

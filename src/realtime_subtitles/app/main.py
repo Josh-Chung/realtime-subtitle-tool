@@ -4,6 +4,7 @@
 WAV (packaging-and-release.md PK5). --capture-test captures both sources for
 a few seconds and counts their frames (the milestone M1 gate on the PC).
 --record saves both sources as WAV files for the PC test (RE4).
+With no command, the desktop app opens (app/gui.py).
 """
 
 import argparse
@@ -68,7 +69,7 @@ def _decode_command(wav_path: Path, model_folder: Path | None, out: Path | None)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="realtime-subtitles", description="Live bilingual subtitles.")
-    mode = parser.add_mutually_exclusive_group(required=True)
+    mode = parser.add_mutually_exclusive_group()  # no command: the desktop app
     mode.add_argument("--decode-wav", type=Path, metavar="WAV", help="decode a 16-bit PCM WAV file")
     mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
     mode.add_argument("--record", type=float, metavar="SECONDS", help="record both sources to WAV files for the PC test")
@@ -118,7 +119,11 @@ def main(argv: list[str] | None = None) -> int:
         report, code = record_command(args.record, folder, on_start=announce)
         write_report(report, sys.stdout)
         return code
-    return _decode_command(args.decode_wav, args.model_dir, args.out)
+    if args.decode_wav is not None:
+        return _decode_command(args.decode_wav, args.model_dir, args.out)
+    from realtime_subtitles.app import gui
+
+    return gui.run_app()
 
 
 if __name__ == "__main__":
