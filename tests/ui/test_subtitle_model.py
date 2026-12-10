@@ -5,7 +5,7 @@ from dataclasses import replace
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED, SavingNotice
 from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line, SentenceClosed
-from realtime_subtitles.pipeline.session import SessionStarted, SessionStopped
+from realtime_subtitles.pipeline.session import SavingEnded, SessionStarted, SessionStopped
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, FALLING_BEHIND, LISTENING, STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
@@ -164,3 +164,12 @@ def test_a_session_ending_keeps_the_lines_and_takes_the_session_marks_away():
     model.handle(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"))
     model.handle(SessionStopped())
     assert originals(model) == ["line 1"] and model.marks() == []
+
+
+def test_a_file_switched_off_mid_session_takes_its_mark_away_and_leaves_the_other():
+    model = SubtitleModel()
+    model.handle(SessionStarted(saving=("transcript", "audio")))
+    model.handle(SavingEnded("audio"))
+    assert [mark.kind for mark in model.marks()] == [SAVING]
+    model.handle(SavingEnded("transcript"))
+    assert model.marks() == []

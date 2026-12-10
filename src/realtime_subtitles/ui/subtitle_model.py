@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from realtime_subtitles.output.save_folder import SAVING_STOPPED, SavingNotice
 from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, Line, SentenceClosed
-from realtime_subtitles.pipeline.session import SessionStarted, SessionStopped
+from realtime_subtitles.pipeline.session import SavingEnded, SessionStarted, SessionStopped
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, LISTENING, STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, RESUMED, TranslationNotice
@@ -104,6 +104,11 @@ class SubtitleModel:
         elif isinstance(item, SessionStarted):  # in the queue's order, so no line of the last session is lost
             self.reset()
             self.set_saving(transcript="transcript" in item.saving, audio="audio" in item.saving)
+        elif isinstance(item, SavingEnded):  # switched off mid-session: that file is closed
+            if item.name == "audio":
+                self._recording = False
+            elif item.name == "transcript":
+                self._saving = False
         elif isinstance(item, SessionStopped):  # the lines stay; the session's marks go
             self.set_saving(transcript=False, audio=False)
             self._streams.clear()

@@ -10,7 +10,7 @@ import pytest
 from realtime_subtitles.audio.devices import LOOPBACK, AudioDevice
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Translation
 from realtime_subtitles.pipeline.session import (
-    STOP_WAIT_SECONDS, Session, SessionStarted, SessionStopped, StreamPlan, on_launch,
+    STOP_WAIT_SECONDS, SavingEnded, Session, SessionStarted, SessionStopped, StreamPlan, on_launch,
 )
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 
@@ -296,3 +296,14 @@ def test_the_window_hears_a_session_begin_before_anything_of_it_and_end_after_ev
     assert items[-1] == SessionStopped() and items.count(SessionStopped()) == 1
     lines = [item.final.text for item in items[1:-1] if hasattr(item, "final")]
     assert lines == ["这是最后一句话"]  # Stop's final comes before the end
+
+
+def test_the_window_hears_that_a_file_switched_off_is_closed():
+    ui, switches = queue.Queue(), Switches(transcript=True, audio=True)
+    session = Session([StreamPlan(PC_AUDIO, Devices(), ClockEngine)], ui, switches)
+    session.start()
+    session.saving_off("audio")
+    assert switches.opened[0]["audio"].closes == 1
+    session.stop()
+    items = items_of(ui)
+    assert items.count(SavingEnded("audio")) == 1 and items.index(SavingEnded("audio")) < items.index(SessionStopped())

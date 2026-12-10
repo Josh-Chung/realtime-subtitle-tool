@@ -57,6 +57,13 @@ class SessionStopped:
     """On the UI queue after everything of the session, its last lines included (SE3)."""
 
 
+@dataclass(frozen=True)
+class SavingEnded:
+    """On the UI queue once a file switched off mid-session is closed: its mark goes (SE2)."""
+
+    name: str
+
+
 _STOP = object()
 
 
@@ -161,6 +168,7 @@ class Session:
         if isinstance(item, _CloseSink):
             if (sink := coordinator.remove_sink(item.name)) is not None:
                 sink.close()
+                self._ui.put(SavingEnded(item.name))
             item.done.set()
         else:
             coordinator.handle(item)
