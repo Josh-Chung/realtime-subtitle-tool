@@ -22,7 +22,8 @@ class TranslationRequest:
 @dataclass(frozen=True)
 class ProviderReply:
     text: str
-    input_tokens: int = 0  # AI providers report tokens (TR7); Microsoft counts characters
+    characters: int = 0  # what Microsoft bills (TR7)
+    input_tokens: int = 0  # what an AI provider bills
     output_tokens: int = 0
 
 
@@ -60,6 +61,7 @@ class Refused(ProviderError):
 
 class Provider(Protocol):
     name: str  # the settings name: "microsoft", "claude", "openai_compatible"
+    label: str  # the name shown to the user: "Microsoft Translator", "Claude"
 
     def translate(self, request: TranslationRequest, timeout: float) -> ProviderReply:
         """One attempt, no retries of its own; raises a ProviderError (or any exception) on failure."""

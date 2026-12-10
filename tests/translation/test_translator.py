@@ -24,6 +24,7 @@ class StubProvider:
     """Records every attempt; answers with behave(request, timeout, attempt number for that text)."""
 
     name = "stub"
+    label = "Stub"
 
     def __init__(self, behave=None):
         self.attempts = []  # (time, request, timeout)
@@ -272,3 +273,17 @@ def test_a_failed_line_is_logged_without_its_text(make_translator, log_lines):
     lines = [l for l in log_lines() if "not_translated" in l]
     assert len(lines) == 1 and "source=microphone" in lines[0] and "error=" in lines[0]
     assert "private" not in "\n".join(log_lines())
+
+
+def test_a_worker_survives_an_unexpected_error(make_translator, log_lines):
+    class Broken(StubProvider):
+        label = property(lambda self: 1 / 0)  # reading the label fails: a bug, not a provider error
+
+    provider = Broken(lambda request, timeout, attempt: (_ for _ in ()).throw(KeyRejected("401")))
+    translator, inbox = make_translator(provider, workers=1), queue.Queue()
+    translator.translate(line(1, "first"), inbox.put)
+    assert replies_from(inbox, 1) == {1: None}
+    translator.set_provider(StubProvider())
+    translator.translate(line(2, "second"), inbox.put)
+    assert replies_from(inbox, 1) == {2: "<zh> second"}  # the only worker is still alive
+    assert any("not_translated" in l and "ZeroDivisionError" in l for l in log_lines())
