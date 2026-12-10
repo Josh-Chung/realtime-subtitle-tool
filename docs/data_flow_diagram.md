@@ -144,6 +144,7 @@ stateDiagram-v2
     [*] --> Stopped: app starts (no device held)
     Stopped --> Running: Start (tray, window, hotkey); saving switches read now, clocks begin at zero
     Running --> Running: a saving switch turned off, that file closed at once (one turned on waits for the next session)
+    Running --> Running: a source switched off (device let go at once, its sentence kept) or on (joins the session clock)
     Running --> Stopping: Stop or quit
     Stopping --> Stopped: open sentence made final, translations waited at most 5 s, files closed, devices released
 ```

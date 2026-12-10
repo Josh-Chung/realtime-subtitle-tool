@@ -199,3 +199,22 @@ def test_a_final_that_closes_a_sentence_releases_the_lines_it_held_at_once():
     coordinator.handle(Translation(1, "Today we discuss the progress"))
     coordinator.handle(event(FINAL, MICROPHONE, "我觉得这个方案可以", end=11.0))  # ... its final says 9.0
     assert [line.number for line in sink.lines] == [1]
+
+
+def test_a_source_switched_off_no_longer_holds_lines_back_and_its_partial_leaves_the_window():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, MICROPHONE, "我觉得", end=9.0))
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))
+    coordinator.handle(Translation(1, "Today we discuss the progress"))
+    shown(ui)
+    coordinator.handle(SentenceClosed(MICROPHONE))  # the user switched the microphone off; its last final was empty
+    assert [line.number for line in sink.lines] == [1]
+    assert shown(ui) == [SentenceClosed(MICROPHONE)]
+
+
+def test_once_pc_audio_is_switched_off_its_old_partial_is_no_longer_an_echo_source():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, PC_AUDIO, PC_LINE, end=9.0))
+    coordinator.handle(SentenceClosed(PC_AUDIO))
+    coordinator.handle(event(FINAL, MICROPHONE, PC_LINE, end=12.0))  # the user says it: PC audio is off
+    assert coordinator.echoes_dropped == 0 and sent and sent[0].final.source == MICROPHONE

@@ -305,3 +305,15 @@ def test_stream_notices_are_logged_without_any_text(log_lines):
     run(StreamWorker(MICROPHONE, opener, RecordingEngine(), out, retry_seconds=0.05), 0.3)
     events = [line.split(" ", 2)[2] for line in log_lines()]
     assert events[:2] == ["busy source=microphone", 'listening source=microphone device="Test device"']
+
+
+def test_a_stream_that_joins_mid_session_hears_no_padding_and_its_times_are_on_the_session_clock():
+    final = RecognitionEvent(FINAL, "hello", MICROPHONE, 0.2, 0.5, "en")
+    engine, out = RecordingEngine([final]), queue.Queue()
+    worker = StreamWorker(MICROPHONE, Opener(DeviceMissing("Test device")), engine, out, retry_seconds=0.05)
+    worker.start(time.monotonic() - 30.0, joined_at=30.0)  # the session began half a minute ago
+    time.sleep(0.6)
+    worker.stop()
+    assert engine.heard().size < int(1.5 * RATE)  # only the time since it joined, never the half minute before
+    lines = [item for item in drain(out) if isinstance(item, RecognitionEvent)]
+    assert [(line.start, line.end) for line in lines] == [(pytest.approx(30.2), pytest.approx(30.5))]

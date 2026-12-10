@@ -41,7 +41,9 @@ class Line:
 
 @dataclass(frozen=True)
 class SentenceClosed:
-    """For the window: the source's open sentence ended without a line, so its partial goes (CA6)."""
+    """The source's open sentence ended without a line: an echo dropped (CA6), or the source switched off (DI4).
+
+    The coordinator sends it to the window, so the partial goes; the session sends it to the coordinator."""
 
     source: str
 
@@ -84,6 +86,12 @@ class Coordinator:
             if item.kind == STOPPED:  # its open sentence will never close
                 self._order.sentence_closed(item.source)
                 self._save_ready()
+        elif isinstance(item, SentenceClosed):  # a source switched off: its sentence will never close by itself
+            self._order.sentence_closed(item.source)
+            if item.source == PC_AUDIO:
+                self._pc_open = ""
+            self._ui.put(item)
+            self._save_ready()
         elif isinstance(item, Translation):
             line = self._pending.pop(item.number, None)
             if line is not None:  # None: already given up at Stop

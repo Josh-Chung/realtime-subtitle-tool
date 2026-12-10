@@ -6,7 +6,8 @@ on applies from the next session, so one session's files always share one
 clock; switching one off closes that file at once. Stop closes each stream's
 open sentence and releases its device, waits at most 5 seconds for pending
 translations, keeps the rest marked "not translated" and closes the files
-(SE3).
+(SE3). A source switched off mid-session lets go of its device at once and
+keeps its open sentence; one switched on joins the session's clock (DI4).
 
 The coordinator runs on the session's own thread. The streams, the
 translator and saving_off() reach it only through its inbox, so the files
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from realtime_subtitles.audio.convert import INPUT_1
-from realtime_subtitles.pipeline.coordinator import Coordinator, Line
+from realtime_subtitles.pipeline.coordinator import Coordinator, Line, SentenceClosed
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
 from realtime_subtitles.pipeline.stream_worker import StreamWorker
 
@@ -60,7 +61,8 @@ class Session:
         self._echo_guard = echo_guard
         self._clean_up = clean_up
         self._inbox: queue.Queue = queue.Queue()
-        self._workers: list[StreamWorker] = []
+        self._workers: dict[str, StreamWorker] = {}
+        self._session_start = 0.0
         self._sink_names: list[str] = []
         self._thread: threading.Thread | None = None
         self._coordinator: Coordinator | None = None
@@ -79,13 +81,33 @@ class Session:
             coordinator.add_sink(name, sink)
         self._thread = threading.Thread(target=self._serve, args=(coordinator,), name="coordinator", daemon=True)
         self._thread.start()
-        self._workers = [
-            StreamWorker(plan.source, plan.open_device, plan.make_engine(), self._inbox, plan.input_channel, self._clean_up)
-            for plan in self._plans
-        ]
-        session_start = time.monotonic()  # after the engines exist, so every clock begins at zero together
-        for worker in self._workers:
-            worker.start(session_start)
+        self._workers = {plan.source: self._worker(plan) for plan in self._plans}
+        self._session_start = time.monotonic()  # after the engines exist, so every clock begins at zero together
+        for worker in self._workers.values():
+            worker.start(self._session_start)
+
+    def _worker(self, plan: StreamPlan) -> StreamWorker:
+        return StreamWorker(plan.source, plan.open_device, plan.make_engine(), self._inbox, plan.input_channel, self._clean_up)
+
+    @property
+    def sources(self) -> list[str]:
+        """The sources listening now."""
+        return list(self._workers)
+
+    def start_source(self, plan: StreamPlan) -> None:
+        """A source switched on mid-session joins the session's clock now (DI4)."""
+        if plan.source in self._workers or self._thread is None or not self._thread.is_alive():
+            return
+        worker = self._workers[plan.source] = self._worker(plan)
+        worker.start(self._session_start, joined_at=time.monotonic() - self._session_start)
+
+    def stop_source(self, source: str) -> None:
+        """A source switched off mid-session: its device is let go now, its open sentence kept (DI4)."""
+        worker = self._workers.pop(source, None)
+        if worker is None:
+            return
+        worker.stop()  # its open sentence becomes a final
+        self._inbox.put(SentenceClosed(source))  # and if that final was empty, nothing waits for it
 
     def saving_off(self, name: str) -> None:
         """Close that file now, where it stands; the session goes on without it (SE2)."""
@@ -97,7 +119,7 @@ class Session:
 
     def stop(self) -> None:
         """End the session (SE3); returns once every device and file is closed."""
-        for worker in self._workers:
+        for worker in self._workers.values():
             worker.stop()  # its open sentence becomes a final; its device is released
         if self._thread is not None:
             self._inbox.put(_STOP)

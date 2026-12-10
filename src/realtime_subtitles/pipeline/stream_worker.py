@@ -94,10 +94,16 @@ class StreamWorker:
         self._threads: list[threading.Thread] = []
         self._state = ""
         self._session_start = 0.0
+        self._joined_at = 0.0
 
-    def start(self, session_start: float) -> None:
-        """Start listening; times count from session_start, a time.monotonic() reading."""
+    def start(self, session_start: float, joined_at: float = 0.0) -> None:
+        """Start listening; times count from session_start, a time.monotonic() reading.
+
+        A source switched on mid-session joins at joined_at seconds: its engine
+        hears only what comes after, never silence for the time before, and its
+        events are moved onto the session's clock."""
         self._session_start = session_start
+        self._joined_at = joined_at
         self._threads = [
             threading.Thread(target=self._capture, name=f"capture-{self._source}", daemon=True),
             threading.Thread(target=self._recognize, name=f"recognize-{self._source}", daemon=True),
@@ -144,7 +150,7 @@ class StreamWorker:
         return count
 
     def _capture(self) -> None:
-        written = 0  # 16 kHz samples given to the backlog since the session started
+        written = round(self._joined_at * RECOGNIZER_RATE)  # 16 kHz samples, counted on the session's clock
         stream, resampler, retry_at = None, None, 0.0
         after_change = False  # Windows' devices changed since this stream last had its device
         try:
@@ -209,4 +215,6 @@ class StreamWorker:
                 continue
             text = remove_stumbles(event.text) if self._clean_up else event.text
             if text:
+                if self._joined_at:
+                    event = replace(event, start=event.start + self._joined_at, end=event.end + self._joined_at)
                 self._out.put(event if text == event.text else replace(event, text=text))

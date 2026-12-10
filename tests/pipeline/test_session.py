@@ -10,7 +10,7 @@ import pytest
 from realtime_subtitles.audio.devices import LOOPBACK, AudioDevice
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Translation
 from realtime_subtitles.pipeline.session import STOP_WAIT_SECONDS, Session, StreamPlan, on_launch
-from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 
 RATE = 16000
 
@@ -197,3 +197,82 @@ def test_the_session_counts_the_echoes_it_dropped():
     session = Session(plans, queue.Queue(), Switches())
     run(session, 0.3)
     assert session.echoes_dropped == 1
+
+
+class PartialEngine(ClockEngine):
+    """Keeps a sentence open, and has nothing left to say when it stops."""
+
+    def accept(self, samples):
+        self.seen += samples.size
+        return [RecognitionEvent(PARTIAL, "我觉得", self.source, 0.0, self.seen / RATE, "zh")]
+
+    def finish(self):
+        return []
+
+
+class LaterEngine(ClockEngine):
+    """Its first line comes with its second chunk and starts a moment in: after the other source's sentence opened."""
+
+    def accept(self, samples):
+        self.seen += samples.size
+        if self.first_final and self.seen > samples.size:
+            text, self.first_final = self.first_final, ""
+            return [RecognitionEvent(FINAL, text, self.source, 0.3, self.seen / RATE, "zh")]
+        return []
+
+
+def test_a_source_switched_off_mid_session_lets_go_of_its_device_at_once_and_the_other_goes_on():
+    switches, pc_devices, mic_devices = Switches(transcript=True), Devices(), Devices()
+    plans = [StreamPlan(PC_AUDIO, pc_devices, lambda: ClockEngine(PC_AUDIO)),
+             StreamPlan(MICROPHONE, mic_devices, lambda: ClockEngine(MICROPHONE))]
+    session = Session(plans, queue.Queue(), switches)
+    session.start()
+    time.sleep(0.6)
+    session.stop_source(MICROPHONE)
+    assert mic_devices.opened[0].closed and not pc_devices.opened[0].closed
+    assert session.sources == [PC_AUDIO]
+    time.sleep(0.3)
+    session.stop()
+    sink = switches.opened[0]["transcript"]
+    assert sorted(line.final.source for line in sink.lines) == [MICROPHONE, PC_AUDIO]  # each closed sentence kept
+    assert sink.closes == 1  # one session, one file
+
+
+def test_a_source_switched_off_with_a_sentence_open_never_holds_the_other_sources_lines():
+    switches = Switches(transcript=True)
+    plans = [StreamPlan(PC_AUDIO, Devices(), lambda: PartialEngine(PC_AUDIO)),
+             StreamPlan(MICROPHONE, Devices(), lambda: LaterEngine(MICROPHONE, first_final="第一句话"))]
+    session = Session(plans, queue.Queue(), switches)
+    session.start()
+    time.sleep(1.4)  # the microphone's line (second chunk) waits for PC audio's sentence (open since its first)
+    sink = switches.opened[0]["transcript"]
+    assert sink.lines == []
+    session.stop_source(PC_AUDIO)
+    time.sleep(0.2)
+    assert [line.final.text for line in sink.lines] == ["第一句话"]
+    session.stop()
+
+
+def test_a_source_switched_on_mid_session_joins_the_session_clock():
+    switches, mic_devices = Switches(transcript=True), Devices()
+    session = pc_session(switches, echo_guard=None)  # both fake engines end on the same sentence
+    session.start()
+    time.sleep(0.6)
+    session.start_source(StreamPlan(MICROPHONE, mic_devices, lambda: ClockEngine(MICROPHONE)))
+    assert session.sources == [PC_AUDIO, MICROPHONE] and len(mic_devices.opened) <= 1
+    time.sleep(0.6)
+    session.stop()
+    lines = {line.final.source: line.final for line in switches.opened[0]["transcript"].lines}
+    assert lines[MICROPHONE].end == pytest.approx(1.2, abs=0.3)  # on the session's clock, not its own
+    assert lines[MICROPHONE].end - lines[MICROPHONE].start < 0.9  # it heard only the time since it joined
+    assert mic_devices.opened[0].closed
+
+
+def test_switching_on_a_source_already_on_changes_nothing():
+    switches, devices = Switches(), Devices()
+    session = pc_session(switches, devices)
+    session.start()
+    session.start_source(StreamPlan(PC_AUDIO, devices, ClockEngine))
+    time.sleep(0.2)
+    session.stop()
+    assert len(devices.opened) == 1
