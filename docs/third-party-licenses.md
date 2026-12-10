@@ -45,6 +45,7 @@ pin the exact versions; when a version changes, re-check its row.
 | truststore | 0.10.5 | MIT (PyPI, read 2026-12-10) | Needed by httpx2: TLS checks use the Windows certificate store |
 | typing-extensions | 4.16.0 | PSF-2.0 (PyPI, read 2026-12-10) | Needed by pydantic, anthropic and openai |
 | typing-inspection | 0.4.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
+| lameenc | 1.9.0 | LGPL-3.0-or-later (PyPI and the repository's LICENSE, read 2026-12-10) | The MP3 encoder (AF2, PK4), Josh's choice on 2026-12-10. It builds LAME into its one `.pyd` module, which stays a separate, replaceable file in the one-folder build. LAME is "licensed under the LGPL" (https://lame.sourceforge.io/, no version number given; read 2026-12-10); lameenc's `CMakeLists.txt` on main fetches LAME 4.0 (SHA-256 pinned there). LAME's own decoder, mpglib, is GPL (https://lame.sourceforge.io/license.txt): lameenc builds without it (`--disable-decoder`; on Windows `patch-lame.cmake` removes the mpglib sources and `HAVE_MPGLIB`, and LAME 4.0 no longer ships them), read 2026-12-10; the M6 notices check confirms it in the shipped module |
 
 ## Shipped components that are not pip packages
 
@@ -57,9 +58,7 @@ pin the exact versions; when a version changes, re-check its row.
 
 ## Checked now, added at a later milestone
 
-| Package | Version checked | License | Milestone | Notes |
-|---|---|---|---|---|
-| lameenc | 1.9.0 | LGPL-3.0-or-later (PyPI and the repository's LICENSE, read 2026-12-10) | M5 | The MP3 encoder (AF2, PK4), Josh's choice on 2026-12-10. It builds LAME into its one `.pyd` module, which stays a separate, replaceable file in the one-folder build. LAME is "licensed under the LGPL" (https://lame.sourceforge.io/, no version number given; read 2026-12-10); lameenc's `CMakeLists.txt` on main fetches LAME 4.0 (SHA-256 pinned there). LAME's own decoder, mpglib, is GPL (https://lame.sourceforge.io/license.txt): lameenc builds without it (`--disable-decoder`; on Windows `patch-lame.cmake` removes the mpglib sources and `HAVE_MPGLIB`, and LAME 4.0 no longer ships them), read 2026-12-10; the M6 notices check confirms it in the shipped module |
+None at the moment.
 
 Their own dependencies are recorded here when they enter a lock file.
 
