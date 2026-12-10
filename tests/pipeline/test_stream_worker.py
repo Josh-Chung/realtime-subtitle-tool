@@ -9,6 +9,8 @@ import pytest
 
 from realtime_subtitles.audio.convert import BOTH, INPUT_1, INPUT_2
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice, DeviceMissing
+from realtime_subtitles.audio.host import DevicesChanged
+from realtime_subtitles.infra import log
 from realtime_subtitles.pipeline import stream_worker
 from realtime_subtitles.pipeline.stream_worker import (
     BUSY, CAUGHT_UP, DISCONNECTED, FALLING_BEHIND, LISTENING, STOPPED, StreamNotice, StreamWorker,
@@ -35,12 +37,12 @@ def voice_on_channel_1(seconds: float) -> np.ndarray:
 class FakeStream:
     """A device that has these pieces ready, one per read, then nothing."""
 
-    def __init__(self, device, pieces=(), fail_after=None):
-        self.device, self._pieces, self.closed, self._fail_after = device, deque(pieces), False, fail_after
+    def __init__(self, device, pieces=(), fail_with=None):
+        self.device, self._pieces, self.closed, self._fail_with = device, deque(pieces), False, fail_with
 
     def read_ready(self) -> np.ndarray:
-        if self._fail_after is not None and not self._pieces:
-            raise OSError(-9999, "Unanticipated host error")
+        if self._fail_with is not None and not self._pieces:
+            raise self._fail_with
         return self._pieces.popleft() if self._pieces else np.zeros(0, np.float32)
 
     def close(self) -> None:
@@ -182,7 +184,7 @@ def test_a_busy_device_is_reported_and_retried_not_a_crash():
 
 def test_a_device_lost_while_reading_is_reported_and_reopened():
     out = queue.Queue()
-    lost = FakeStream(device(INPUT, 1), [np.full(800, 0.1, np.float32)], fail_after=True)
+    lost = FakeStream(device(INPUT, 1), [np.full(800, 0.1, np.float32)], fail_with=OSError(-9999, "Unanticipated host error"))
     again = FakeStream(device(INPUT, 1))
     run(StreamWorker(MICROPHONE, Opener(lost, again), RecordingEngine(), out, retry_seconds=0.05), 0.4)
     kinds = [item.kind for item in drain(out) if isinstance(item, StreamNotice)]
@@ -251,3 +253,55 @@ def test_stop_closes_the_open_sentence_and_the_device():
     stream = FakeStream(device(INPUT, 1), [np.full(RATE // 10, 0.1, np.float32)])
     run(StreamWorker(MICROPHONE, Opener(stream), engine, out), 0.2)
     assert engine.finished and stream.closed
+
+
+@pytest.fixture
+def log_lines(tmp_path):
+    path = log.start_log_file(tmp_path)
+
+    def read():
+        for handler in log._logger.handlers:
+            handler.flush()
+        return path.read_text(encoding="utf-8").splitlines()
+
+    yield read
+    log.stop_log_file()
+
+
+def headphones() -> AudioDevice:
+    return AudioDevice("Headphones (USB)", INPUT, 1, RATE, True, 5)
+
+
+def test_after_a_device_change_the_stream_reopens_at_once_and_logs_the_device(log_lines):
+    out = queue.Queue()
+    before = FakeStream(device(INPUT, 1), [np.full(800, 0.1, np.float32)], fail_with=DevicesChanged("changed"))
+    after = FakeStream(headphones())
+    opener = Opener(before, after)
+    run(StreamWorker(MICROPHONE, opener, RecordingEngine(), out, retry_seconds=10.0), 0.3)
+    assert opener.calls == 2  # at once, not after the 10 s busy retry
+    assert [item.kind for item in drain(out) if isinstance(item, StreamNotice)] == [LISTENING]
+    assert any(line.endswith('device_reopened source=microphone device="Headphones (USB)"') for line in log_lines())
+
+
+def test_a_device_gone_after_a_change_is_disconnected_and_resumes_within_a_second_of_returning():
+    out = queue.Queue()
+    before = FakeStream(device(INPUT, 1), [np.full(800, 0.1, np.float32)], fail_with=DevicesChanged("changed"))
+    gone = DeviceMissing("Test device")
+    opener = Opener(before, gone, gone, FakeStream(device(INPUT, 1)))
+    started = time.monotonic()
+    worker = StreamWorker(MICROPHONE, opener, RecordingEngine(), out, retry_seconds=10.0)
+    worker.start(started)
+    seen = []
+    back = wait_for(out, seen, lambda item: [getattr(x, "kind", "") for x in seen].count(LISTENING) == 2, 3.0)
+    took = time.monotonic() - started
+    worker.stop()
+    assert [item.kind for item in seen if isinstance(item, StreamNotice)] == [LISTENING, DISCONNECTED, LISTENING]
+    assert back is not None and took < 1.0
+
+
+def test_stream_notices_are_logged_without_any_text(log_lines):
+    out = queue.Queue()
+    opener = Opener(OSError(-9985, "Device unavailable"), FakeStream(device(INPUT, 1)))
+    run(StreamWorker(MICROPHONE, opener, RecordingEngine(), out, retry_seconds=0.05), 0.3)
+    events = [line.split(" ", 2)[2] for line in log_lines()]
+    assert events[:2] == ["busy source=microphone", 'listening source=microphone device="Test device"']

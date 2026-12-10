@@ -36,6 +36,12 @@ flowchart LR
         CV2["To 16 kHz mono"]
     end
 
+    subgraph MON["Device monitor thread (CA5)"]
+        WATCH["Core Audio, read-only: defaults and active devices, every 1 s"]
+    end
+
+    HOST[("PortAudio, one instance: restarted on a change, streams closed first")]
+
     Q1[["PC audio queue (backlog, RE7)"]]
     Q2[["Microphone audio queue (backlog, RE7)"]]
 
@@ -83,6 +89,9 @@ flowchart LR
         WIN["Subtitle window, tray, settings"]
     end
 
+    WATCH -. "a change" .-> HOST
+    HOST -. "reopen at once" .-> LB
+    HOST -. "reopen at once" .-> RD
     OUT --> LB --> WD --> CV1 --> Q1 --> E1
     MIC --> RD --> CH --> CV2 --> Q2 --> E2
     E1 --> CL1 -- "partials and finals" --> STORE
@@ -116,6 +125,7 @@ What each path carries, and what it never carries:
 | Coordinator to writer | Finals with their translation or "not translated" mark (TF5) | Partials, echo-dropped finals |
 | Capture to mixer | The 16 kHz copies, silence where a source delivers nothing (AF3) | -- |
 | Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
+| Device monitor to PortAudio | "Something changed": the defaults or the set of active devices differ from a second ago | Any change to a device (B3): Core Audio is only read |
 | Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |
 
 ## State machines

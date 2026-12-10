@@ -6,7 +6,10 @@ it read-only; its frames become 16 kHz mono on the chosen input channel
 all -- busy (CA3) or unplugged (CA5) -- silence keeps the stream on the
 session clock, so the open sentence still closes and both sources share one
 clock (SE2). A device that refuses to open, or fails while being read, is
-tried again every few seconds; it never crashes the app.
+tried again every few seconds; it never crashes the app. After Windows'
+devices change (audio/host.py) the device is opened again at once, and a
+missing one is looked for every quarter second, so it resumes within about
+a second of returning. Every notice is logged, without text (B1).
 
 Recognition: 480 ms chunks go to the engine (RE2). Each line is cleaned of
 stumble repeats and fillers while that setting is on, and a final left empty
@@ -27,12 +30,16 @@ import numpy as np
 from realtime_subtitles.audio.capture import POLL_SECONDS
 from realtime_subtitles.audio.convert import ALL_CHANNELS, INPUT_1, RECOGNIZER_RATE, Resampler, to_mono
 from realtime_subtitles.audio.devices import LOOPBACK, DeviceMissing
+from realtime_subtitles.audio.host import DevicesChanged
 from realtime_subtitles.audio.watchdog import silence_frames_needed
+from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.pipeline.stumbles import remove_stumbles
 from realtime_subtitles.recognition.backlog import AudioBacklog
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PARTIAL, PC_AUDIO, Engine, RecognitionEvent
 
-RETRY_SECONDS = 3.0  # CA3: a busy or missing device is tried again this often
+RETRY_SECONDS = 3.0  # CA3: a busy device is tried again this often
+# A missing device is only looked for in the host's list, so looking often costs nothing (CA5)
+MISSING_RETRY_SECONDS = 0.25
 TAKE_SECONDS = 0.1  # how long the recognizer waits for a chunk before looking up
 
 # A stream's states and events, as the user sees them
@@ -104,15 +111,16 @@ class StreamWorker:
         for thread in self._threads:
             thread.join()
 
-    def _notify(self, kind: str) -> None:
+    def _notify(self, kind: str, **details) -> None:
+        log_event(kind, self._source, **details)
         self._out.put(StreamNotice(self._source, kind, MESSAGES[kind].format(LABELS[self._source])))
 
-    def _set_state(self, kind: str) -> None:
+    def _set_state(self, kind: str, **details) -> None:
         if kind != self._state:
             self._state = kind
-            self._notify(kind)
+            self._notify(kind, **details)
 
-    def _open(self):
+    def _open(self, after_change: bool):
         try:
             stream = self._open_device()
         except DeviceMissing:
@@ -121,8 +129,13 @@ class StreamWorker:
         except OSError:  # held by another program, or its format changed under us
             self._set_state(BUSY)
             return None
-        self._set_state(LISTENING)
+        self._set_state(LISTENING, device=stream.device.display_name)
+        if after_change:
+            log_event("device_reopened", self._source, device=stream.device.display_name)
         return stream
+
+    def _retry_delay(self) -> float:
+        return MISSING_RETRY_SECONDS if self._state == DISCONNECTED else self._retry_seconds
 
     def _put_silence(self, count: int) -> int:
         if count <= 0:
@@ -133,21 +146,26 @@ class StreamWorker:
     def _capture(self) -> None:
         written = 0  # 16 kHz samples given to the backlog since the session started
         stream, resampler, retry_at = None, None, 0.0
+        after_change = False  # Windows' devices changed since this stream last had its device
         try:
             while not self._stopping.is_set():
                 elapsed = time.monotonic() - self._session_start
                 if stream is None:
                     written += self._put_silence(round(elapsed * RECOGNIZER_RATE) - written)
                     if time.monotonic() >= retry_at:
-                        stream = self._open()
+                        stream = self._open(after_change)
                         if stream is not None:
-                            resampler = Resampler(stream.device.sample_rate)
+                            resampler, after_change = Resampler(stream.device.sample_rate), False
                             continue
-                        retry_at = time.monotonic() + self._retry_seconds
+                        retry_at = time.monotonic() + self._retry_delay()
                     self._stopping.wait(POLL_SECONDS)
                     continue
                 try:
                     frames = stream.read_ready()
+                except DevicesChanged:  # the host restarted PortAudio: open the device again now
+                    _close_quietly(stream)
+                    stream, retry_at, after_change = None, 0.0, True
+                    continue
                 except OSError:
                     _close_quietly(stream)
                     stream = None
@@ -181,8 +199,8 @@ class StreamWorker:
                     self._notify(FALLING_BEHIND if behind else CAUGHT_UP)
                 self._forward(self._engine.accept(samples), keep_partials=not behind)
             self._forward(self._engine.finish(), keep_partials=False)
-        except Exception:  # the model failed: stop this stream, never the other (CA1)
-            self._notify(STOPPED)
+        except Exception as error:  # the model failed: stop this stream, never the other (CA1)
+            self._notify(STOPPED, error=type(error).__name__)
             self._stopping.set()
 
     def _forward(self, events: list[RecognitionEvent], keep_partials: bool) -> None:
