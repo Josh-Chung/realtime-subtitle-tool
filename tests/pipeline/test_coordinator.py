@@ -3,7 +3,7 @@
 import queue
 
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Coordinator, Line, Translation
-from realtime_subtitles.pipeline.stream_worker import BUSY, StreamNotice
+from realtime_subtitles.pipeline.stream_worker import BUSY, STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 
 PC_LINE = "我们今天讨论一下这个项目的进度"
@@ -121,8 +121,9 @@ def test_giving_up_marks_every_pending_line_not_translated_and_saves_it():
     coordinator.handle(first)
     coordinator.handle(second)
     coordinator.handle(Translation(2, "I think it works"))
+    assert sink.lines == []  # spoken second: it waits for the first line (TF5)
     coordinator.give_up_pending()
-    assert sink.lines == [Line(2, second, "I think it works", TRANSLATED), Line(1, first, "", NOT_TRANSLATED)]
+    assert sink.lines == [Line(1, first, "", NOT_TRANSLATED), Line(2, second, "I think it works", TRANSLATED)]
     assert coordinator.pending() == 0
     coordinator.handle(Translation(1, "too late"))  # a translation after giving up changes nothing
     assert len(sink.lines) == 2
@@ -148,3 +149,52 @@ def test_stream_notices_are_shown():
     notice = StreamNotice(MICROPHONE, BUSY, "Microphone in use by another program")
     coordinator.handle(notice)
     assert shown(ui) == [notice]
+
+
+def test_translations_returning_out_of_order_are_saved_in_spoken_order_each_once():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))
+    coordinator.handle(event(FINAL, MICROPHONE, "我觉得可以", end=12.0))
+    coordinator.handle(event(FINAL, PC_AUDIO, "下一步是发布", end=15.0))
+    for number in (3, 1, 2):
+        coordinator.handle(Translation(number, f"translation {number}"))
+    assert [(line.number, line.translation) for line in sink.lines] == [(n, f"translation {n}") for n in (1, 2, 3)]
+
+
+def test_a_line_waits_for_an_open_sentence_on_the_other_source_that_started_earlier():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, MICROPHONE, "我觉得", end=9.0))  # started at 7.0, still being spoken
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))  # started at 8.0
+    coordinator.handle(Translation(1, "Today we discuss the progress"))
+    assert sink.lines == []
+    coordinator.handle(event(FINAL, MICROPHONE, "我觉得这个方案可以", end=9.5))  # started at 7.5
+    coordinator.handle(Translation(2, "I think this plan works"))
+    assert [line.number for line in sink.lines] == [2, 1]
+
+
+def test_a_dropped_echo_still_closes_its_sentence():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, MICROPHONE, PC_LINE[:6], end=9.5))  # started at 7.5
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))
+    coordinator.handle(Translation(1, "Today we discuss the progress"))
+    assert sink.lines == []
+    coordinator.handle(event(FINAL, MICROPHONE, PC_LINE, end=11.0))  # the echo: dropped, never saved
+    assert coordinator.echoes_dropped == 1 and [line.number for line in sink.lines] == [1]
+
+
+def test_a_stopped_stream_no_longer_holds_lines_back():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, MICROPHONE, "我觉得", end=9.0))
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))
+    coordinator.handle(Translation(1, "Today we discuss the progress"))
+    coordinator.handle(StreamNotice(MICROPHONE, STOPPED, "Microphone stopped: recognition failed"))
+    assert [line.number for line in sink.lines] == [1]
+
+
+def test_a_final_that_closes_a_sentence_releases_the_lines_it_held_at_once():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, MICROPHONE, "我觉得", end=9.0))  # its partial said 7.0 ...
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))  # started at 8.0
+    coordinator.handle(Translation(1, "Today we discuss the progress"))
+    coordinator.handle(event(FINAL, MICROPHONE, "我觉得这个方案可以", end=11.0))  # ... its final says 9.0
+    assert [line.number for line in sink.lines] == [1]

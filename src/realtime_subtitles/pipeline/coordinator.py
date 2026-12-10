@@ -4,9 +4,10 @@ Both streams' events arrive here, in one thread. Partials are shown, never
 translated or saved (TR1). A PC final, or a microphone final that passes the
 echo guard (CA6), becomes a numbered line: shown at once, sent to the
 translator, and handed to the file sinks once its translation has arrived or
-failed. The sinks put lines in spoken order (TF5). Stop gives up on
-translations still pending, which keeps their lines marked "not translated"
-(SE3).
+failed -- in spoken order, so a line may wait for one spoken before it
+(output/ordering.py, TF5). A stream that stops no longer holds lines back.
+Stop gives up on translations still pending, which keeps their lines marked
+"not translated", and hands every line left to the sinks (SE3).
 """
 
 import queue
@@ -14,8 +15,9 @@ from collections import deque
 from dataclasses import dataclass, replace
 
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.output.ordering import SpokenOrder
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings, is_echo
-from realtime_subtitles.pipeline.stream_worker import StreamNotice
+from realtime_subtitles.pipeline.stream_worker import STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import PARTIAL, PC_AUDIO, RecognitionEvent
 
 PENDING = "pending"  # shown; its translation line shows "..." (TR8)
@@ -56,6 +58,7 @@ class Coordinator:
         self._pc_finals: deque[RecognitionEvent] = deque()
         self._pc_open = ""
         self._pending: dict[int, Line] = {}
+        self._order = SpokenOrder()
         self._count = 0
         self.echoes_dropped = 0
 
@@ -71,6 +74,9 @@ class Coordinator:
         """One item from the streams or the translator."""
         if isinstance(item, StreamNotice):
             self._ui.put(item)
+            if item.kind == STOPPED:  # its open sentence will never close
+                self._order.sentence_closed(item.source)
+                self._save_ready()
         elif isinstance(item, Translation):
             line = self._pending.pop(item.number, None)
             if line is not None:  # None: already given up at Stop
@@ -78,6 +84,7 @@ class Coordinator:
         elif item.kind == PARTIAL:
             if item.source == PC_AUDIO:
                 self._pc_open = item.text
+            self._order.sentence_open(item.source, item.start)
             self._ui.put(item)
         else:
             self._final(item)
@@ -90,8 +97,10 @@ class Coordinator:
         """Stop: every line still waiting keeps its "not translated" mark, and is saved (SE3)."""
         for number in sorted(self._pending):
             self._finish(replace(self._pending.pop(number), status=NOT_TRANSLATED))
+        self._save(self._order.take_all())
 
     def _final(self, final: RecognitionEvent) -> None:
+        self._order.sentence_closed(final.source)
         if final.source == PC_AUDIO:
             self._pc_open = ""
             self._pc_finals.append(final)
@@ -100,17 +109,28 @@ class Coordinator:
         elif self._echo_guard and is_echo(final, list(self._pc_finals), self._pc_open, self._echo_guard):
             self.echoes_dropped += 1  # never shown, translated or saved
             log_event("echo_dropped", final.source)
+            self._save_ready()
             return
         self._count += 1
         line = Line(self._count, final)
+        self._order.add(line)
         if self._translate is None:
             self._finish(replace(line, status=NOT_TRANSLATED))
             return
         self._pending[line.number] = line
         self._ui.put(line)
         self._translate(line)
+        self._save_ready()  # its sentence closed: lines spoken before this one may go now
 
     def _finish(self, line: Line) -> None:
         self._ui.put(line)
-        for sink in self._sinks.values():
-            sink.write(line)
+        self._order.finish(line)
+        self._save_ready()
+
+    def _save_ready(self) -> None:
+        self._save(self._order.take_ready())
+
+    def _save(self, lines: list[Line]) -> None:
+        for line in lines:
+            for sink in self._sinks.values():
+                sink.write(line)

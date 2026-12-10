@@ -64,6 +64,7 @@ flowchart LR
         CLK["Session clock (SE2)"]
         STORE["Subtitle store"]
         DIR["Direction rule (TR3) and the last three finals as context (TR5)"]
+        ORD["Spoken order (TF5): a line waits for every line spoken before it, and for an open sentence on either source that started earlier"]
     end
 
     subgraph TRQ["Translator: a pool of 3 worker threads"]
@@ -81,7 +82,6 @@ flowchart LR
     end
 
     subgraph WR["Writer thread"]
-        ORD["Spoken-order buffer (TF5)"]
         TXT["Transcript file: TXT / SRT (TF1-TF4)"]
         MIX["Mixer, never clips (AF2)"]
         MP3["Audio file: MP3 (AF1-AF5)"]
@@ -112,7 +112,8 @@ flowchart LR
     MS & CL & OA -- "translation line" --> QU
     QU -- "translated or not translated" --> STORE
     STORE -- "partials, finals, translations, status marks" --> AD --> WIN
-    STORE -- "finals with their translations (saving on)" --> ORD --> TXT
+    STORE -- "finished lines, and each source's open sentence" --> ORD
+    ORD -- "finals with their translations, in spoken order (saving on)" --> TXT
     CV1 -- "16 kHz copy (saving on)" --> MIX
     CV2 -- "16 kHz copy (saving on)" --> MIX
     MIX --> MP3
@@ -128,7 +129,7 @@ What each path carries, and what it never carries:
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped finals, audio |
 | Translator to network | The final's text; for Claude and the OpenAI-compatible services also the last three finals, marked as context, in the user message and never in the instructions (TR5) | Audio, partials, keys in logs (TR9) |
 | Translator to usage file | Characters and tokens per provider per month, the 90% warning flag, the pause date (TR7) | Subtitle text, keys |
-| Coordinator to writer | Finals with their translation or "not translated" mark (TF5) | Partials, echo-dropped finals |
+| Coordinator to writer | Finals with their translation or "not translated" mark, in spoken order: by start time across both sources (TF5) | Partials, echo-dropped finals |
 | Capture to mixer | The 16 kHz copies, silence where a source delivers nothing (AF3) | -- |
 | Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
 | Device monitor to PortAudio | "Something changed": the defaults or the set of active devices differ from a second ago | Any change to a device (B3): Core Audio is only read |
