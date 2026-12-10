@@ -25,16 +25,22 @@ flowchart LR
     end
 
     subgraph CAP_PC["Capture thread: PC audio"]
-        LB["WASAPI loopback, reads without callbacks"]
+        LB["WASAPI loopback, reads without callbacks; silence while no device is open"]
         WD["Silence watchdog (CA4)"]
         CV1["To 16 kHz mono"]
     end
 
     subgraph CAP_MIC["Capture thread: microphone"]
-        RD["Reads without callbacks"]
+        RD["Reads without callbacks; silence while no device is open"]
         CH["Input channel: 1, 2 or both (CA2)"]
         CV2["To 16 kHz mono"]
     end
+
+    subgraph MON["Device monitor thread (CA5)"]
+        WATCH["Core Audio, read-only: defaults and active devices, every 1 s"]
+    end
+
+    HOST[("PortAudio, one instance: restarted on a change, streams closed first")]
 
     Q1[["PC audio queue (backlog, RE7)"]]
     Q2[["Microphone audio queue (backlog, RE7)"]]
@@ -83,6 +89,9 @@ flowchart LR
         WIN["Subtitle window, tray, settings"]
     end
 
+    WATCH -. "a change" .-> HOST
+    HOST -. "reopen at once" .-> LB
+    HOST -. "reopen at once" .-> RD
     OUT --> LB --> WD --> CV1 --> Q1 --> E1
     MIC --> RD --> CH --> CV2 --> Q2 --> E2
     E1 --> CL1 -- "partials and finals" --> STORE
@@ -109,13 +118,14 @@ What each path carries, and what it never carries:
 | Path | Carries | Never carries |
 |---|---|---|
 | Device to capture thread | Audio, at the device's own format | Any change to the device (CA3) |
-| Capture to recognizer | 16 kHz mono audio in bounded queues; queue length is the backlog (RE7) | -- |
+| Capture to recognizer | 16 kHz mono audio; what waits in the queue is the backlog. Past 3 s waiting the stream shows "falling behind" and drops partials until under 1 s waits (RE7). While no device is open, silence keeps the stream on the session clock | -- |
 | Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped finals, audio |
 | Translator to network | The final's text plus the last three finals as marked context (TR5) | Audio, partials, keys in logs (TR9) |
 | Coordinator to writer | Finals with their translation or "not translated" mark (TF5) | Partials, echo-dropped finals |
 | Capture to mixer | The 16 kHz copies, silence where a source delivers nothing (AF3) | -- |
 | Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
+| Device monitor to PortAudio | "Something changed": the defaults or the set of active devices differ from a second ago | Any change to a device (B3): Core Audio is only read |
 | Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |
 
 ## State machines
@@ -125,7 +135,8 @@ What each path carries, and what it never carries:
 ```mermaid
 stateDiagram-v2
     [*] --> Stopped: app starts (no device held)
-    Stopped --> Running: Start (tray, window, hotkey)
+    Stopped --> Running: Start (tray, window, hotkey); saving switches read now, clocks begin at zero
+    Running --> Running: a saving switch turned off, that file closed at once (one turned on waits for the next session)
     Running --> Stopping: Stop or quit
     Stopping --> Stopped: open sentence made final, translations waited at most 5 s, files closed, devices released
 ```
@@ -136,7 +147,8 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> Open: session starts
     Open --> Busy: another program holds the device
-    Busy --> Open: retry every few seconds succeeds
+    Open --> Busy: a read fails (another program changed the format)
+    Busy --> Open: retry every 3 s succeeds
     Open --> Disconnected: device unplugged
     Disconnected --> Open: device returns (within about 2 s)
     Open --> Open: Windows default changes, reopened within about 2 s

@@ -36,6 +36,10 @@ class AudioDevice:
         return self.name
 
 
+class DeviceMissing(Exception):
+    """The chosen device is not in Windows' list: unplugged, or turned off (CA5)."""
+
+
 def find_device(devices: list[AudioDevice], kind: str, name: str) -> AudioDevice | None:
     """The device of this kind with this name, found afresh each time (CA1).
 
@@ -49,11 +53,18 @@ def find_device(devices: list[AudioDevice], kind: str, name: str) -> AudioDevice
     return next((device for device in of_kind if device.is_default), of_kind[0] if of_kind else None)
 
 
-def list_wasapi_devices() -> list[AudioDevice]:
-    """Return every WASAPI loopback and recording device, defaults marked."""
+def list_wasapi_devices(audio=None) -> list[AudioDevice]:
+    """Return every WASAPI loopback and recording device, defaults marked.
+
+    audio is a running PyAudio instance to list through, left running;
+    without one, a private instance is started and stopped. PortAudio reads
+    Windows' device list only when it starts (CA5, audio/host.py).
+    """
     import pyaudiowpatch as pyaudio
 
-    audio = pyaudio.PyAudio()
+    own = audio is None
+    if own:
+        audio = pyaudio.PyAudio()
     try:
         wasapi = audio.get_host_api_info_by_type(pyaudio.paWASAPI)
         default_input = wasapi["defaultInputDevice"]
@@ -82,4 +93,5 @@ def list_wasapi_devices() -> list[AudioDevice]:
             )
         return devices
     finally:
-        audio.terminate()
+        if own:
+            audio.terminate()

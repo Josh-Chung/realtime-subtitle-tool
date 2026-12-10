@@ -14,14 +14,13 @@ from pathlib import Path
 import numpy as np
 
 from realtime_subtitles.app.capture_test import capture_command
+from realtime_subtitles.app.live import live_command
 from realtime_subtitles.app.record import default_folder, record_command
 from realtime_subtitles.app.selfcheck import write_report
 from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
 from realtime_subtitles.recognition import models
-from realtime_subtitles.recognition.engine import FINAL, PC_AUDIO, Engine, RecognitionEvent
+from realtime_subtitles.recognition.engine import CHUNK_SECONDS, FINAL, PC_AUDIO, Engine, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine
-
-CHUNK_SECONDS = 0.48  # chunks fed to the recognizer: 480-960 ms (RE2)
 
 
 def decode_wav(path: Path, engine: Engine) -> list[RecognitionEvent]:
@@ -71,10 +70,20 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--decode-wav", type=Path, metavar="WAV", help="decode a 16-bit PCM WAV file")
     mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
     mode.add_argument("--record", type=float, metavar="SECONDS", help="record both sources to WAV files for the PC test")
+    mode.add_argument("--session", type=float, metavar="SECONDS", help="run a live session: both sources, subtitles printed")
     parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
     parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
     parser.add_argument("--record-dir", type=Path, help="folder for --record (default: pc-test in the data folder)")
+    parser.add_argument("--no-text", action="store_true", help="with --session: print notices and counts, not the lines")
     args = parser.parse_args(argv)
+    if args.session is not None:
+        def show(text: str) -> None:
+            write_report(text, sys.stdout)
+            sys.stdout.flush()
+
+        report, code = live_command(args.session, not args.no_text, show)
+        write_report(report, sys.stdout)
+        return code
     if args.capture_test is not None:
         report, code = capture_command(args.capture_test)
         write_report(report, sys.stdout)

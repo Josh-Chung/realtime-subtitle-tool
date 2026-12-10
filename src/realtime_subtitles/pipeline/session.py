@@ -1,0 +1,136 @@
+"""A session: from Start to Stop (SE1-SE3).
+
+Start reads the saving switches now and opens new files (SE2); every stream
+gets a fresh engine and a clock that begins at zero. Turning a saving switch
+on applies from the next session, so one session's files always share one
+clock; switching one off closes that file at once. Stop closes each stream's
+open sentence and releases its device, waits at most 5 seconds for pending
+translations, keeps the rest marked "not translated" and closes the files
+(SE3).
+
+The coordinator runs on the session's own thread. The streams, the
+translator and saving_off() reach it only through its inbox, so the files
+are only ever touched from that one thread.
+"""
+
+import queue
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+from realtime_subtitles.audio.convert import INPUT_1
+from realtime_subtitles.pipeline.coordinator import Coordinator, Line
+from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
+from realtime_subtitles.pipeline.stream_worker import StreamWorker
+
+STOP_WAIT_SECONDS = 5.0  # SE3: the longest Stop waits for pending translations
+SAVING_OFF_WAIT_SECONDS = 2.0  # a file is closed between two lines, so this is never reached in practice
+
+
+@dataclass(frozen=True)
+class StreamPlan:
+    """One source to open at Start: how to open its device, and a fresh engine for it."""
+
+    source: str
+    open_device: Callable  # () -> an open CaptureStream; raises DeviceMissing or OSError
+    make_engine: Callable  # () -> Engine, with its own decoding state
+    input_channel: str = INPUT_1
+
+
+@dataclass(frozen=True)
+class _CloseSink:
+    name: str
+    done: threading.Event = field(default_factory=threading.Event)
+
+
+_STOP = object()
+
+
+class Session:
+    """One run from Start to Stop; a new Start makes a new Session."""
+
+    def __init__(self, plans: list[StreamPlan], ui: queue.Queue, open_sinks: Callable,
+                 translate: Callable | None = None, echo_guard: EchoGuardSettings | None = EchoGuardSettings(),
+                 clean_up: bool = True):
+        self._plans = plans
+        self._ui = ui
+        self._open_sinks = open_sinks  # () -> {name: sink} for the saving switches that are on now
+        self._translate = translate  # (Line, reply) -> None; reply(Translation) later, from any thread
+        self._echo_guard = echo_guard
+        self._clean_up = clean_up
+        self._inbox: queue.Queue = queue.Queue()
+        self._workers: list[StreamWorker] = []
+        self._sink_names: list[str] = []
+        self._thread: threading.Thread | None = None
+        self._coordinator: Coordinator | None = None
+
+    @property
+    def echoes_dropped(self) -> int:
+        """Microphone finals the echo guard dropped so far (CA6)."""
+        return self._coordinator.echoes_dropped if self._coordinator else 0
+
+    def start(self) -> None:
+        """Open the chosen sources and, if saving is on, new files (SE2)."""
+        coordinator = self._coordinator = Coordinator(self._ui, self._send_for_translation if self._translate else None, self._echo_guard)
+        sinks = self._open_sinks()
+        self._sink_names = list(sinks)
+        for name, sink in sinks.items():
+            coordinator.add_sink(name, sink)
+        self._thread = threading.Thread(target=self._serve, args=(coordinator,), name="coordinator", daemon=True)
+        self._thread.start()
+        self._workers = [
+            StreamWorker(plan.source, plan.open_device, plan.make_engine(), self._inbox, plan.input_channel, self._clean_up)
+            for plan in self._plans
+        ]
+        session_start = time.monotonic()  # after the engines exist, so every clock begins at zero together
+        for worker in self._workers:
+            worker.start(session_start)
+
+    def saving_off(self, name: str) -> None:
+        """Close that file now, where it stands; the session goes on without it (SE2)."""
+        if self._thread is None or not self._thread.is_alive():
+            return
+        request = _CloseSink(name)
+        self._inbox.put(request)
+        request.done.wait(SAVING_OFF_WAIT_SECONDS)
+
+    def stop(self) -> None:
+        """End the session (SE3); returns once every device and file is closed."""
+        for worker in self._workers:
+            worker.stop()  # its open sentence becomes a final; its device is released
+        if self._thread is not None:
+            self._inbox.put(_STOP)
+            self._thread.join()
+
+    def _send_for_translation(self, line: Line) -> None:
+        self._translate(line, self._inbox.put)
+
+    def _serve(self, coordinator: Coordinator) -> None:
+        while (item := self._inbox.get()) is not _STOP:
+            self._handle(coordinator, item)
+        deadline = time.monotonic() + STOP_WAIT_SECONDS
+        while coordinator.pending() and (left := deadline - time.monotonic()) > 0:
+            try:
+                item = self._inbox.get(timeout=left)
+            except queue.Empty:
+                break
+            self._handle(coordinator, item)
+        coordinator.give_up_pending()
+        for name in self._sink_names:
+            if (sink := coordinator.remove_sink(name)) is not None:
+                sink.close()
+
+    def _handle(self, coordinator: Coordinator, item) -> None:
+        if isinstance(item, _CloseSink):
+            if (sink := coordinator.remove_sink(item.name)) is not None:
+                sink.close()
+            item.done.set()
+        else:
+            coordinator.handle(item)
+
+
+def on_launch(start_at_launch: bool, start_session: Callable) -> None:
+    """The app opens stopped, holding no device, unless "Start a session at launch" is on (SE1)."""
+    if start_at_launch:
+        start_session()

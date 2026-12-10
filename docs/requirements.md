@@ -37,7 +37,7 @@ microphone on Input 1.
 | 6 | Input channel | Input 1 on a multi-channel interface (Input 2 or Both on request) | CA2 |
 | 7 | Sources | PC audio and microphone both on at Start | CA1, SE2 |
 | 8 | Start a session at launch | Off: the app opens stopped | SE1 |
-| 9 | Echo guard | On: containment similarity at least 0.8 within 5 seconds; a final under 4 words or characters is dropped only on a whole-line match; tuned on the PC-test recordings; "mute microphone while PC audio plays" off | CA6 |
+| 9 | Echo guard | On: containment similarity at least 0.8 within 5 seconds; a final under 4 words or characters is dropped only on a whole-line match; tuned 2026-12-10 on a speakers-on recording and kept unchanged ([pc-test-report.md](pc-test-report.md)); "mute microphone while PC audio plays" off | CA6 |
 | 10 | Window | Dark glass theme, bottom center of the main screen, three line pairs, unlocked | DI1-DI3 |
 | 11 | Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
 | 12 | Transcript saving | Off; when on, plain text on and SRT off | TF1, TF2 |

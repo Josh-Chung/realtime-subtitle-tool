@@ -1,0 +1,199 @@
+"""Sessions, from Start to Stop (SE1-SE3; the M3 gate's session checks)."""
+
+import queue
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from realtime_subtitles.audio.devices import LOOPBACK, AudioDevice
+from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Translation
+from realtime_subtitles.pipeline.session import STOP_WAIT_SECONDS, Session, StreamPlan, on_launch
+from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
+
+RATE = 16000
+
+
+class QuietLoopback:
+    """An open loopback device with nothing playing: the watchdog feeds silence."""
+
+    def __init__(self):
+        self.device = AudioDevice("Test speakers", LOOPBACK, 2, RATE, True, 0)
+        self.closed = False
+
+    def read_ready(self):
+        return np.zeros(0, np.float32)
+
+    def close(self):
+        self.closed = True
+
+
+class Devices:
+    """Opens a new QuietLoopback each time, and remembers them all."""
+
+    def __init__(self):
+        self.opened = []
+
+    def __call__(self):
+        self.opened.append(QuietLoopback())
+        return self.opened[-1]
+
+
+class ClockEngine:
+    """Hears the session's audio; its open sentence ends where the audio ends."""
+
+    def __init__(self, source=PC_AUDIO, first_final=""):
+        self.source, self.seen, self.first_final = source, 0, first_final
+
+    def accept(self, samples):
+        self.seen += samples.size
+        if self.first_final:
+            text, self.first_final = self.first_final, ""
+            return [RecognitionEvent(FINAL, text, self.source, 0.0, self.seen / RATE, "zh")]
+        return []
+
+    def finish(self):
+        return [RecognitionEvent(FINAL, "这是最后一句话", self.source, 0.0, self.seen / RATE, "zh")]
+
+
+class BrokenEngine:
+    def accept(self, samples):
+        raise RuntimeError("model failed")
+
+    def finish(self):
+        return []
+
+
+class FakeSink:
+    def __init__(self):
+        self.lines, self.closes = [], 0
+
+    def write(self, line):
+        assert not self.closes, "written after it was closed"
+        self.lines.append(line)
+
+    def close(self):
+        self.closes += 1
+
+
+class Switches:
+    """The saving switches, read by the session at Start (SE2)."""
+
+    def __init__(self, **on):
+        self.on, self.opened = dict(on), []
+
+    def __call__(self):
+        sinks = {name: FakeSink() for name, on in self.on.items() if on}
+        self.opened.append(sinks)
+        return sinks
+
+
+def pc_session(switches, devices=None, engine=None, **options) -> Session:
+    devices = devices or Devices()
+    return Session([StreamPlan(PC_AUDIO, devices, lambda: engine or ClockEngine())], queue.Queue(), switches, **options)
+
+
+def run(session: Session, seconds: float) -> None:
+    session.start()
+    time.sleep(seconds)
+    session.stop()
+
+
+def test_each_session_opens_new_files_and_its_times_begin_at_zero():
+    switches, devices = Switches(transcript=True), Devices()
+    for _ in range(2):
+        run(pc_session(switches, devices), 0.6)
+        time.sleep(0.4)  # between sessions: must not count in the next one's times
+    first, second = (sinks["transcript"] for sinks in switches.opened)
+    assert first is not second
+    for sink in (first, second):
+        assert [line.final.text for line in sink.lines] == ["这是最后一句话"]  # Stop closed the open sentence
+        assert sink.lines[0].final.end == pytest.approx(0.6, abs=0.25)
+        assert sink.closes == 1
+    assert len(devices.opened) == 2 and all(device.closed for device in devices.opened)  # no device held
+
+
+def test_stop_waits_at_most_5_seconds_for_translations_then_marks_the_rest_not_translated():
+    assert STOP_WAIT_SECONDS == 5.0
+
+    def translate(line, reply):
+        if line.number == 1:  # answers after a second; the open sentence's line never gets an answer
+            threading.Timer(1.0, reply, [Translation(1, "The first sentence")]).start()
+
+    switches = Switches(transcript=True)
+    session = pc_session(switches, engine=ClockEngine(first_final="第一句话"), translate=translate)
+    session.start()
+    time.sleep(0.8)
+    started = time.monotonic()
+    session.stop()
+    took = time.monotonic() - started
+    sink = switches.opened[0]["transcript"]
+    assert [(line.number, line.status) for line in sink.lines] == [(1, TRANSLATED), (2, NOT_TRANSLATED)]
+    assert sink.lines[0].translation == "The first sentence"
+    assert 4.5 < took < 6.5 and sink.closes == 1
+
+
+def test_a_saving_switch_turned_on_mid_session_applies_from_the_next_session():
+    switches = Switches(transcript=False)
+    session = pc_session(switches)
+    session.start()
+    switches.on["transcript"] = True
+    time.sleep(0.2)
+    session.stop()
+    run(pc_session(switches), 0.2)
+    assert switches.opened[0] == {} and list(switches.opened[1]) == ["transcript"]
+
+
+def test_switching_saving_off_mid_session_closes_that_file_at_once_and_the_session_goes_on():
+    switches = Switches(transcript=True, audio=True)
+    session = pc_session(switches, engine=ClockEngine(first_final="第一句话"))
+    session.start()
+    time.sleep(0.8)  # the first line is saved by now
+    started = time.monotonic()
+    session.saving_off("transcript")
+    assert time.monotonic() - started < 0.2
+    transcript, audio = switches.opened[0]["transcript"], switches.opened[0]["audio"]
+    assert transcript.closes == 1 and [line.number for line in transcript.lines] == [1]
+    session.stop()
+    assert transcript.closes == 1  # closed once, so the file stays valid
+    assert [line.number for line in audio.lines] == [1, 2] and audio.closes == 1
+
+
+def test_one_failing_stream_never_stops_the_other():
+    switches = Switches(transcript=True)
+    plans = [StreamPlan(PC_AUDIO, Devices(), BrokenEngine), StreamPlan(MICROPHONE, Devices(), lambda: ClockEngine(MICROPHONE))]
+    ui = queue.Queue()
+    session = Session(plans, ui, switches)
+    run(session, 0.8)
+    assert [line.final.source for line in switches.opened[0]["transcript"].lines] == [MICROPHONE]
+    notices = []
+    while not ui.empty():
+        notices.append(ui.get())
+    assert any(getattr(item, "message", "") == "PC audio stopped: recognition failed" for item in notices)
+
+
+def test_with_start_at_launch_off_launching_opens_no_device():
+    started = []
+    on_launch(False, lambda: started.append(True))
+    assert started == []
+    on_launch(True, lambda: started.append(True))
+    assert started == [True]
+
+
+class EchoEngine(ClockEngine):
+    """Both sources hear the same sentence, as with speakers on."""
+
+    def finish(self):
+        return [RecognitionEvent(FINAL, "我们今天讨论一下这个项目的进度", self.source, 0.0, self.seen / RATE, "zh")]
+
+
+def test_the_session_counts_the_echoes_it_dropped():
+    plans = [StreamPlan(PC_AUDIO, Devices(), lambda: EchoEngine(PC_AUDIO))]
+    session = Session(plans, queue.Queue(), Switches())
+    run(session, 0.3)
+    assert session.echoes_dropped == 0
+    plans.append(StreamPlan(MICROPHONE, Devices(), lambda: EchoEngine(MICROPHONE)))
+    session = Session(plans, queue.Queue(), Switches())
+    run(session, 0.3)
+    assert session.echoes_dropped == 1

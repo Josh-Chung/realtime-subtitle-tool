@@ -21,6 +21,8 @@ a = Analysis(
     binaries=collect_dynamic_libs("sherpa_onnx"),
     datas=[
         (str(ROOT / "src" / "realtime_subtitles" / "recognition" / "models.toml"), "realtime_subtitles/recognition"),
+        # The Settings Contract's defaults (infra/settings.py)
+        (str(ROOT / "config" / "defaults.toml"), "config"),
         # The public-domain test WAV for the clean-sandbox test (PK5).
         (str(ROOT / "tests" / "fixtures" / "zh_en_librivox.wav"), "test_audio"),
     ],

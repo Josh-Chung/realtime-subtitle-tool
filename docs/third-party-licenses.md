@@ -15,6 +15,7 @@ pin the exact versions; when a version changes, re-check its row.
 
 | Package | Version | License | Notes |
 |---|---|---|---|
+| comtypes | 1.5.0 | MIT (PyPI, read 2026-12-10) | Windows Core Audio, read-only: device-change detection (CA5) and the M3 devices-untouched check. Pure Python, no dependencies. The interface definitions are the project's own, taken from the Windows SDK headers (`audio/core_audio.py`) |
 | numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | |
 | PyAudioWPatch | 0.2.12.9 | Apache-2.0 | WASAPI capture, loopback included. PortAudio is compiled into its `_portaudiowpatch.cp312-win_amd64.pyd` (see the next table) |
 | sherpa-onnx | 2.0.4 | Apache-2.0 | Recognition |

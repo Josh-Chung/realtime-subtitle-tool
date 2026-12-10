@@ -12,6 +12,8 @@ import pyaudiowpatch as pyaudio
 
 from realtime_subtitles.audio.devices import AudioDevice
 
+POLL_SECONDS = 0.01  # wait before reading again when nothing is ready
+
 
 class CaptureStream:
     """One open device, read without callbacks (D1).
