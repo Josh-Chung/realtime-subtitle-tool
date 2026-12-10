@@ -45,6 +45,18 @@ class _CloseSink:
     done: threading.Event = field(default_factory=threading.Event)
 
 
+@dataclass(frozen=True)
+class SessionStarted:
+    """On the UI queue before anything of the session: the window empties and shows what is saved (SE2)."""
+
+    saving: tuple[str, ...] = ()  # the files this session writes: "transcript", "audio"
+
+
+@dataclass(frozen=True)
+class SessionStopped:
+    """On the UI queue after everything of the session, its last lines included (SE3)."""
+
+
 _STOP = object()
 
 
@@ -77,6 +89,7 @@ class Session:
         coordinator = self._coordinator = Coordinator(self._ui, self._send_for_translation if self._translate else None, self._echo_guard)
         sinks = self._open_sinks()
         self._sink_names = list(sinks)
+        self._ui.put(SessionStarted(tuple(sinks)))  # one queue serves every session: this marks where this one begins
         for name, sink in sinks.items():
             coordinator.add_sink(name, sink)
         self._thread = threading.Thread(target=self._serve, args=(coordinator,), name="coordinator", daemon=True)
@@ -124,6 +137,7 @@ class Session:
         if self._thread is not None:
             self._inbox.put(_STOP)
             self._thread.join()
+            self._ui.put(SessionStopped())
 
     def _send_for_translation(self, line: Line) -> None:
         self._translate(line, self._inbox.put)

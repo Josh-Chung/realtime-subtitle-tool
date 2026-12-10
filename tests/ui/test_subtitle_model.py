@@ -5,6 +5,7 @@ from dataclasses import replace
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED, SavingNotice
 from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line, SentenceClosed
+from realtime_subtitles.pipeline.session import SessionStarted, SessionStopped
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, FALLING_BEHIND, LISTENING, STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
@@ -144,3 +145,22 @@ def test_a_new_session_starts_with_an_empty_window_and_no_stream_marks():
     model.handle(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"))
     model.reset()
     assert model.rows() == [] and model.marks() == []
+
+
+def test_a_session_beginning_empties_the_window_and_shows_what_it_saves():
+    model = SubtitleModel()
+    model.handle(final_line(1))
+    model.handle(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"))
+    model.handle(SessionStarted(saving=("transcript",)))  # audio saving was switched on too late for this session
+    assert model.rows() == [] and [mark.kind for mark in model.marks()] == [SAVING]
+    model.handle(SessionStarted(saving=("transcript", "audio")))
+    assert [mark.kind for mark in model.marks()] == [RECORDING, SAVING]
+
+
+def test_a_session_ending_keeps_the_lines_and_takes_the_session_marks_away():
+    model = SubtitleModel()
+    model.handle(SessionStarted(saving=("transcript", "audio")))
+    model.handle(final_line(1))
+    model.handle(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"))
+    model.handle(SessionStopped())
+    assert originals(model) == ["line 1"] and model.marks() == []

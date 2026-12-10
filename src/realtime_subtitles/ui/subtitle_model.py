@@ -9,7 +9,10 @@ without a line -- an echo the guard dropped (CA6), a stream that stopped.
 Rows count toward the visible pairs (three by default), oldest first; each
 final row knows its age, so older pairs can fade (G3).
 
-Status marks follow what the current session does, never a switch alone:
+A session's beginning and end arrive on the queue in order with its lines:
+the beginning empties the window, the end keeps the lines and takes the
+session's marks away. Status marks follow what the current session does,
+never a switch alone:
 recording, saving, a stream in trouble or stopped, translation paused or its
 key rejected. Each mark has a text label, so no state is carried by color
 alone (H5). Qt-free, so the rules are plain tests.
@@ -20,6 +23,7 @@ from dataclasses import dataclass
 from realtime_subtitles.output.save_folder import SAVING_STOPPED, SavingNotice
 from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, Line, SentenceClosed
+from realtime_subtitles.pipeline.session import SessionStarted, SessionStopped
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, LISTENING, STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, RESUMED, TranslationNotice
@@ -97,6 +101,13 @@ class SubtitleModel:
                 self._translation = None
         elif isinstance(item, SavingNotice) and item.kind == SAVING_STOPPED:
             self._saving = False
+        elif isinstance(item, SessionStarted):  # in the queue's order, so no line of the last session is lost
+            self.reset()
+            self.set_saving(transcript="transcript" in item.saving, audio="audio" in item.saving)
+        elif isinstance(item, SessionStopped):  # the lines stay; the session's marks go
+            self.set_saving(transcript=False, audio=False)
+            self._streams.clear()
+            self._translation = None
 
     def _stream_notice(self, notice: StreamNotice) -> None:
         if notice.kind in (LISTENING, CAUGHT_UP):

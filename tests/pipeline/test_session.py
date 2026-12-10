@@ -9,7 +9,9 @@ import pytest
 
 from realtime_subtitles.audio.devices import LOOPBACK, AudioDevice
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Translation
-from realtime_subtitles.pipeline.session import STOP_WAIT_SECONDS, Session, StreamPlan, on_launch
+from realtime_subtitles.pipeline.session import (
+    STOP_WAIT_SECONDS, Session, SessionStarted, SessionStopped, StreamPlan, on_launch,
+)
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 
 RATE = 16000
@@ -276,3 +278,21 @@ def test_switching_on_a_source_already_on_changes_nothing():
     time.sleep(0.2)
     session.stop()
     assert len(devices.opened) == 1
+
+
+def items_of(ui: queue.Queue) -> list:
+    items = []
+    while not ui.empty():
+        items.append(ui.get())
+    return items
+
+
+def test_the_window_hears_a_session_begin_before_anything_of_it_and_end_after_everything():
+    ui = queue.Queue()
+    session = Session([StreamPlan(PC_AUDIO, Devices(), ClockEngine)], ui, Switches(transcript=True, audio=False))
+    run(session, 0.3)
+    items = items_of(ui)
+    assert items[0] == SessionStarted(saving=("transcript",))
+    assert items[-1] == SessionStopped() and items.count(SessionStopped()) == 1
+    lines = [item.final.text for item in items[1:-1] if hasattr(item, "final")]
+    assert lines == ["这是最后一句话"]  # Stop's final comes before the end
