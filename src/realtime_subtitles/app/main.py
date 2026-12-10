@@ -17,10 +17,12 @@ from realtime_subtitles.app.capture_test import capture_command
 from realtime_subtitles.app.live import live_command
 from realtime_subtitles.app.record import default_folder, record_command
 from realtime_subtitles.app.selfcheck import write_report
+from realtime_subtitles.app.translate import translate_test_command
 from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, FINAL, PC_AUDIO, Engine, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine
+from realtime_subtitles.translation.keys import PROVIDERS, set_key_command
 
 
 def decode_wav(path: Path, engine: Engine) -> list[RecognitionEvent]:
@@ -71,17 +73,34 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
     mode.add_argument("--record", type=float, metavar="SECONDS", help="record both sources to WAV files for the PC test")
     mode.add_argument("--session", type=float, metavar="SECONDS", help="run a live session: both sources, subtitles printed")
+    mode.add_argument("--set-key", choices=sorted(PROVIDERS), metavar="PROVIDER",
+                      help=f"keep a translation key in Windows Credential Manager ({', '.join(sorted(PROVIDERS))})")
+    mode.add_argument("--translate-test", choices=sorted(PROVIDERS), metavar="PROVIDER",
+                      help="translate two fixed test lines with this provider, and check the replies")
     parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
     parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
     parser.add_argument("--record-dir", type=Path, help="folder for --record (default: pc-test in the data folder)")
     parser.add_argument("--no-text", action="store_true", help="with --session: print notices and counts, not the lines")
+    parser.add_argument("--translator", choices=sorted(PROVIDERS), metavar="PROVIDER",
+                        help="with --session: translate with this provider (default: Microsoft Translator)")
+    parser.add_argument("--translation-model", default="", metavar="MODEL", help="the translation model, if not the preset's")
+    parser.add_argument("--region", default="", help="a regional Microsoft Translator resource's region")
+    parser.add_argument("--base-url", default="", help="the Custom provider's base URL")
     args = parser.parse_args(argv)
+    if args.set_key is not None:
+        write_report(set_key_command(args.set_key), sys.stdout)
+        return 0
+    choice = {"model": args.translation_model, "region": args.region, "base_url": args.base_url}
+    if args.translate_test is not None:
+        report, code = translate_test_command(args.translate_test, **choice)
+        write_report(report, sys.stdout)
+        return code
     if args.session is not None:
         def show(text: str) -> None:
             write_report(text, sys.stdout)
             sys.stdout.flush()
 
-        report, code = live_command(args.session, not args.no_text, show)
+        report, code = live_command(args.session, not args.no_text, show, translator=args.translator, **choice)
         write_report(report, sys.stdout)
         return code
     if args.capture_test is not None:

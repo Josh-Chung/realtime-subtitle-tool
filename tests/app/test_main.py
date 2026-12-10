@@ -48,7 +48,7 @@ def test_session_runs_a_live_session_and_no_text_hides_the_lines(monkeypatch, ca
 
     calls = []
 
-    def fake_live_command(seconds, show_text, out):
+    def fake_live_command(seconds, show_text, out, **choice):
         calls.append((seconds, show_text))
         return "Session of 2 s: 0 PC audio lines", 0
 

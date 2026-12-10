@@ -31,7 +31,7 @@ microphone on Input 1.
 |---|---------|---------|------|
 | 1 | Language pair | English and Chinese | TR2 |
 | 2 | Translator | Microsoft Translator free tier (F0); paid translation off | TR4, B2 |
-| 3 | Paid provider and model, if wanted | Claude (preset Claude Haiku 5.5), or GPT, Grok, DeepSeek, Custom -- each preset verified and dated at build time | TR5, B4 |
+| 3 | Paid provider and model, if wanted | Claude (preset Claude Haiku 5.5, `claude-haiku-5-5`), or GPT (`gpt-6-luna`), Grok (`grok-4.3`), DeepSeek (`deepseek-flash`), Custom (base URL, model, key) -- each preset verified on its provider's pages 2026-12-10, with sources and prices in `src/realtime_subtitles/translation/presets.py` | TR5, B4 |
 | 4 | How keys are provided | Typed into settings, stored in Windows Credential Manager; for Claude, an empty key uses the SDK's default credentials | TR9 |
 | 5 | Microphone | Windows' default recording device, remembered by name | CA1 |
 | 6 | Input channel | Input 1 on a multi-channel interface (Input 2 or Both on request) | CA2 |

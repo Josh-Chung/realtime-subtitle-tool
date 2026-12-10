@@ -10,3 +10,10 @@ numpy
 
 # M3: Windows Core Audio (read-only), for device changes (CA5)
 comtypes
+
+# M4: translation -- Microsoft Translator over HTTP, keys in Windows Credential
+# Manager (TR9), and the two paid connectors through their official SDKs (TR5)
+httpx2
+keyring
+anthropic
+openai

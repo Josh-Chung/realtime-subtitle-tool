@@ -18,8 +18,9 @@ KINDS = {
     "listening", "busy", "disconnected", "falling_behind", "caught_up", "stopped",
     "devices_changed", "device_reopened", "device_watch_failed",
     "echo_dropped",
+    "not_translated", "translation_warned", "translation_paused", "translation_resumed", "key_rejected",
 }
-TEXT_FIELDS = {"device", "error"}  # device names (B1 allows them) and error codes or class names
+TEXT_FIELDS = {"device", "error", "provider"}  # device names (B1 allows them), error codes or class names, provider names
 
 _logger = logging.getLogger(LOGGER_NAME)
 _logger.setLevel(logging.INFO)

@@ -63,13 +63,16 @@ flowchart LR
         EG{"Echo guard (CA6): microphone finals only"}
         CLK["Session clock (SE2)"]
         STORE["Subtitle store"]
+        DIR["Direction rule (TR3) and the last three finals as context (TR5)"]
     end
 
-    subgraph TRQ["Translator thread"]
+    subgraph TRQ["Translator: a pool of 3 worker threads"]
         TQ[["Finals queue"]]
-        DIR["Direction rule (TR3)"]
-        QU["Quota (TR7) and retries (TR8)"]
+        QU["Quota (TR7) and retries (TR8): 10 s per line, at most 3 attempts of up to 5 s"]
     end
+
+    KEYS[("Windows Credential Manager: one key per provider (TR9)")]
+    USE[("usage.json in %APPDATA%: counts only (TR7)")]
 
     subgraph NET["Network boundary: final text only (B1)"]
         MS["Microsoft Translator (default, TR4)"]
@@ -100,7 +103,9 @@ flowchart LR
     EG -- "kept" --> STORE
     EG -. "dropped: never shown, translated or saved" .-> X(("discarded"))
     CLK --> STORE
-    STORE -- "finals only (TR1)" --> TQ --> DIR --> QU
+    STORE -- "finals only (TR1)" --> DIR --> TQ --> QU
+    KEYS -. "the chosen provider's key" .-> NET
+    QU -- "characters and tokens sent" --> USE
     QU -- "final text" --> MS
     QU -- "final text" --> CL
     QU -- "final text" --> OA
@@ -121,7 +126,8 @@ What each path carries, and what it never carries:
 | Capture to recognizer | 16 kHz mono audio; what waits in the queue is the backlog. Past 3 s waiting the stream shows "falling behind" and drops partials until under 1 s waits (RE7). While no device is open, silence keeps the stream on the session clock | -- |
 | Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped finals, audio |
-| Translator to network | The final's text plus the last three finals as marked context (TR5) | Audio, partials, keys in logs (TR9) |
+| Translator to network | The final's text; for Claude and the OpenAI-compatible services also the last three finals, marked as context, in the user message and never in the instructions (TR5) | Audio, partials, keys in logs (TR9) |
+| Translator to usage file | Characters and tokens per provider per month, the 90% warning flag, the pause date (TR7) | Subtitle text, keys |
 | Coordinator to writer | Finals with their translation or "not translated" mark (TF5) | Partials, echo-dropped finals |
 | Capture to mixer | The 16 kHz copies, silence where a source delivers nothing (AF3) | -- |
 | Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
@@ -163,7 +169,8 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> Pending: final passes the echo guard
     Pending --> Translated: provider returns the translation line
-    Pending --> NotTranslated: 3 attempts failed or timed out
+    Pending --> NotTranslated: 3 attempts failed or timed out, or its 10 s ran out
+    Pending --> NotTranslated: key rejected or line refused (no retry)
     Pending --> NotTranslated: quota paused (no request sent)
     Pending --> NotTranslated: Stop, still pending after 5 s
     Translated --> [*]
@@ -172,15 +179,21 @@ stateDiagram-v2
 
 ### Quota, per provider per month (TR7, B2)
 
+Microsoft's free tier has the limit; the AI providers are counted the same
+way, without one.
+
 ```mermaid
 stateDiagram-v2
     [*] --> OK
-    OK --> Warned: 90% of the monthly limit used
+    OK --> Warned: 90% of the monthly limit used (one notice a month)
     Warned --> Paused: limit reached (403)
     OK --> Paused: limit reached (403)
-    Paused --> OK: month resets
+    Paused --> OK: the check at a session's start translates again
     note right of Paused
-        Translation pauses with a notice; original lines continue.
-        Never switches to a paid provider by itself (B2).
+        "Paused until about" the 1st of next month: an estimate, as
+        Microsoft does not publish its reset rule. While paused, each
+        session start sends one short check request, and new finals are
+        marked "not translated" at once with no request.
+        Original lines continue. Never switches to a paid provider (B2).
     end note
 ```
