@@ -46,6 +46,7 @@ class Controller(QObject):
     finished = Signal()  # after Quit: the session is stopped, the app may close
     setting_changed = Signal(str, str, object)  # every change saved, from anywhere: an open settings window follows
     hotkey_problem = Signal(str, str)  # a hotkey's name and why it was refused; empty once it is taken
+    running_changed = Signal(bool)  # a session started or stopped: settings that wait for the next Start say so
     _start_failed = Signal(int, str)
 
     def __init__(self, settings: dict, new_session: Callable, save: Callable, window, tray, hotkeys,
@@ -112,6 +113,7 @@ class Controller(QObject):
         self._generation += 1
         self.window.set_running(True)
         self._show_state()
+        self.running_changed.emit(True)
         self._tasks.submit(self._start_task, copy.deepcopy(self.settings), self._generation)
 
     def _start_task(self, settings: dict, generation: int) -> None:
@@ -135,6 +137,7 @@ class Controller(QObject):
             self.running = False
             self.window.set_running(False)
             self._show_state()
+            self.running_changed.emit(False)
         self.message.emit(text)
 
     def stop(self) -> None:
@@ -143,6 +146,7 @@ class Controller(QObject):
         self.running = False
         self.window.set_running(False)  # the lines stay, dimmed (SE3)
         self._show_state()
+        self.running_changed.emit(False)
         self._tasks.submit(self._stop_task)
 
     def _stop_task(self) -> None:

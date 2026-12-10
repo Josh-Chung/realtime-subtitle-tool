@@ -316,3 +316,14 @@ def test_a_new_hotkey_is_taken_and_a_refused_one_keeps_the_old_combination(app):
     assert app.hotkeys.registered["show_hide_window"] == "Ctrl+Alt+J"  # still works
     assert app.settings["hotkeys"]["show_hide_window"] == "Ctrl+Alt+J" and ("hotkeys", "show_hide_window", "Ctrl+Alt+K") not in app.saved
     assert problems[-1][0] == "show_hide_window" and "Ctrl+Alt+K" in problems[-1][1]
+
+
+def test_a_session_starting_stopping_or_failing_to_start_is_announced(app, qapp):
+    told = []
+    app.running_changed.connect(told.append)
+    app.start()
+    app.stop()
+    app.sessions.fail_with = OSError("no audio")
+    app.start()
+    settle(app, qapp)
+    assert told == [True, False, True, False]

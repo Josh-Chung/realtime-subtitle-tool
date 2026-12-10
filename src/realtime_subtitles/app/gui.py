@@ -102,6 +102,7 @@ def run_app(argv: list[str] | None = None) -> int:
     settings_window = SettingsWindow(settings)
     settings_window.changed.connect(controller.apply_setting)
     controller.setting_changed.connect(settings_window.reflect)  # the tray's changes show in an open window
+    controller.running_changed.connect(settings_window.set_running)
     tray.open_settings.connect(settings_window.open)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
     controller.finished.connect(app.quit)

@@ -9,23 +9,25 @@ switch. Closing it hides it; the next open shows it as it was.
 from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QListWidget, QScrollArea, QStackedWidget, QWidget
 
 from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_look import LookPage
 from realtime_subtitles.ui.settings_parts import Page, settings_font, style_sheet
+from realtime_subtitles.ui.settings_saving import SavingPage
 from realtime_subtitles.ui.tray import APP_NAME, app_icon
 
 
 class SettingsWindow(QWidget):
     changed = Signal(str, str, object)
 
-    def __init__(self, settings: dict, pick_color: Callable | None = None):
+    def __init__(self, settings: dict, pick_color: Callable | None = None, pick_folder: Callable | None = None):
         super().__init__(None, Qt.WindowType.Window)
         self.setWindowTitle(f"Settings - {APP_NAME}")
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
-        self.pages: list[Page] = [LookPage(settings["window"], pick_color)]
+        self.pages: list[Page] = [LookPage(settings["window"], pick_color), SavingPage(settings, pick_folder)]
         space = theme.layout()
         self.page_list, self._stack = QListWidget(), QStackedWidget()
         self.page_list.setFont(settings_font("body"))
@@ -45,9 +47,15 @@ class SettingsWindow(QWidget):
         line.setSpacing(space["space_settings_padding"])
         line.addWidget(self.page_list)
         line.addWidget(self._stack, 1)
-        first = self.pages[0]
-        self.resize(self.page_list.width() + first.sizeHint().width() + 3 * space["space_settings_padding"],
-                    first.sizeHint().height() + 2 * space["space_settings_padding"])
+        widest = max(page.sizeHint().width() for page in self.pages)
+        tallest = max(page.sizeHint().height() for page in self.pages)
+        room = QGuiApplication.primaryScreen().availableGeometry().height() - 2 * space["space_window_margin"]
+        self._stack.setMinimumWidth(widest + self._scroll_bar_width())
+        self.resize(self.page_list.width() + widest + self._scroll_bar_width() + 3 * space["space_settings_padding"],
+                    min(tallest + 2 * space["space_settings_padding"], room))
+
+    def _scroll_bar_width(self) -> int:
+        return theme.layout()["space_settings_row"]  # the style sheet's scroll bar
 
     def reflect(self, section: str, key: str, value) -> None:
         for page in self.pages:

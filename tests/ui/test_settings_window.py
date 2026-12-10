@@ -45,3 +45,27 @@ def test_open_shows_and_raises_it(qapp):
     qapp.processEvents()
     assert window.isVisible() and window.windowTitle().startswith("Settings")
     window.close()
+
+
+def test_a_session_starting_reaches_the_pages_that_wait_for_the_next_one(qapp):
+    window, changes = make(qapp)
+    saving = next(page for page in window.pages if page.title == "Saving")
+    window.set_running(True)
+    saving.audio_box.setChecked(True)
+    assert not saving.audio_note.isHidden() and changes == [("audio_file", "enabled", True)]
+
+
+def test_no_help_or_warning_text_is_ever_cut_short(qapp):
+    from PySide6.QtWidgets import QLabel
+
+    from realtime_subtitles.ui.settings_parts import HelpText, WarningText
+
+    window, _ = make(qapp)
+    window.show()
+    for row in range(window.page_list.count()):
+        window.page_list.setCurrentRow(row)
+        qapp.processEvents()
+        for label in window.pages[row].findChildren(QLabel):
+            if isinstance(label, (HelpText, WarningText)) and not label.isHidden():
+                assert label.height() >= label.heightForWidth(label.width()), (window.pages[row].title, label.text()[:60])
+    window.close()

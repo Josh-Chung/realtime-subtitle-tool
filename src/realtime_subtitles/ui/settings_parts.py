@@ -63,6 +63,8 @@ def style_sheet() -> str:
         f" QCheckBox::indicator {{ width: {tick}px; height: {tick}px; border-radius: {radius}px;"
         f" border: {HAIRLINE}px solid {c['text_help']}; background: {c['surface_control']}; }}"
         f" QCheckBox::indicator:checked {{ background: {c['accent_control']}; border-color: {c['accent_control']}; }}"
+        f" QCheckBox::indicator:disabled {{ border-color: {c['surface_control']}; }}"
+        f" QCheckBox::indicator:checked:disabled {{ background: {c['text_help']}; border-color: {c['text_help']}; }}"
         f" QListWidget {{ background: {c['surface_settings']}; border: none; outline: 0; }}"
         f" QListWidget::item {{ color: {c['text_help']}; padding: {gap}px {wide}px; border-radius: {radius}px; }}"
         f" QListWidget::item:selected {{ background: {c['surface_control']}; color: {c['text_settings']}; }}"
@@ -136,13 +138,14 @@ class HelpText(QLabel):
         self.setFont(settings_font("help"))
         self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.RichText)
-        self.setMaximumWidth(measure())
+        self.setFixedWidth(measure())  # its height is then known: wrapped text is never clipped
         self.setStyleSheet(f"color: {theme.settings_colors()['text_help']};")
         self.say(text)
 
     def say(self, text: str) -> None:
         """Shown with text; hidden when there is nothing to say."""
         self.setText(_rich(text) if text else "")
+        self.setMinimumHeight(self.heightForWidth(self.width()))  # a layout short of room scrolls; it never clips
         self.setHidden(not text)
 
 
@@ -156,11 +159,12 @@ class WarningText(QLabel):
         self.setFont(settings_font("body"))
         self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.RichText)
-        self.setMaximumWidth(measure())
+        self.setFixedWidth(measure())  # its height is then known: wrapped text is never clipped
         self.say([])
 
     def say(self, problems: list[str]) -> None:
         self.setText("".join(_rich(problem, self.LEAD) for problem in problems))
+        self.setMinimumHeight(self.heightForWidth(self.width()))
         self.setHidden(not problems)
 
 
