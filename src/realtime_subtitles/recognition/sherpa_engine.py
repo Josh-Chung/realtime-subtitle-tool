@@ -145,12 +145,17 @@ class SherpaSenseVoiceEngine:
         return events
 
 
+def load_punctuation(spec: ModelSpec, folder: Path):
+    model = sherpa_onnx.OfflinePunctuationModelConfig(ct_transformer=str(spec.path_of(folder, "model")), num_threads=1)
+    return sherpa_onnx.OfflinePunctuation(sherpa_onnx.OfflinePunctuationConfig(model=model))
+
+
 class PunctuatedEngine:
     """Adds punctuation to another engine's finals, for a model without its own."""
 
-    def __init__(self, inner: Engine, spec: ModelSpec, folder: Path):
-        model = sherpa_onnx.OfflinePunctuationModelConfig(ct_transformer=str(spec.path_of(folder, "model")), num_threads=1)
-        self._punctuation = sherpa_onnx.OfflinePunctuation(sherpa_onnx.OfflinePunctuationConfig(model=model))
+    def __init__(self, inner: Engine, spec: ModelSpec, folder: Path, punctuation=None):
+        """punctuation: a model already loaded, for one thread at a time; loaded here if None."""
+        self.punctuation = punctuation or load_punctuation(spec, folder)
         self._inner = inner
 
     def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
@@ -160,7 +165,7 @@ class PunctuatedEngine:
         return self._punctuate(self._inner.finish())
 
     def _punctuate(self, events: list[RecognitionEvent]) -> list[RecognitionEvent]:
-        return [replace(e, text=self._punctuation.add_punctuation(e.text)) if e.kind == FINAL else e for e in events]
+        return [replace(e, text=self.punctuation.add_punctuation(e.text)) if e.kind == FINAL else e for e in events]
 
 
 def create_engines(key: str, sources: list[str], num_threads: int = DEFAULT_THREADS, shared: bool = False) -> dict[str, Engine]:
@@ -192,3 +197,33 @@ def create_engines(key: str, sources: list[str], num_threads: int = DEFAULT_THRE
 def create_engine(key: str, source: str, num_threads: int = DEFAULT_THREADS) -> Engine:
     """One source's engine for the model the list names."""
     return create_engines(key, [source], num_threads)[source]
+
+
+class EngineMaker:
+    """The app's engines: the model loaded once, a fresh decoder for every stream started.
+
+    A sherpa-onnx stream that has finished takes no more audio, so each
+    session, and each source switched on mid-session, needs a new one --
+    while loading the model again would take seconds. The recognizer is
+    shared by both sources, each with its own decoding state (the PC test's
+    measured deviation from CA1); a punctuation model, for a recognizer that
+    needs one, is kept per source, since one source's streams never overlap
+    while the two sources' threads run at once.
+    """
+
+    def __init__(self, key: str, num_threads: int = DEFAULT_THREADS):
+        self._spec = load_model_spec(key)
+        if self._spec.kind != "transducer":
+            raise ValueError(f"sharing one model is built for streaming transducers only, not {self._spec.kind}")
+        self._folder, self._num_threads = model_dir(self._spec), num_threads
+        self.recognizer = load_transducer(self._spec, self._folder, num_threads)
+        self._punctuation: dict[str, object] = {}
+
+    def __call__(self, source: str) -> Engine:
+        engine: Engine = SherpaTransducerEngine(self._spec, self._folder, source, self._num_threads, self.recognizer)
+        if not self._spec.punctuation:
+            return engine
+        spec = load_model_spec(self._spec.punctuation)
+        if source not in self._punctuation:
+            self._punctuation[source] = load_punctuation(spec, model_dir(spec))
+        return PunctuatedEngine(engine, spec, model_dir(spec), self._punctuation[source])

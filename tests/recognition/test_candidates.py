@@ -10,7 +10,9 @@ import pytest
 from realtime_subtitles.audio.convert import Resampler
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO
-from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine, create_engine, create_engines, language_of
+from realtime_subtitles.recognition.sherpa_engine import (
+    EngineMaker, SherpaTransducerEngine, create_engine, create_engines, language_of,
+)
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "zh_en_librivox.wav"
 
@@ -84,3 +86,22 @@ def test_two_threads_decoding_on_one_shared_model_match_a_single_stream_every_ti
         for thread in threads:
             thread.join()
         assert texts == {PC_AUDIO: alone, MICROPHONE: alone}
+
+
+@downloaded("x-asr-zh-en-480ms")
+def test_the_engine_maker_loads_the_model_once_and_every_stream_started_gets_a_fresh_decoder():
+    maker = EngineMaker("x-asr-zh-en-480ms")
+    first = " ".join(event.text for event in decode_fixture(maker(PC_AUDIO)) if event.kind == FINAL)
+    again = maker(PC_AUDIO)  # the next session: a finished stream takes no more audio
+    assert " ".join(event.text for event in decode_fixture(again) if event.kind == FINAL) == first != ""
+    microphone = maker(MICROPHONE)
+    assert microphone is not again and again.recognizer is microphone.recognizer is maker.recognizer
+
+
+@downloaded("zipformer-bilingual-zh-en-2023-02-20", "ct-transformer-punct-zh-en-int8")
+def test_the_engine_maker_keeps_one_punctuation_model_per_source_so_no_two_threads_share_one():
+    maker = EngineMaker("zipformer-bilingual-zh-en-2023-02-20")
+    pc, pc_again, microphone = maker(PC_AUDIO), maker(PC_AUDIO), maker(MICROPHONE)
+    assert pc.punctuation is pc_again.punctuation and pc.punctuation is not microphone.punctuation
+    text = " ".join(event.text for event in decode_fixture(pc_again) if event.kind == FINAL)
+    assert any(mark in text for mark in "，。,.?？")
