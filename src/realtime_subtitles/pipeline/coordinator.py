@@ -40,6 +40,13 @@ class Line:
 
 
 @dataclass(frozen=True)
+class SentenceClosed:
+    """For the window: the source's open sentence ended without a line, so its partial goes (CA6)."""
+
+    source: str
+
+
+@dataclass(frozen=True)
 class Translation:
     """The translator's answer for a line: its text, or None when it gave up (TR8)."""
 
@@ -109,6 +116,7 @@ class Coordinator:
         elif self._echo_guard and is_echo(final, list(self._pc_finals), self._pc_open, self._echo_guard):
             self.echoes_dropped += 1  # never shown, translated or saved
             log_event("echo_dropped", final.source)
+            self._ui.put(SentenceClosed(final.source))  # its partial leaves the window
             self._save_ready()
             return
         self._count += 1

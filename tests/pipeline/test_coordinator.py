@@ -2,7 +2,7 @@
 
 import queue
 
-from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Coordinator, Line, Translation
+from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Coordinator, Line, SentenceClosed, Translation
 from realtime_subtitles.pipeline.stream_worker import BUSY, STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 
@@ -58,7 +58,8 @@ def test_a_microphone_final_repeating_a_recent_pc_final_is_never_shown_translate
     coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE))
     shown(ui), sent.clear()
     coordinator.handle(event(FINAL, MICROPHONE, PC_LINE, end=11.0))
-    assert shown(ui) == [] and sent == [] and coordinator.pending() == 1  # only the PC line waits
+    # never shown: the window only hears that the microphone's open sentence is gone, so its partial goes too
+    assert shown(ui) == [SentenceClosed(MICROPHONE)] and sent == [] and coordinator.pending() == 1  # only the PC line waits
     assert coordinator.echoes_dropped == 1
 
 
