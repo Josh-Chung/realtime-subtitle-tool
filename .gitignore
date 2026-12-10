@@ -32,6 +32,10 @@ private/
 models/
 *.onnx
 
+# --- The bundled typeface: fetched by packaging/fetch_fonts.py, shipped in
+# the build, never committed (M5 decision) ---
+src/realtime_subtitles/ui/fonts/
+
 # --- Logs and crash reports ---
 *.log
 logs/

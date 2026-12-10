@@ -6,12 +6,22 @@
 # One folder, never one file: a one-file exe unpacks itself on every start,
 # which is slow and often flagged by antivirus tools. UPX stays off for the
 # same reason. Model files are never bundled (RE5); only the model list is.
+# The typeface is bundled, but fetched first (packaging/fetch_fonts.py): the
+# build stops while any font file is missing or does not match its pin.
 
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_dynamic_libs
 
 ROOT = Path(SPECPATH).parent
+UI = ROOT / "src" / "realtime_subtitles" / "ui"
+
+sys.path.insert(0, SPECPATH)
+import fetch_fonts  # noqa: E402
+
+if font_problems := fetch_fonts.problems(fetch_fonts.load_pins(), fetch_fonts.FOLDER):
+    raise SystemExit("Fonts not ready (run packaging/fetch_fonts.py): " + "; ".join(font_problems))
 
 a = Analysis(
     [str(ROOT / "packaging" / "launch.py")],
@@ -21,6 +31,9 @@ a = Analysis(
     binaries=collect_dynamic_libs("sherpa_onnx"),
     datas=[
         (str(ROOT / "src" / "realtime_subtitles" / "recognition" / "models.toml"), "realtime_subtitles/recognition"),
+        # The subtitle typeface, its license and its pins (M5)
+        (str(UI / "fonts.toml"), "realtime_subtitles/ui"),
+        (str(UI / "fonts"), "realtime_subtitles/ui/fonts"),
         # The Settings Contract's defaults (infra/settings.py)
         (str(ROOT / "config" / "defaults.toml"), "config"),
         # The public-domain test WAV for the clean-sandbox test (PK5).

@@ -104,13 +104,17 @@ Windows 10 22H2 or Windows 11, x64.
 1. Install **Python 3.12 from python.org** and **[uv](https://github.com/astral-sh/uv)**,
    for example with winget: `winget install --id Python.Python.3.12 --exact --scope user`
    and `winget install --id astral-sh.uv --exact`.
-2. Create the virtual environment and install the locked, hash-checked
-   requirements:
+2. Create the virtual environment, install the locked, hash-checked
+   requirements, and fetch the subtitle typeface (Noto Sans SC, about 17 MB,
+   checked against its pins in
+   [`fonts.toml`](src/realtime_subtitles/ui/fonts.toml); the build ships it,
+   but git never holds it):
 
    ```sh
    uv venv -p 3.12 --seed .venv
    uv pip install --python .venv --require-hashes -r requirements.txt -r requirements-dev.txt
    uv pip install --python .venv --no-deps --no-build-isolation -e .
+   .venv/Scripts/python packaging/fetch_fonts.py
    ```
 
 3. Run the tests and the start-up self-check:
