@@ -2,6 +2,7 @@
 
 import copy
 import sys
+import time
 
 import pytest
 
@@ -198,3 +199,42 @@ def test_a_live_session_takes_its_echo_and_cleanup_options_from_the_settings(mon
     settings["cleanup"]["repeats_and_fillers"] = False
     live.LiveSession(settings, lambda source: None, queue.Queue())
     assert options["mute_microphone"] is True and options["clean_up"] is False
+
+
+class PaidProvider(EchoProvider):
+    name, label = "paid", "Paid"
+
+    def translate(self, request, timeout):
+        return ProviderReply("付费", input_tokens=5, output_tokens=2)
+
+
+def test_the_user_s_switch_translates_the_next_line_with_the_new_provider_and_says_so(monkeypatch, tmp_path):
+    import queue
+
+    from realtime_subtitles.translation.translator import RESUMED, TranslationNotice
+
+    for name, stand_in in (("Session", OneLineSession), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    ui = queue.Queue()
+    session = live.LiveSession(load_defaults(), lambda source: None, ui, provider=EchoProvider(),
+                               usage=Usage(tmp_path / "usage.json"))
+    assert session.set_provider(PaidProvider())
+    session.start()  # its one line is handed over now
+    deadline = time.monotonic() + 3.0
+    seen = []
+    while time.monotonic() < deadline and not any(getattr(item, "status", "") == TRANSLATED for item in seen):
+        try:
+            seen.append(ui.get(timeout=0.05))
+        except queue.Empty:
+            pass
+    session.stop()
+    assert TranslationNotice(RESUMED, "Translation goes on with Paid.") in seen
+    assert [item.translation for item in seen if getattr(item, "status", "") == TRANSLATED] == ["付费"]
+
+
+def test_a_session_started_without_a_translator_cannot_switch_to_one(monkeypatch):
+    import queue
+
+    for name, stand_in in (("Session", OneLineSession), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    assert not live.LiveSession(load_defaults(), lambda source: None, queue.Queue()).set_provider(PaidProvider())

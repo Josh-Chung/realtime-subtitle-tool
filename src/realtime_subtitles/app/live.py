@@ -39,7 +39,7 @@ from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO, SHORT_LABELS, Engine
 from realtime_subtitles.recognition.sherpa_engine import create_engines
 from realtime_subtitles.translation.quota import Usage
-from realtime_subtitles.translation.translator import TranslationNotice, Translator
+from realtime_subtitles.translation.translator import RESUMED, TranslationNotice, Translator
 
 
 @dataclass
@@ -120,7 +120,7 @@ class LiveSession:
 
     def __init__(self, settings: dict, make_engine: Callable[[str], Engine], ui: queue.Queue, open_sinks: Callable = dict,
                  provider=None, usage: Usage | None = None):
-        self._settings, self._make_engine = settings, make_engine
+        self._settings, self._make_engine, self._ui = settings, make_engine, ui
         self.device_changes = 0  # changes Windows reported during the session (plugging, a new default)
         self._host = AudioHost()
         self._monitor = DeviceMonitor(self._on_change)
@@ -172,6 +172,15 @@ class LiveSession:
 
     def saving_off(self, name: str) -> None:
         self._session.saving_off(name)
+
+    def set_provider(self, provider) -> bool:
+        """The user's switch (B2): from the next line of this session on; False if this session translates nothing."""
+        if self._translator is None:
+            return False
+        self._translator.set_provider(provider)
+        log_event("translation_switched", provider=provider.name)
+        self._ui.put(TranslationNotice(RESUMED, f"Translation goes on with {provider.label}."))
+        return True
 
 
 def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = True, out=print,

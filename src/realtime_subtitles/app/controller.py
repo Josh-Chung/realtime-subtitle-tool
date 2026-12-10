@@ -16,6 +16,10 @@ saved for the next Start. Mid-session, a saving switch turned on applies from th
 and says so; turned off, its file closes at once and its mark goes. A source
 switched off lets go of its device at once; switched on, it joins the
 session (DI4).
+
+When the free limit pauses translation, its notice and a tray item offer
+the switch window; nothing switches provider but the user's click there
+(B2), and a switch reaches a running session at once.
 """
 
 import copy
@@ -25,17 +29,20 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Signal
 
+from realtime_subtitles.app.translate import provider_for as settings_provider
 from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.output.save_folder import SavingNotice, resolve
 from realtime_subtitles.pipeline.session import on_launch
 from realtime_subtitles.pipeline.stream_worker import STOPPED, StreamNotice
-from realtime_subtitles.translation.translator import TranslationNotice
+from realtime_subtitles.translation.keys import PROVIDERS
+from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
 from realtime_subtitles.ui import theme
 
 HOTKEYS = ("start_stop_session", "show_hide_window")
 SAVING = {"transcript": ("transcript", "Saving the transcript"), "audio": ("audio_file", "Saving audio")}
 NEXT_SESSION = "{} applies from the next session."
 TEST_MY_PC_LATER = "Test my PC arrives with the installer."
+SWITCH_HINT = " Click here to switch to a paid translator."
 LOOK = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
 
 
@@ -47,15 +54,20 @@ class Controller(QObject):
     setting_changed = Signal(str, str, object)  # every change saved, from anywhere: an open settings window follows
     hotkey_problem = Signal(str, str)  # a hotkey's name and why it was refused; empty once it is taken
     running_changed = Signal(bool)  # a session started or stopped: settings that wait for the next Start say so
+    offer_switch = Signal()  # B2: the user asked to see the paid providers; only their click in it switches
     _start_failed = Signal(int, str)
 
     def __init__(self, settings: dict, new_session: Callable, save: Callable, window, tray, hotkeys,
-                 open_folder: Callable[[Path], None], default_folder: Path):
+                 open_folder: Callable[[Path], None], default_folder: Path, provider_for: Callable = settings_provider):
         super().__init__()
         self.settings = settings
         self.window, self.tray, self.hotkeys = window, tray, hotkeys
         self._new_session, self._save_setting, self._open_folder = new_session, save, open_folder
         self._default_folder = default_folder
+        self._provider_for = provider_for  # (translator settings) -> (Provider or None, problem)
+        self._paused = False  # free translation paused: the switch is on offer
+        self._last_message = ""
+        self.message.connect(self._said)
         self.running = False
         self._generation = 0  # which Start a failure belongs to
         self._live = None  # the background thread's only
@@ -73,6 +85,8 @@ class Controller(QObject):
         tray.open_save_folder.connect(self.open_save_folder)
         tray.test_my_pc.connect(lambda: self.message.emit(TEST_MY_PC_LATER))
         tray.show_window.connect(self.show_window)
+        tray.switch_asked.connect(self.offer_switch.emit)
+        tray.message_clicked.connect(self._message_clicked)
         tray.quit.connect(self.quit)
         hotkeys.pressed.connect(self._hotkey)
 
@@ -262,8 +276,39 @@ class Controller(QObject):
 
     def notice(self, item) -> None:
         """A notice from the session (through the Qt adapter): the ones that need words reach the user."""
+        paused = isinstance(item, TranslationNotice) and item.kind == PAUSED
+        if isinstance(item, TranslationNotice) and item.kind in (PAUSED, RESUMED):
+            self._set_paused(paused)
         if isinstance(item, (SavingNotice, TranslationNotice)) or (isinstance(item, StreamNotice) and item.kind == STOPPED):
-            self.message.emit(item.message)
+            self.message.emit(item.message + (SWITCH_HINT if paused else ""))
+
+    def switch_translator(self, provider: str) -> None:
+        """The user's click in the switch window (B2): this provider from now on, at once in a running session."""
+        built, problem = self._provider_for({**self.settings["translator"], "provider": provider})
+        if built is None:
+            self.message.emit(problem)
+            return
+        self._remember("translator", "provider", provider)
+        self._set_paused(False)
+        if self.running:
+            self._tasks.submit(self._switch_task, built)
+        else:
+            self.message.emit(NEXT_SESSION.format(PROVIDERS[provider]))
+
+    def _switch_task(self, built) -> None:
+        if self._live is not None and not self._live.set_provider(built):  # this session was started untranslated
+            self.message.emit(NEXT_SESSION.format(built.label))
+
+    def _set_paused(self, paused: bool) -> None:
+        self._paused = paused
+        self.tray.set_paused(paused)
+
+    def _said(self, text: str) -> None:
+        self._last_message = text
+
+    def _message_clicked(self) -> None:
+        if self._paused and self._last_message.endswith(SWITCH_HINT):
+            self.offer_switch.emit()
 
     def _show_state(self) -> None:
         self.tray.set_state(self.running, self.settings["sources"], self.settings["window"]["locked"],

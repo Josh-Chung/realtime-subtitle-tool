@@ -191,11 +191,18 @@ stateDiagram-v2
     Warned --> Paused: limit reached (403)
     OK --> Paused: limit reached (403)
     Paused --> OK: the check at a session's start translates again
+    Paused --> Switched: the user's click in the switch window (B2)
     note right of Paused
         "Paused until about" the 1st of next month: an estimate, as
         Microsoft does not publish its reset rule. While paused, each
         session start sends one short check request, and new finals are
         marked "not translated" at once with no request.
-        Original lines continue. Never switches to a paid provider (B2).
+        Original lines continue. Never switches to a paid provider by
+        itself (B2): the notice and the tray offer the switch window,
+        each paid provider with its estimated cost an hour.
+    end note
+    note right of Switched
+        Microsoft stays paused; the chosen provider translates from
+        the next line, in this session too, and is saved for the next.
     end note
 ```

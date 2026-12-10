@@ -73,7 +73,9 @@ def test_the_program_with_no_command_opens_the_app(monkeypatch):
 
 def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and_base_url(settings, monkeypatch, tmp_path):
     asked = []
-    monkeypatch.setattr(gui, "chosen_provider", lambda *choice: asked.append(choice) or (None, "No key."))
+    from realtime_subtitles.app import translate
+
+    monkeypatch.setattr(translate, "chosen_provider", lambda *choice: asked.append(choice) or (None, "No key."))
     monkeypatch.setattr(gui, "LiveSession", lambda *args, **kwargs: None)
 
     class Ready:

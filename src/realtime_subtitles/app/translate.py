@@ -43,6 +43,12 @@ def chosen_provider(provider: str, model: str = "", region: str = "", base_url: 
         return None, f"{PROVIDERS[provider]} can't be used: {problem}."
 
 
+def provider_for(translator: dict) -> tuple[Provider | None, str]:
+    """The provider the translator settings choose, with that provider's own model, the region and base URL."""
+    provider = translator["provider"]
+    return chosen_provider(provider, translator["models"].get(provider, ""), translator["region"], translator["base_url"])
+
+
 def _check(text: str, target: str, reply: str) -> tuple[bool, str]:
     if target == ENGLISH:
         return not CHINESE.search(reply), "the reply is English, as TR3 asks"

@@ -57,11 +57,15 @@ class Tray(QObject):
     test_my_pc = Signal()
     quit = Signal()
     show_window = Signal()
+    switch_asked = Signal()  # B2: offered only while free translation is paused; opens the switch window
+    message_clicked = Signal()  # the user clicked the notice the tray showed last
 
     def __init__(self):
         super().__init__()
         self.menu = QMenu()
         self._session = self._item("Start session", self.start_stop.emit)
+        self._switch_item = self._item("Switch translator...", self.switch_asked.emit)
+        self._switch_item.setVisible(False)
         self.menu.addSeparator()
         self._sources = {
             PC_AUDIO: self._switch("PC audio", partial(self.source_toggled.emit, PC_AUDIO)),
@@ -83,6 +87,7 @@ class Tray(QObject):
         self.icon.setToolTip(APP_NAME)
         self.icon.setContextMenu(self.menu)
         self.icon.activated.connect(self._activated)
+        self.icon.messageClicked.connect(self.message_clicked.emit)
 
     def _item(self, text: str, asked) -> QAction:
         action = self.menu.addAction(text)
@@ -100,6 +105,10 @@ class Tray(QObject):
     def _activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
             self.show_window.emit()
+
+    def set_paused(self, paused: bool) -> None:
+        """While free translation is paused, the menu offers the switch window (B2)."""
+        self._switch_item.setVisible(paused)
 
     def set_state(self, running: bool, sources: dict, locked: bool, transcript: bool, audio: bool) -> None:
         """Show what is true now; tells the app nothing."""

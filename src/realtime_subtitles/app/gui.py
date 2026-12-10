@@ -16,7 +16,7 @@ from functools import cache, partial
 from pathlib import Path
 
 from realtime_subtitles.app.live import LiveSession
-from realtime_subtitles.app.translate import chosen_provider, usage_file
+from realtime_subtitles.app.translate import provider_for, usage_file
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.output.audio_file import AUDIO, AudioFile
 from realtime_subtitles.output.save_folder import resolve, session_name
@@ -65,9 +65,7 @@ def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path):
 
     def new_session(settings: dict, tell) -> LiveSession:
         engines = speech.ready(tell)
-        chosen = settings["translator"]
-        provider, problem = chosen_provider(chosen["provider"], chosen["models"].get(chosen["provider"], ""),
-                                            chosen["region"], chosen["base_url"])
+        provider, problem = provider_for(settings["translator"])
         if provider is None:
             tell(f"{problem} Original subtitles continue without translation.")
         return LiveSession(settings, engines, ui, open_sinks=partial(open_sinks, settings, ui.put, default_folder),
@@ -90,6 +88,7 @@ def run_app(argv: list[str] | None = None) -> int:
     from realtime_subtitles.ui.settings_window import SettingsWindow
     from realtime_subtitles.ui.subtitle_model import SubtitleModel
     from realtime_subtitles.ui.subtitle_window import SubtitleWindow
+    from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
     from realtime_subtitles.ui.tray import APP_NAME, Tray
     from realtime_subtitles.ui.typeface import load_bundled_fonts
 
@@ -113,6 +112,10 @@ def run_app(argv: list[str] | None = None) -> int:
     controller.running_changed.connect(settings_window.set_running)
     controller.hotkey_problem.connect(settings_window.show_hotkey_problem)
     tray.open_settings.connect(settings_window.open)
+    switch_window = SwitchTranslatorWindow(settings)
+    controller.offer_switch.connect(switch_window.open)
+    switch_window.chosen.connect(controller.switch_translator)  # B2: only the user's click switches
+    controller.finished.connect(switch_window.close)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
     controller.finished.connect(settings_window.close)  # its level meter lets go of the microphone
     controller.finished.connect(app.quit)

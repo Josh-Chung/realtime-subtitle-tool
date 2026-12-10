@@ -232,10 +232,21 @@ def test_the_pause_is_logged_without_text(usage_path, make_translator, log_lines
 
 
 def test_nothing_in_the_app_switches_provider_by_itself():
-    """Only the user's own action may call set_provider; today no code path does (the M5 settings window will)."""
-    allowed: set[str] = set()  # M5 adds the settings window's module here, and nothing else
+    """Only the user's click in the switch window reaches set_provider: one path, checked link by link."""
     callers = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")
                if re.search(r"\.set_provider\(", path.read_text(encoding="utf-8"))}
-    assert callers <= allowed
+    assert callers <= {"app/controller.py", "app/live.py"}
+    live_code = (SRC / "app" / "live.py").read_text(encoding="utf-8")
+    assert re.findall(r"def (\w+)\(.*?\n(?:(?!    def ).*\n)*?.*\.set_provider\(", live_code) == ["set_provider"]
+    controller_code = (SRC / "app" / "controller.py").read_text(encoding="utf-8")
+    assert re.findall(r"def (\w+)\(.*?\n(?:(?!    def ).*\n)*?.*\.set_provider\(", controller_code) == ["_switch_task"]
+    assert re.findall(r"def (\w+)\(.*?\n(?:(?!    def ).*\n)*?.*_switch_task\b", controller_code) == ["switch_translator"]
+    method = r"(?:def |\.)switch_translator\b(?!\s+import)"  # the controller's method, not the window's module
+    users = {path.relative_to(SRC).as_posix(): re.findall(f".*{method}.*", path.read_text(encoding="utf-8"))
+             for path in SRC.rglob("*.py")}
+    assert {name: lines for name, lines in users.items() if lines} == {
+        "app/controller.py": ["    def switch_translator(self, provider: str) -> None:"],
+        "app/gui.py": ["    switch_window.chosen.connect(controller.switch_translator)  # B2: only the user's click switches"],
+    }
     translator_code = (SRC / "translation" / "translator.py").read_text(encoding="utf-8")
     assert len(re.findall(r"self\._provider\s*=(?!=)", translator_code)) == 2  # __init__ and set_provider only

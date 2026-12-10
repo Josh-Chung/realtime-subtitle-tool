@@ -45,6 +45,28 @@ class FakeLive:
     def saving_off(self, name):
         self._log("saving_off", name)
 
+    def set_provider(self, provider):
+        self._log("set_provider", provider.name)
+        return True
+
+
+class FakeProvider:
+    def __init__(self, name):
+        self.name, self.label = name, name.title()
+
+
+class Providers:
+    """provider_for(translator settings): built from the settings, never from the real key store."""
+
+    def __init__(self, missing=()):
+        self.missing, self.asked = set(missing), []
+
+    def __call__(self, translator):
+        self.asked.append(dict(translator))
+        if translator["provider"] in self.missing:
+            return None, f"No {translator['provider']} key is kept."
+        return FakeProvider(translator["provider"]), ""
+
 
 class Sessions:
     """new_session(settings, tell): records each session and what it was asked."""
@@ -82,7 +104,7 @@ def app(qapp, tmp_path):
     sessions, saved, opened, messages = Sessions(), [], [], []
     window = SubtitleWindow(SubtitleModel(), theme.load_look("dark_glass"))
     controller = Controller(settings, sessions, lambda *setting: saved.append(setting), window, Tray(), FakeHotkeys(),
-                            opened.append, tmp_path / "default")
+                            opened.append, tmp_path / "default", provider_for=Providers(missing=("openai",)))
     controller.message.connect(messages.append)
     controller.sessions, controller.saved, controller.opened, controller.messages = sessions, saved, opened, messages
     yield controller
@@ -230,7 +252,8 @@ def test_notices_that_need_words_reach_the_user_and_routine_ones_do_not(app):
     app.notice(StreamNotice(MICROPHONE, STOPPED, "Microphone stopped: recognition failed"))
     app.notice(TranslationNotice(PAUSED, "Free translation limit reached."))
     app.notice(SavingNotice(SAVING_MOVED, "The save folder was lost; saving goes on in Documents."))
-    assert app.messages == ["Microphone stopped: recognition failed", "Free translation limit reached.",
+    assert app.messages == ["Microphone stopped: recognition failed",
+                            "Free translation limit reached. Click here to switch to a paid translator.",
                             "The save folder was lost; saving goes on in Documents."]
 
 
@@ -330,3 +353,70 @@ def test_a_session_starting_stopping_or_failing_to_start_is_announced(app, qapp)
     app.start()
     settle(app, qapp)
     assert told == [True, False, True, False]
+
+
+# --- B2: when the free limit pauses translation, a paid provider only on the user's click -----------
+
+from realtime_subtitles.translation.translator import RESUMED  # noqa: E402
+
+PAUSED_TEXT = "Free translation limit reached for this month. Translation is paused until about 2027-01-01."
+
+
+def switch_item(controller):
+    return next(action for action in controller.tray.menu.actions() if action.text() == "Switch translator...")
+
+
+def test_a_pause_offers_the_switch_in_the_tray_and_its_notice_and_switches_nothing_by_itself(app, qapp):
+    offered = []
+    app.offer_switch.connect(lambda: offered.append(True))
+    assert not switch_item(app).isVisible()
+    app.notice(TranslationNotice(PAUSED, PAUSED_TEXT))
+    assert switch_item(app).isVisible() and app.messages[-1].startswith(PAUSED_TEXT) and "Click" in app.messages[-1]
+    assert app.settings["translator"]["provider"] == "microsoft" and app.saved == [] and offered == []  # B2
+    app.tray.message_clicked.emit()  # the user clicks the notice
+    switch_item(app).trigger()  # or the tray's item
+    assert offered == [True, True]
+
+
+def test_clicking_a_later_notice_about_something_else_offers_nothing(app, qapp):
+    offered = []
+    app.offer_switch.connect(lambda: offered.append(True))
+    app.notice(TranslationNotice(PAUSED, PAUSED_TEXT))
+    app.notice(SavingNotice(SAVING_MOVED, "The save folder was lost; saving goes on in Documents."))
+    app.tray.message_clicked.emit()
+    assert offered == []
+
+
+def test_free_translation_resuming_takes_the_offer_away(app, qapp):
+    app.notice(TranslationNotice(PAUSED, PAUSED_TEXT))
+    app.notice(TranslationNotice(RESUMED, "Free translation is available again."))
+    assert not switch_item(app).isVisible()
+
+
+def test_the_user_s_switch_is_kept_and_reaches_the_running_session_at_once(app, qapp):
+    app.start()
+    app.notice(TranslationNotice(PAUSED, PAUSED_TEXT))
+    app.switch_translator("deepseek")
+    settle(app, qapp)
+    assert ("translator", "provider", "deepseek") in app.saved and app.settings["translator"]["provider"] == "deepseek"
+    assert ("set_provider", "deepseek", 1) in app.sessions.log and not switch_item(app).isVisible()
+
+
+def test_the_switch_builds_the_provider_with_its_own_model(app, qapp):
+    app.settings["translator"]["models"] = {"deepseek": "a-model"}
+    app.switch_translator("deepseek")
+    asked = app._provider_for.asked[-1]
+    assert asked["provider"] == "deepseek" and asked["models"] == {"deepseek": "a-model"}
+
+
+def test_a_provider_that_cannot_be_built_changes_nothing_and_says_why(app, qapp):
+    app.start()
+    app.switch_translator("openai")  # no key kept
+    settle(app, qapp)
+    assert app.saved == [] and app.settings["translator"]["provider"] == "microsoft"
+    assert app.messages[-1] == "No openai key is kept." and not any(entry[0] == "set_provider" for entry in app.sessions.log)
+
+
+def test_switching_while_stopped_applies_from_the_next_session(app, qapp):
+    app.switch_translator("deepseek")
+    assert app.saved == [("translator", "provider", "deepseek")] and "next session" in app.messages[-1]
