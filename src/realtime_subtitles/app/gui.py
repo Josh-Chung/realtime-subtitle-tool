@@ -79,6 +79,7 @@ def run_app(argv: list[str] | None = None) -> int:
     from realtime_subtitles.ui import theme
     from realtime_subtitles.ui.hotkeys import HotkeyHost
     from realtime_subtitles.ui.qt_bridge import UiPump
+    from realtime_subtitles.ui.settings_window import SettingsWindow
     from realtime_subtitles.ui.subtitle_model import SubtitleModel
     from realtime_subtitles.ui.subtitle_window import SubtitleWindow
     from realtime_subtitles.ui.tray import APP_NAME, Tray
@@ -98,6 +99,10 @@ def run_app(argv: list[str] | None = None) -> int:
     controller = Controller(settings, session_maker(ui, SpeechModel(), default_folder), save_setting,
                             window, tray, hotkeys, os.startfile, default_folder)
     pump = UiPump(ui, model, window, on_notice=controller.notice)
+    settings_window = SettingsWindow(settings)
+    settings_window.changed.connect(controller.apply_setting)
+    controller.setting_changed.connect(settings_window.reflect)  # the tray's changes show in an open window
+    tray.open_settings.connect(settings_window.open)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
     controller.finished.connect(app.quit)
     pump.start()

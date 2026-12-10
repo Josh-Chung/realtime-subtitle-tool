@@ -1,0 +1,63 @@
+"""The settings window: one page per kind of setting, picked from a list on the left.
+
+It saves nothing itself. Every change leaves as one signal, (section, key,
+value), for the controller to save and apply; a change made elsewhere (the
+tray) comes back through reflect(), so an open window never shows a stale
+switch. Closing it hides it; the next open shows it as it was.
+"""
+
+from typing import Callable
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QListWidget, QScrollArea, QStackedWidget, QWidget
+
+from realtime_subtitles.ui import theme
+from realtime_subtitles.ui.settings_look import LookPage
+from realtime_subtitles.ui.settings_parts import Page, settings_font, style_sheet
+from realtime_subtitles.ui.tray import APP_NAME, app_icon
+
+
+class SettingsWindow(QWidget):
+    changed = Signal(str, str, object)
+
+    def __init__(self, settings: dict, pick_color: Callable | None = None):
+        super().__init__(None, Qt.WindowType.Window)
+        self.setWindowTitle(f"Settings - {APP_NAME}")
+        self.setWindowIcon(app_icon())
+        self.setStyleSheet(style_sheet())
+        self.pages: list[Page] = [LookPage(settings["window"], pick_color)]
+        space = theme.layout()
+        self.page_list, self._stack = QListWidget(), QStackedWidget()
+        self.page_list.setFont(settings_font("body"))
+        for page in self.pages:
+            self.page_list.addItem(page.title)
+            scroller = QScrollArea()
+            scroller.setWidget(page)
+            scroller.setWidgetResizable(True)
+            scroller.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self._stack.addWidget(scroller)
+            page.changed.connect(self.changed)
+        self.page_list.setFixedWidth(self.page_list.sizeHintForColumn(0) + 2 * space["space_settings_padding"])
+        self.page_list.currentRowChanged.connect(self._stack.setCurrentIndex)
+        self.page_list.setCurrentRow(0)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(*[space["space_settings_padding"]] * 4)
+        line.setSpacing(space["space_settings_padding"])
+        line.addWidget(self.page_list)
+        line.addWidget(self._stack, 1)
+        first = self.pages[0]
+        self.resize(self.page_list.width() + first.sizeHint().width() + 3 * space["space_settings_padding"],
+                    first.sizeHint().height() + 2 * space["space_settings_padding"])
+
+    def reflect(self, section: str, key: str, value) -> None:
+        for page in self.pages:
+            page.reflect(section, key, value)
+
+    def set_running(self, running: bool) -> None:
+        for page in self.pages:
+            page.set_running(running)
+
+    def open(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()

@@ -48,6 +48,8 @@ SPACE = {"space_1": 4, "space_2": 8, "space_3": 12, "space_4": 16, "space_5": 24
 TYPE_SIZES = {"size_original": 22, "size_translation": 17, "size_heading": 14, "size_body": 10, "size_help": 9}
 WEIGHTS = {"weight_regular": 400, "weight_bold": 700}  # the bundled Noto Sans SC has exactly these two
 LINE_HEIGHTS = {"line_subtitle": 1.3, "line_settings": 1.4}
+FONT_SIZE_RANGE = (12, 40)  # the user's font size: the original line's points; the rest scale with it (DI2)
+MEASURE_CHARACTERS = 72  # H4: settings text wraps before this many average characters
 FONT_FAMILY = "Noto Sans SC"  # bundled (ui/fonts.toml); covers Chinese and Latin in one face
 FONT_FALLBACK = "Microsoft YaHei UI"  # built into Windows, CJK-capable, used while the bundled face is missing
 
@@ -61,6 +63,7 @@ SHADOW_TEXT_BLUR = 6  # every other theme: a soft shadow behind the text, pixels
 OPACITY_BACKGROUND_RANGE = (0.3, 1.0)
 OPACITY_OLDER = (1.0, 0.86, 0.74)  # the newest pair, then each older pair; older ones keep the last step
 
+LINE_PAIRS_RANGE = (1, 6)  # the visible pairs the user can choose (DI2); three by default
 WINDOW_WIDTH_SHARE = 0.6  # the subtitle window's default width, of the main screen's (DI1); its height fits the pairs
 
 MOTION_SCROLL_MS = 180  # an older pair moving up (T2: the only motion)
