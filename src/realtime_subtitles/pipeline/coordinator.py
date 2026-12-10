@@ -18,7 +18,7 @@ from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.output.ordering import SpokenOrder
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings, is_echo
 from realtime_subtitles.pipeline.stream_worker import STOPPED, StreamNotice
-from realtime_subtitles.recognition.engine import PARTIAL, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.recognition.engine import MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 
 PENDING = "pending"  # shown; its translation line shows "..." (TR8)
 TRANSLATED = "translated"
@@ -59,10 +59,12 @@ class Translation:
 class Coordinator:
     """Only the coordinator thread calls these methods."""
 
-    def __init__(self, ui: queue.Queue, translate=None, echo_guard: EchoGuardSettings | None = EchoGuardSettings()):
+    def __init__(self, ui: queue.Queue, translate=None, echo_guard: EchoGuardSettings | None = EchoGuardSettings(),
+                 mute_microphone: bool = False):
         self._ui = ui
         self._translate = translate  # (Line) -> None, queues it for the translator; None: no translator
         self._echo_guard = echo_guard  # None while the echo guard is off
+        self._mute_microphone = mute_microphone  # CA6: microphone lines spoken over PC speech are dropped
         self._sinks: dict[str, object] = {}
         self._pc_finals: deque[RecognitionEvent] = deque()
         self._pc_open = ""
@@ -70,6 +72,7 @@ class Coordinator:
         self._order = SpokenOrder()
         self._count = 0
         self.echoes_dropped = 0
+        self.microphone_muted = 0
 
     def add_sink(self, name: str, sink) -> None:
         """Start handing finished lines to sink.write(line)."""
@@ -100,9 +103,18 @@ class Coordinator:
             if item.source == PC_AUDIO:
                 self._pc_open = item.text
             self._order.sentence_open(item.source, item.start)
-            self._ui.put(item)
+            if not (self._mute_microphone and item.source == MICROPHONE and self._pc_open):
+                self._ui.put(item)
         else:
             self._final(item)
+
+    def _pc_heard(self, final: RecognitionEvent) -> bool:
+        """PC speech while this line was spoken: an open PC sentence, or a PC line overlapping it in time."""
+        return bool(self._pc_open) or any(pc.start < final.end and pc.end > final.start for pc in self._pc_finals)
+
+    def _close_without_line(self, source: str) -> None:
+        self._ui.put(SentenceClosed(source))  # its partial leaves the window
+        self._save_ready()
 
     def pending(self) -> int:
         """Lines still waiting for their translation."""
@@ -121,11 +133,14 @@ class Coordinator:
             self._pc_finals.append(final)
             while self._pc_finals[0].end < final.end - KEEP_PC_SECONDS:
                 self._pc_finals.popleft()
+        elif self._mute_microphone and self._pc_heard(final):
+            self.microphone_muted += 1  # never shown, translated or saved (CA6)
+            self._close_without_line(final.source)
+            return
         elif self._echo_guard and is_echo(final, list(self._pc_finals), self._pc_open, self._echo_guard):
             self.echoes_dropped += 1  # never shown, translated or saved
             log_event("echo_dropped", final.source)
-            self._ui.put(SentenceClosed(final.source))  # its partial leaves the window
-            self._save_ready()
+            self._close_without_line(final.source)
             return
         self._count += 1
         line = Line(self._count, final)

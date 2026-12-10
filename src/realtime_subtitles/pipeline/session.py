@@ -72,13 +72,14 @@ class Session:
 
     def __init__(self, plans: list[StreamPlan], ui: queue.Queue, open_sinks: Callable,
                  translate: Callable | None = None, echo_guard: EchoGuardSettings | None = EchoGuardSettings(),
-                 clean_up: bool = True):
+                 clean_up: bool = True, mute_microphone: bool = False):
         self._plans = plans
         self._ui = ui
         self._open_sinks = open_sinks  # () -> {name: sink} for the saving switches that are on now
         self._translate = translate  # (Line, reply) -> None; reply(Translation) later, from any thread
         self._echo_guard = echo_guard
         self._clean_up = clean_up
+        self._mute_microphone = mute_microphone  # CA6, off by default
         self._inbox: queue.Queue = queue.Queue()
         self._workers: dict[str, StreamWorker] = {}
         self._session_start = 0.0
@@ -93,7 +94,8 @@ class Session:
 
     def start(self) -> None:
         """Open the chosen sources and, if saving is on, new files (SE2)."""
-        coordinator = self._coordinator = Coordinator(self._ui, self._send_for_translation if self._translate else None, self._echo_guard)
+        coordinator = self._coordinator = Coordinator(self._ui, self._send_for_translation if self._translate else None,
+                                                      self._echo_guard, mute_microphone=self._mute_microphone)
         sinks = self._open_sinks()
         self._sink_names = list(sinks)
         self._ui.put(SessionStarted(tuple(sinks)))  # one queue serves every session: this marks where this one begins

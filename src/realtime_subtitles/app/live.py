@@ -129,7 +129,8 @@ class LiveSession:
             self._translator = Translator(provider, tuple(settings["language"]["pair"]), usage=usage, notify=ui.put)
         self._session = Session(plans_from(settings, self._host, make_engine), ui, open_sinks,
                                 translate=self._translator and self._translator.translate,
-                                echo_guard=echo_guard_from(settings), clean_up=settings["cleanup"]["repeats_and_fillers"])
+                                echo_guard=echo_guard_from(settings), clean_up=settings["cleanup"]["repeats_and_fillers"],
+                                mute_microphone=settings["echo_guard"]["mute_microphone_while_pc_plays"])
 
     def _on_change(self, old, new) -> None:
         started = time.monotonic()

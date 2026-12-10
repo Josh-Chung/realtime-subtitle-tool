@@ -307,3 +307,19 @@ def test_the_window_hears_that_a_file_switched_off_is_closed():
     session.stop()
     items = items_of(ui)
     assert items.count(SavingEnded("audio")) == 1 and items.index(SavingEnded("audio")) < items.index(SessionStopped())
+
+
+def test_the_session_hands_the_mute_option_to_its_coordinator(monkeypatch):
+    from realtime_subtitles.pipeline import session as session_module
+
+    seen, real = {}, session_module.Coordinator
+
+    def recording(*args, **kwargs):
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(session_module, "Coordinator", recording)
+    session = pc_session(Switches(), mute_microphone=True)
+    session.start()
+    session.stop()
+    assert seen["mute_microphone"] is True

@@ -218,3 +218,56 @@ def test_once_pc_audio_is_switched_off_its_old_partial_is_no_longer_an_echo_sour
     coordinator.handle(SentenceClosed(PC_AUDIO))
     coordinator.handle(event(FINAL, MICROPHONE, PC_LINE, end=12.0))  # the user says it: PC audio is off
     assert coordinator.echoes_dropped == 0 and sent and sent[0].final.source == MICROPHONE
+
+
+# CA6: "mute microphone while PC audio plays", off by default. PC audio "plays" while PC speech is heard:
+# a PC sentence is open, or a PC line's time overlaps the microphone line's.
+MIC_LINE = "I think we should ship it on Friday"
+
+
+def test_with_mute_on_a_microphone_line_spoken_over_an_open_pc_sentence_is_never_shown_translated_or_saved():
+    coordinator, ui, sent, sink = setup(mute_microphone=True)
+    coordinator.handle(event(PARTIAL, PC_AUDIO, "我们今天", end=10.0))
+    shown(ui)
+    coordinator.handle(event(PARTIAL, MICROPHONE, "I think", end=10.5))
+    assert shown(ui) == []  # its live line never shows either
+    coordinator.handle(event(FINAL, MICROPHONE, MIC_LINE, end=11.0))
+    assert shown(ui) == [SentenceClosed(MICROPHONE)] and sent == [] and sink.lines == []
+
+
+def test_with_mute_on_a_microphone_line_overlapping_a_pc_line_in_time_is_dropped():
+    coordinator, ui, sent, sink = setup(mute_microphone=True)
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))  # PC speech from 8.0 to 10.0
+    shown(ui), sent.clear()
+    coordinator.handle(event(FINAL, MICROPHONE, MIC_LINE, end=11.0))  # 9.0 to 11.0
+    assert shown(ui) == [SentenceClosed(MICROPHONE)] and sent == []
+
+
+def test_with_mute_on_a_microphone_line_while_the_pc_is_quiet_is_kept():
+    coordinator, ui, sent, sink = setup(mute_microphone=True)
+    coordinator.handle(event(FINAL, PC_AUDIO, PC_LINE, end=10.0))
+    shown(ui), sent.clear()
+    mic = event(FINAL, MICROPHONE, MIC_LINE, end=14.0)  # 12.0 to 14.0: after the PC line ended
+    coordinator.handle(mic)
+    assert shown(ui) == [Line(2, mic)] and sent == [Line(2, mic)]
+
+
+def test_with_mute_off_a_microphone_line_over_pc_speech_is_kept():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, PC_AUDIO, "我们今天", end=10.0))
+    partial = event(PARTIAL, MICROPHONE, "I think", end=10.5)
+    coordinator.handle(partial)
+    mic = event(FINAL, MICROPHONE, MIC_LINE, end=11.0)
+    coordinator.handle(mic)
+    assert shown(ui)[1:] == [partial, Line(1, mic)]
+
+
+def test_a_muted_microphone_line_still_closes_its_sentence():
+    coordinator, ui, sent, sink = setup(mute_microphone=True)
+    coordinator.handle(event(PARTIAL, PC_AUDIO, "我们今天", end=10.0))
+    coordinator.handle(event(PARTIAL, MICROPHONE, "I think", end=10.5))
+    coordinator.handle(event(FINAL, MICROPHONE, MIC_LINE, end=11.0))
+    pc = event(FINAL, PC_AUDIO, PC_LINE, end=12.0)
+    coordinator.handle(pc)
+    coordinator.handle(Translation(1, "Today we discuss"))
+    assert [line.final for line in sink.lines] == [pc]  # nothing waits on the muted sentence

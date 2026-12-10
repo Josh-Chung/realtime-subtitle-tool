@@ -140,7 +140,7 @@ class EchoProvider:
 class OneLineSession:
     """Stands in for the session: one final, handed to the translator as the coordinator would."""
 
-    def __init__(self, plans, ui, open_sinks, translate=None, echo_guard=None, clean_up=True):
+    def __init__(self, plans, ui, open_sinks, translate=None, **options):
         self.ui, self.translate, self.echoes_dropped = ui, translate, 0
 
     def start(self):
@@ -180,3 +180,21 @@ def test_a_session_hands_its_finals_to_the_chosen_translator(monkeypatch, tmp_pa
         assert usage.counts("stub")["input_tokens"] == 5
     else:
         assert seen == ["[Mic] hello there"] and report.translated == 0
+
+
+def test_a_live_session_takes_its_echo_and_cleanup_options_from_the_settings(monkeypatch):
+    import queue
+
+    options = {}
+
+    class Recorder:
+        def __init__(self, plans, ui, open_sinks, translate=None, **given):
+            options.update(given)
+
+    for name, stand_in in (("Session", Recorder), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    settings = copy.deepcopy(load_defaults())
+    settings["echo_guard"]["mute_microphone_while_pc_plays"] = True
+    settings["cleanup"]["repeats_and_fillers"] = False
+    live.LiveSession(settings, lambda source: None, queue.Queue())
+    assert options["mute_microphone"] is True and options["clean_up"] is False
