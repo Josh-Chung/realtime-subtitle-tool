@@ -85,7 +85,21 @@ def test_a_typed_model_region_or_base_url_is_said_once_typing_ends(make):
     page.model_edit.editingFinished.emit()
     page.base_url_edit.setText("http://localhost:11434/v1")
     page.base_url_edit.editingFinished.emit()
-    assert page.changes == [("translator", "model", "local-model"), ("translator", "base_url", "http://localhost:11434/v1")]
+    assert page.changes == [("translator", "models", {"custom": "local-model"}),
+                            ("translator", "base_url", "http://localhost:11434/v1")]
+
+
+def test_each_provider_keeps_its_own_model_so_one_typed_for_another_never_follows(make):
+    page = make(provider="openai")
+    page.model_edit.setText("a-bigger-model")
+    page.model_edit.editingFinished.emit()
+    page.provider_box.setCurrentIndex(page.provider_box.findData("deepseek"))
+    assert page.model_edit.text() == "" and page.model_edit.placeholderText() == PRESETS["deepseek"].model
+    page.provider_box.setCurrentIndex(page.provider_box.findData("openai"))
+    assert page.model_edit.text() == "a-bigger-model"
+    page.model_edit.setText("")
+    page.model_edit.editingFinished.emit()  # emptied: the preset's again
+    assert page.changes[-1] == ("translator", "models", {})
 
 
 def test_an_unverified_preset_shows_but_cannot_be_chosen(make, monkeypatch):

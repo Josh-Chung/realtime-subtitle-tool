@@ -80,7 +80,8 @@ def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and
         def ready(self, tell):
             return None
 
-    settings["translator"].update(provider="custom", model="local-model", base_url="http://localhost:11434/v1", region="")
+    settings["translator"].update(provider="custom", models={"custom": "local-model", "openai": "another-model"},
+                                  base_url="http://localhost:11434/v1", region="")
     told = []
     gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, told.append)
     assert asked == [("custom", "local-model", "", "http://localhost:11434/v1")]
@@ -89,4 +90,4 @@ def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and
 
 def test_the_defaults_name_no_model_region_or_base_url_so_each_preset_s_own_is_used():
     translator = load_defaults()["translator"]
-    assert (translator["model"], translator["region"], translator["base_url"]) == ("", "", "")
+    assert (translator["models"], translator["region"], translator["base_url"]) == ({}, "", "")

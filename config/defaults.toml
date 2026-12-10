@@ -16,12 +16,14 @@ pair = ["en", "zh"]
 # each preset verified and dated at build time (TR5, B4).
 provider = "microsoft"
 paid_enabled = false
-# Empty = the provider's verified preset (translation/presets.py). The model
-# is a setting for every AI provider (TR5); the region is for a regional
-# Microsoft resource only; the base URL is for Custom only.
-model = ""
+# Empty = the provider's verified preset (translation/presets.py). The region
+# is for a regional Microsoft resource only; the base URL is for Custom only.
 region = ""
 base_url = ""
+
+[translator.models]
+# Each AI provider's own model, by provider (TR5): one not listed uses its
+# verified preset, so a model typed for one provider never reaches another
 
 [sources]
 # Both sources start with a session (CA1, SE2)

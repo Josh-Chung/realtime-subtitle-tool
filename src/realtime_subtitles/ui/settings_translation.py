@@ -51,7 +51,7 @@ class TranslationPage(Page):
     def __init__(self, settings: dict, keys=None, usage: Callable[[], Usage] | None = None,
                  run_test: Callable | None = None):
         super().__init__()
-        self._values = {"model": "", "base_url": "", "region": "", **settings["translator"]}
+        self._values = {"models": {}, "base_url": "", "region": "", **settings["translator"]}
         self.keys = keys or types.SimpleNamespace(load=load_key, save=save_key)
         self._usage, self._run_test = usage or _usage, run_test or translate_test_command
         self._running, self._started = False, ()
@@ -126,7 +126,14 @@ class TranslationPage(Page):
         self.changed.emit("translator", key, value)
 
     def _typed(self, key: str, value: str) -> None:
-        if value != self._values[key]:
+        if key == "model":  # each provider keeps its own; emptied, the preset's again
+            provider = self._provider()
+            models = {name: model for name, model in self._values["models"].items() if name != provider}
+            if value:
+                models[provider] = value
+            if models != self._values["models"]:
+                self._set("models", models)
+        elif value != self._values[key]:
             self._set(key, value)
 
     def _keep(self) -> None:
@@ -144,7 +151,7 @@ class TranslationPage(Page):
     def _test(self) -> None:
         self.test_button.setEnabled(False)
         self.test_result.say(TESTING)
-        choice = (self._provider(), self._values["model"], self._values["region"], self._values["base_url"])
+        choice = (self._provider(), self._typed_model(self._provider()), self._values["region"], self._values["base_url"])
         threading.Thread(target=self._test_thread, args=choice, name="translation-test", daemon=True).start()
 
     def _test_thread(self, *choice) -> None:
@@ -176,7 +183,7 @@ class TranslationPage(Page):
         self.refresh_usage()
 
     def _choice(self) -> tuple:
-        return tuple(self._values[key] for key in ("provider", "model", "base_url", "region"))
+        return self._provider(), self._typed_model(self._provider()), self._values["base_url"], self._values["region"]
 
     def _show(self) -> None:
         """Every control shows the settings as they are now, without saying anything back."""
@@ -186,7 +193,7 @@ class TranslationPage(Page):
         self.provider_box.blockSignals(False)
         shown = {"model": provider != MICROSOFT, "base_url": provider == CUSTOM, "region": provider == MICROSOFT}
         for key, edit in (("model", self.model_edit), ("base_url", self.base_url_edit), ("region", self.region_edit)):
-            edit.setText(self._values[key])
+            edit.setText(self._typed_model(provider) if key == "model" else self._values[key])
             edit.setVisible(shown[key])
             self._labels[key].setVisible(shown[key])
         self.model_edit.setPlaceholderText(PRESETS[provider].model if provider in PRESETS else "model name")
@@ -203,9 +210,11 @@ class TranslationPage(Page):
         self.cost_table.setText("\n".join(self._cost_line(name) for name in PROVIDERS))
         self.refresh_usage()
 
+    def _typed_model(self, provider: str) -> str:
+        return self._values["models"].get(provider, "")
+
     def _model(self, provider: str) -> str:
-        chosen = self._values["model"] if provider == self._provider() else ""
-        return chosen or (PRESETS[provider].model if provider in PRESETS else "")
+        return self._typed_model(provider) or (PRESETS[provider].model if provider in PRESETS else "")
 
     def _cost_line(self, provider: str) -> str:
         label = PROVIDERS[provider]
