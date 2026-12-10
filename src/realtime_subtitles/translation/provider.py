@@ -54,7 +54,7 @@ class KeyRejected(ProviderError):
 
 
 class Refused(ProviderError):
-    """The provider answered but gave no translation (an AI model's refusal, an empty reply)."""
+    """No translation, and another attempt would fail the same way: an AI model's refusal, an empty reply, a 400."""
 
     retry = False
 
