@@ -1,0 +1,114 @@
+"""The coordinator: what is shown, translated and saved.
+
+Both streams' events arrive here, in one thread. Partials are shown, never
+translated or saved (TR1). A PC final, or a microphone final that passes the
+echo guard (CA6), becomes a numbered line: shown at once, sent to the
+translator, and handed to the file sinks once its translation has arrived or
+failed. The sinks put lines in spoken order (TF5). Stop gives up on
+translations still pending, which keeps their lines marked "not translated"
+(SE3).
+"""
+
+import queue
+from collections import deque
+from dataclasses import dataclass, replace
+
+from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings, is_echo
+from realtime_subtitles.pipeline.stream_worker import StreamNotice
+from realtime_subtitles.recognition.engine import PARTIAL, PC_AUDIO, RecognitionEvent
+
+PENDING = "pending"  # shown; its translation line shows "..." (TR8)
+TRANSLATED = "translated"
+NOT_TRANSLATED = "not_translated"  # failed, paused or given up: kept with a dim mark (TR8)
+
+# PC finals kept for the echo guard: far more than its 5 s window, so a
+# microphone stream running a little behind is still compared fairly
+KEEP_PC_SECONDS = 60.0
+
+
+@dataclass(frozen=True)
+class Line:
+    """One final as it is shown, translated and saved; number counts the session's lines."""
+
+    number: int
+    final: RecognitionEvent
+    translation: str = ""
+    status: str = PENDING
+
+
+@dataclass(frozen=True)
+class Translation:
+    """The translator's answer for a line: its text, or None when it gave up (TR8)."""
+
+    number: int
+    text: str | None
+
+
+class Coordinator:
+    """Only the coordinator thread calls these methods."""
+
+    def __init__(self, ui: queue.Queue, translate=None, echo_guard: EchoGuardSettings | None = EchoGuardSettings()):
+        self._ui = ui
+        self._translate = translate  # (Line) -> None, queues it for the translator; None: no translator
+        self._echo_guard = echo_guard  # None while the echo guard is off
+        self._sinks: dict[str, object] = {}
+        self._pc_finals: deque[RecognitionEvent] = deque()
+        self._pc_open = ""
+        self._pending: dict[int, Line] = {}
+        self._count = 0
+        self.echoes_dropped = 0
+
+    def add_sink(self, name: str, sink) -> None:
+        """Start handing finished lines to sink.write(line)."""
+        self._sinks[name] = sink
+
+    def remove_sink(self, name: str):
+        """Stop handing lines to this sink; return it for closing."""
+        return self._sinks.pop(name, None)
+
+    def handle(self, item) -> None:
+        """One item from the streams or the translator."""
+        if isinstance(item, StreamNotice):
+            self._ui.put(item)
+        elif isinstance(item, Translation):
+            line = self._pending.pop(item.number, None)
+            if line is not None:  # None: already given up at Stop
+                self._finish(replace(line, translation=item.text or "", status=TRANSLATED if item.text else NOT_TRANSLATED))
+        elif item.kind == PARTIAL:
+            if item.source == PC_AUDIO:
+                self._pc_open = item.text
+            self._ui.put(item)
+        else:
+            self._final(item)
+
+    def pending(self) -> int:
+        """Lines still waiting for their translation."""
+        return len(self._pending)
+
+    def give_up_pending(self) -> None:
+        """Stop: every line still waiting keeps its "not translated" mark, and is saved (SE3)."""
+        for number in sorted(self._pending):
+            self._finish(replace(self._pending.pop(number), status=NOT_TRANSLATED))
+
+    def _final(self, final: RecognitionEvent) -> None:
+        if final.source == PC_AUDIO:
+            self._pc_open = ""
+            self._pc_finals.append(final)
+            while self._pc_finals[0].end < final.end - KEEP_PC_SECONDS:
+                self._pc_finals.popleft()
+        elif self._echo_guard and is_echo(final, list(self._pc_finals), self._pc_open, self._echo_guard):
+            self.echoes_dropped += 1  # never shown, translated or saved
+            return
+        self._count += 1
+        line = Line(self._count, final)
+        if self._translate is None:
+            self._finish(replace(line, status=NOT_TRANSLATED))
+            return
+        self._pending[line.number] = line
+        self._ui.put(line)
+        self._translate(line)
+
+    def _finish(self, line: Line) -> None:
+        self._ui.put(line)
+        for sink in self._sinks.values():
+            sink.write(line)
