@@ -18,6 +18,7 @@ plain Python result.
 import ctypes
 import struct
 import threading
+from contextlib import contextmanager
 from ctypes import POINTER, Structure, Union, byref, c_float, c_int, c_ubyte, c_ulong, c_ushort, c_void_p
 from ctypes.wintypes import BOOL, DWORD, UINT
 from dataclasses import dataclass
@@ -174,18 +175,26 @@ class AudioState:
     devices: tuple[DeviceSettings, ...]
 
 
+@contextmanager
+def com_apartment():
+    """Join this thread to the multithreaded apartment while inside; every COM object made inside must die inside."""
+    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+    try:
+        yield
+    finally:
+        comtypes.CoUninitialize()
+
+
 def run_on_com_thread(function, *args):
     """Run function on a new thread in the multithreaded apartment; return its result."""
     result, failure = [], []
 
     def run():
-        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
-        try:
-            result.append(function(*args))
-        except Exception as error:  # dropping the traceback releases its frames' COM objects here
-            failure.append(error.with_traceback(None))
-        finally:
-            comtypes.CoUninitialize()
+        with com_apartment():
+            try:
+                result.append(function(*args))
+            except Exception as error:  # dropping the traceback releases its frames' COM objects here
+                failure.append(error.with_traceback(None))
 
     thread = threading.Thread(target=run, name="core-audio")
     thread.start()
