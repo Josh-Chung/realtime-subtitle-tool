@@ -19,6 +19,7 @@ KINDS = {
     "devices_changed", "device_reopened", "device_watch_failed",
     "echo_dropped",
     "not_translated", "translation_warned", "translation_paused", "translation_resumed", "key_rejected",
+    "saving_moved", "saving_stopped",
 }
 TEXT_FIELDS = {"device", "error", "provider"}  # device names (B1 allows them), error codes or class names, provider names
 

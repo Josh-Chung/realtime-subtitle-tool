@@ -1,4 +1,4 @@
-"""The transcript file: plain text and SRT (TF2-TF4).
+"""The transcript file: plain text and SRT (TF1-TF4, SF3).
 
 Each writer gets lines already in spoken order (output/ordering.py, TF5) and
 writes one entry or cue per final, flushed at once, so a process killed
@@ -9,9 +9,12 @@ space, so a translator's reply can never split an entry or end a cue early.
 """
 
 import re
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED, SavingNotice, session_name
 from realtime_subtitles.pipeline.coordinator import TRANSLATED, Line
 from realtime_subtitles.recognition.engine import MICROPHONE
 
@@ -80,3 +83,88 @@ class SrtTranscript:
 
     def close(self) -> None:
         self._file.close()
+
+
+
+def _close_quietly(writers) -> None:
+    for writer in writers:
+        try:
+            writer.close()
+        except OSError:  # a lost drive may fail even to close
+            pass
+
+
+class TranscriptFiles:
+    """The session's "transcript" sink: its plain-text and SRT files (TF1-TF2, SF1, SF3).
+
+    The files open in the chosen folder. A folder that is missing or cannot
+    be written sends the session to the default folder (created if need be)
+    with a notice; a missing folder is never created, since it may be a drive
+    that is not plugged in. A folder lost mid-session moves saving to the
+    default folder, in new files named by the time of the move whose times
+    count from the move; the part already flushed stays where it was. When
+    no folder can be written, saving stops with a notice and the session
+    goes on. Only the coordinator's thread calls write() and close().
+    """
+
+    def __init__(self, chosen: Path, default: Path, wall_start: datetime, plain_text: bool = True, srt: bool = False,
+                 notify=lambda notice: None, now=datetime.now, clock=time.monotonic):
+        self._default, self._wall_start = default, wall_start
+        self._plain_text, self._srt = plain_text, srt
+        self._notify, self._now, self._clock = notify, now, clock
+        self._started = clock()  # the session clock's zero, within a few milliseconds
+        self.folder: Path | None = None
+        self._writers: list = []
+        if self._open([chosen, default], wall_start, 0.0) and self.folder != chosen:
+            self._tell(SAVING_MOVED, f"The save folder {chosen} is not available. This session's transcript is saved in {self.folder}.")
+
+    def write(self, line: Line) -> None:
+        if not self._writers:
+            return
+        try:
+            for writer in self._writers:
+                writer.write(line)
+            return
+        except OSError as error:
+            lost, error_name = self.folder, type(error).__name__
+        _close_quietly(self._writers)
+        self._writers, self.folder = [], None
+        log_event("saving_moved", "transcript", error=error_name)
+        moved_at = self._now()
+        if self._open([self._default], moved_at, self._clock() - self._started):
+            self._tell(SAVING_MOVED, f"The save folder {lost} was lost. The transcript goes on in {self.folder}, "
+                                     f"in new files from {moved_at:%H:%M}.")
+            self.write(line)
+
+    def close(self) -> None:
+        _close_quietly(self._writers)
+        self._writers = []
+
+    def _open(self, folders: list[Path], at: datetime, offset: float) -> bool:
+        for folder in dict.fromkeys(folders):  # each once, in order
+            if (writers := self._open_in(folder, at, offset)) is not None:
+                self._writers, self.folder = writers, folder
+                return True
+        log_event("saving_stopped", "transcript")
+        self._tell(SAVING_STOPPED, "The transcript can't be saved: no save folder can be written. Subtitles continue.")
+        return False
+
+    def _open_in(self, folder: Path, at: datetime, offset: float) -> list | None:
+        writers = []
+        try:
+            if folder == self._default:
+                folder.mkdir(parents=True, exist_ok=True)
+            if not folder.is_dir():
+                return None
+            name = session_name(folder, at)
+            if self._plain_text:
+                writers.append(PlainTextTranscript(folder / f"{name}.txt", self._wall_start))
+            if self._srt:
+                writers.append(SrtTranscript(folder / f"{name}.srt", offset))
+        except OSError:
+            _close_quietly(writers)
+            return None
+        return writers
+
+    def _tell(self, kind: str, message: str) -> None:
+        self._notify(SavingNotice(kind, message))

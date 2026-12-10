@@ -82,7 +82,7 @@ flowchart LR
     end
 
     subgraph WR["Writer thread"]
-        TXT["Transcript file: TXT / SRT (TF1-TF4)"]
+        TXT["Transcript file: TXT / SRT (TF1-TF4), in the save folder; in the default folder when it is missing or lost (SF1, SF3)"]
         MIX["Mixer, never clips (AF2)"]
         MP3["Audio file: MP3 (AF1-AF5)"]
     end

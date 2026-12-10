@@ -138,3 +138,103 @@ def test_a_process_killed_mid_session_leaves_every_written_entry_intact(tmp_path
         writer.wait()
     assert len(base.with_suffix(".txt").read_text(encoding="utf-8").splitlines()) == 4
     assert [cue.index for cue in srt.parse(base.with_suffix(".srt").read_text(encoding="utf-8"))] == [1, 2]
+
+
+# --- The session's transcript sink: formats, folders, and a folder lost mid-session (TF1-TF2, SF1, SF3)
+
+from realtime_subtitles.output import transcript  # noqa: E402
+from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED  # noqa: E402
+from realtime_subtitles.output.transcript import TranscriptFiles  # noqa: E402
+
+
+class Clock:
+    def __init__(self, now=100.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+def sink(chosen, default, notices, plain_text=True, srt_on=True, now=lambda: WALL_START, clock=None):
+    return TranscriptFiles(chosen, default, WALL_START, plain_text, srt_on, notices.append, now, clock or Clock())
+
+
+def test_both_formats_land_in_the_chosen_folder_under_one_name_holding_the_same_finals(tmp_path):
+    chosen, notices = tmp_path / "chosen", []
+    chosen.mkdir()
+    files = sink(chosen, tmp_path / "default", notices)
+    write_all(files, EXAMPLE)
+    assert sorted(path.name for path in chosen.iterdir()) == ["2026-12-08_14-03.srt", "2026-12-08_14-03.txt"]
+    plain = (chosen / "2026-12-08_14-03.txt").read_text(encoding="utf-8").splitlines()[0::2]
+    cues = list(srt.parse((chosen / "2026-12-08_14-03.srt").read_text(encoding="utf-8")))
+    assert [entry.split("] ", 2)[2].strip() for entry in plain] == [PC_TEXT, MIC_TEXT]
+    assert [cue.content.splitlines()[0].removeprefix("[Mic] ") for cue in cues] == [PC_TEXT, MIC_TEXT]
+    assert notices == [] and files.folder == chosen and not (tmp_path / "default").exists()
+
+
+def test_only_the_chosen_formats_are_written(tmp_path):
+    files = sink(tmp_path, tmp_path / "default", [], plain_text=True, srt_on=False)
+    write_all(files, EXAMPLE)
+    assert [path.name for path in tmp_path.iterdir() if path.is_file()] == ["2026-12-08_14-03.txt"]
+
+
+def test_a_missing_folder_sends_the_session_to_the_default_folder_with_a_notice(tmp_path):
+    chosen, default, notices = tmp_path / "unplugged drive", tmp_path / "Documents" / "Realtime Subtitles", []
+    files = sink(chosen, default, notices)
+    write_all(files, EXAMPLE)
+    assert not chosen.exists()  # a missing folder is never created: it may be a drive that is not plugged in
+    assert files.folder == default and (default / "2026-12-08_14-03.txt").is_file()
+    assert [notice.kind for notice in notices] == [SAVING_MOVED] and str(default) in notices[0].message
+
+
+class LosableFile:
+    """A file on a drive that can be pulled out: what is not yet flushed never reaches it."""
+
+    def __init__(self, real, drive):
+        self._real, self._drive, self._pending = real, drive, []
+
+    def write(self, text):
+        self._pending.append(text)
+
+    def flush(self):
+        if self._drive["lost"]:
+            raise OSError("The device is not ready")
+        self._real.write("".join(self._pending))
+        self._real.flush()
+        self._pending.clear()
+
+    def close(self):
+        if not self._drive["lost"]:
+            self.flush()
+        self._real.close()
+
+
+def test_a_folder_lost_mid_session_moves_saving_to_new_files_named_and_timed_from_the_move(tmp_path, monkeypatch):
+    chosen, default, notices, drive = tmp_path / "usb", tmp_path / "default", [], {"lost": False}
+    chosen.mkdir()
+    real_create = transcript._create
+    monkeypatch.setattr(transcript, "_create",
+                        lambda path: LosableFile(real_create(path), drive) if path.parent == chosen else real_create(path))
+    clock, moved_at = Clock(100.0), datetime(2026, 12, 8, 14, 20, 5)
+    files = sink(chosen, default, notices, now=lambda: moved_at, clock=clock)
+    files.write(EXAMPLE[0])
+    drive["lost"], clock.now = True, 160.0  # pulled out 60 s into the session
+    late = line(2, MICROPHONE, MIC_TEXT, 75.5, 77.0, MIC_TRANSLATION)
+    files.write(late)
+    files.close()
+    assert len((chosen / "2026-12-08_14-03.txt").read_text(encoding="utf-8").splitlines()) == 2  # the flushed part stays
+    assert sorted(path.name for path in default.iterdir()) == ["2026-12-08_14-20.srt", "2026-12-08_14-20.txt"]
+    assert "[14:03:30] [Mic]" not in (default / "2026-12-08_14-20.txt").read_text(encoding="utf-8")  # clock times stay true:
+    assert (default / "2026-12-08_14-20.txt").read_text(encoding="utf-8").startswith("[14:04:24] [Mic]")  # 14:03:09 + 75.5 s
+    cue = next(srt.parse((default / "2026-12-08_14-20.srt").read_text(encoding="utf-8")))
+    assert cue.start == timedelta(seconds=15.5)  # 75.5 s, counted from the move at 60 s
+    assert [notice.kind for notice in notices] == [SAVING_MOVED] and files.folder == default
+
+
+def test_when_no_folder_can_be_written_saving_stops_with_a_notice_and_the_session_goes_on(tmp_path):
+    blocked = tmp_path / "a file, not a folder"
+    blocked.write_text("", encoding="utf-8")
+    notices = []
+    files = sink(tmp_path / "missing", blocked, notices)
+    write_all(files, EXAMPLE)  # never raises
+    assert [notice.kind for notice in notices] == [SAVING_STOPPED] and files.folder is None
