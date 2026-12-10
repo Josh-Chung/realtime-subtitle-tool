@@ -1,0 +1,248 @@
+"""The app's controller: sessions off the GUI thread, in order; switches saved and applied as SE2 and DI4 say."""
+
+import copy
+import threading
+import time
+
+import pytest
+from PySide6.QtCore import QObject, Signal
+
+from realtime_subtitles.app.controller import Controller
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.output.save_folder import SAVING_MOVED, SavingNotice
+from realtime_subtitles.pipeline.stream_worker import LISTENING, STOPPED, StreamNotice
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
+from realtime_subtitles.translation.translator import PAUSED, TranslationNotice
+from realtime_subtitles.ui import theme
+from realtime_subtitles.ui.subtitle_model import SubtitleModel
+from realtime_subtitles.ui.subtitle_window import SubtitleWindow
+from realtime_subtitles.ui.tray import Tray
+
+
+class FakeLive:
+    def __init__(self, sessions, settings):
+        self.sessions, self.settings, self.number = sessions, settings, len(sessions.made) + 1
+
+    def _log(self, *what):
+        self.sessions.log.append((*what, self.number))
+
+    def start(self):
+        if self.sessions.fail_with is not None:
+            raise self.sessions.fail_with
+        self._log("start")
+        self.sessions.gui_thread_used |= threading.current_thread() is threading.main_thread()
+
+    def stop(self):
+        time.sleep(self.sessions.stop_seconds)
+        self._log("stop")
+
+    def start_source(self, source):
+        self._log("start_source", source)
+
+    def stop_source(self, source):
+        self._log("stop_source", source)
+
+    def saving_off(self, name):
+        self._log("saving_off", name)
+
+
+class Sessions:
+    """new_session(settings, tell): records each session and what it was asked."""
+
+    def __init__(self):
+        self.made, self.log, self.fail_with, self.stop_seconds, self.gui_thread_used = [], [], None, 0.0, False
+
+    def __call__(self, settings, tell):
+        self.made.append(FakeLive(self, settings))
+        return self.made[-1]
+
+
+class FakeHotkeys(QObject):
+    pressed = Signal(str)
+
+    def __init__(self, refused=()):
+        super().__init__()
+        self.refused, self.registered, self.unregistered = set(refused), {}, False
+
+    def register(self, name, text):
+        if text in self.refused:
+            return f"{text} is taken by another program. Pick another combination in settings."
+        self.registered[name] = text
+        return None
+
+    def unregister_all(self):
+        self.unregistered = True
+
+
+@pytest.fixture
+def app(qapp, tmp_path):
+    settings = copy.deepcopy(load_defaults())
+    settings["save_folder"]["path"] = str(tmp_path / "chosen")
+    sessions, saved, opened, messages = Sessions(), [], [], []
+    window = SubtitleWindow(SubtitleModel(), theme.load_look("dark_glass"))
+    controller = Controller(settings, sessions, lambda *setting: saved.append(setting), window, Tray(), FakeHotkeys(),
+                            opened.append, tmp_path / "default")
+    controller.message.connect(messages.append)
+    controller.sessions, controller.saved, controller.opened, controller.messages = sessions, saved, opened, messages
+    yield controller
+    controller.wait_idle()
+    window.close()
+
+
+def settle(controller, qapp):
+    controller.wait_idle()
+    qapp.processEvents()
+
+
+def tray_label(controller):
+    return controller.tray.menu.actions()[0].text()
+
+
+def test_start_makes_a_session_from_the_settings_as_they_are_now_off_the_gui_thread(app, qapp):
+    app.start()
+    assert app.running and app.window.running and tray_label(app) == "Stop session"  # the window answers at once
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1)] and not app.sessions.gui_thread_used
+    assert app.sessions.made[0].settings == app.settings and app.sessions.made[0].settings is not app.settings
+
+
+def test_stop_ends_the_session_and_the_window_dims_at_once(app, qapp):
+    app.start()
+    app.stop()
+    assert not app.running and not app.window.running and tray_label(app) == "Start session"
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("stop", 1)]
+
+
+def test_a_start_pressed_while_the_last_session_is_still_stopping_follows_it(app, qapp):
+    app.sessions.stop_seconds = 0.5  # translations still out (SE3)
+    app.start()
+    app.stop()
+    pressed = time.monotonic()
+    app.start()
+    assert time.monotonic() - pressed < 0.1  # the GUI thread never waits
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("stop", 1), ("start", 2)]
+
+
+def test_a_session_that_cannot_start_is_reported_and_the_app_is_stopped_again(app, qapp):
+    app.sessions.fail_with = FileNotFoundError("the speech model is missing")
+    app.start()
+    settle(app, qapp)
+    assert not app.running and not app.window.running and tray_label(app) == "Start session"
+    assert any("could not start" in text and "speech model is missing" in text for text in app.messages)
+
+
+def test_a_source_switched_off_mid_session_lets_go_at_once_and_is_remembered(app, qapp):
+    app.start()
+    app.set_source(MICROPHONE, False)
+    app.set_source(MICROPHONE, True)
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("stop_source", MICROPHONE, 1), ("start_source", MICROPHONE, 1)]
+    assert app.saved[-2:] == [("sources", MICROPHONE, False), ("sources", MICROPHONE, True)]
+
+
+def test_a_source_switched_while_stopped_is_only_remembered_for_the_next_start(app, qapp):
+    app.set_source(PC_AUDIO, False)
+    settle(app, qapp)
+    assert app.sessions.log == [] and app.settings["sources"][PC_AUDIO] is False
+    app.start()
+    settle(app, qapp)
+    assert app.sessions.made[0].settings["sources"][PC_AUDIO] is False
+
+
+def test_audio_saving_switched_on_mid_session_waits_for_the_next_session_and_says_so(app, qapp):
+    app.start()
+    app.set_saving("audio", True)
+    settle(app, qapp)
+    assert ("audio_file", "enabled", True) in app.saved and app.settings["audio_file"]["enabled"] is True
+    assert app.sessions.log == [("start", 1)]  # nothing opens mid-session
+    assert any("applies from the next session" in text for text in app.messages)
+
+
+def test_saving_switched_off_mid_session_closes_that_file_at_once(app, qapp):
+    app.settings["transcript"]["enabled"] = True
+    app.start()
+    app.set_saving("transcript", False)
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("saving_off", "transcript", 1)]
+    assert ("transcript", "enabled", False) in app.saved and not app.messages
+
+
+def test_lock_reaches_the_window_and_is_remembered(app, qapp):
+    app.set_locked(True)
+    assert app.window.locked and ("window", "locked", True) in app.saved
+
+
+def test_a_settled_window_position_is_remembered_per_monitor_setup(app, qapp):
+    app.window.placement_changed.emit("1920x1032@0,0*1.25", [10, 20, 700, 200])
+    assert ("window_positions", "1920x1032@0,0*1.25", [10, 20, 700, 200]) in app.saved
+    assert app.settings["window_positions"]["1920x1032@0,0*1.25"] == [10, 20, 700, 200]
+
+
+def test_launch_takes_the_hotkeys_and_starts_no_session_unless_asked(app, qapp):
+    app.hotkeys.refused = {"Ctrl+Alt+H"}
+    app.launch()
+    settle(app, qapp)
+    assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S"}
+    assert any("Ctrl+Alt+H" in text for text in app.messages)  # the user picks another
+    assert app.window.isVisible() and app.sessions.log == []  # SE1: opens stopped
+    app.tray.icon.hide()
+
+
+def test_launch_with_start_at_launch_on_starts_a_session(app, qapp):
+    app.settings["session"]["start_at_launch"] = True
+    app.launch()
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1)]
+    app.tray.icon.hide()
+
+
+def test_the_hotkeys_start_and_stop_the_session_and_show_and_hide_the_window(app, qapp):
+    app.window.show()
+    app.hotkeys.pressed.emit("start_stop_session")
+    assert app.running
+    app.hotkeys.pressed.emit("start_stop_session")
+    assert not app.running
+    app.hotkeys.pressed.emit("show_hide_window")
+    assert not app.window.isVisible()
+    app.hotkeys.pressed.emit("show_hide_window")
+    assert app.window.isVisible()
+
+
+def test_the_tray_drives_the_same_controls(app, qapp):
+    app.tray.start_stop.emit()
+    assert app.running
+    app.tray.lock_toggled.emit(True)
+    assert app.window.locked
+    app.tray.audio_toggled.emit(True)
+    assert app.settings["audio_file"]["enabled"] is True
+    app.tray.start_stop.emit()
+    assert not app.running
+
+
+def test_notices_that_need_words_reach_the_user_and_routine_ones_do_not(app):
+    app.notice(StreamNotice(PC_AUDIO, LISTENING, "PC audio listening"))
+    app.notice(StreamNotice(MICROPHONE, STOPPED, "Microphone stopped: recognition failed"))
+    app.notice(TranslationNotice(PAUSED, "Free translation limit reached."))
+    app.notice(SavingNotice(SAVING_MOVED, "The save folder was lost; saving goes on in Documents."))
+    assert app.messages == ["Microphone stopped: recognition failed", "Free translation limit reached.",
+                            "The save folder was lost; saving goes on in Documents."]
+
+
+def test_open_save_folder_opens_the_chosen_folder_or_else_the_default_one(app, tmp_path):
+    app.open_save_folder()
+    assert app.opened == [tmp_path / "default"] and (tmp_path / "default").is_dir()
+    assert not (tmp_path / "chosen").exists()  # a chosen folder that is gone is never made again (SF3)
+    (tmp_path / "chosen").mkdir()
+    app.open_save_folder()
+    assert app.opened[-1] == tmp_path / "chosen"
+
+
+def test_quit_stops_the_session_lets_go_of_the_hotkeys_then_finishes(app, qapp):
+    finished = []
+    app.finished.connect(lambda: finished.append(True))
+    app.start()
+    app.quit()
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("stop", 1)] and app.hotkeys.unregistered and finished == [True]

@@ -26,3 +26,11 @@ def chosen_model_on_slice():
         events += engine.accept(audio[offset : offset + step])
     finals = [e.text for e in events + engine.finish() if e.kind == FINAL]
     return [line.split("\t", 3)[3] for line in lines], finals
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    """One Qt application for every window test, on the real Windows platform (the flags are read back from it)."""
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
