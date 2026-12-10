@@ -16,12 +16,12 @@ from pathlib import Path
 from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED, SavingNotice, session_name
 from realtime_subtitles.pipeline.coordinator import TRANSLATED, Line
-from realtime_subtitles.recognition.engine import MICROPHONE
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO, SHORT_LABELS
 
 NOT_TRANSLATED_MARK = "(not translated)"
 MIN_CUE_SECONDS = 1.0  # TF4: a short phrase stays readable
-PLAIN_MARKS = {MICROPHONE: "[Mic]"}  # every other source is the PC
-PLAIN_MARK_WIDTH = len("[Mic] ")
+PLAIN_MARKS = {source: f"[{label}]" for source, label in SHORT_LABELS.items()}
+PLAIN_MARK_WIDTH = max(len(mark) for mark in PLAIN_MARKS.values()) + 1
 
 _BREAKS = re.compile(r"\s*[\r\n]+\s*")
 
@@ -47,7 +47,7 @@ class PlainTextTranscript:
 
     def write(self, line: Line) -> None:
         clock = (self._wall_start + timedelta(seconds=line.final.start)).strftime("%H:%M:%S")
-        mark = PLAIN_MARKS.get(line.final.source, "[PC]").ljust(PLAIN_MARK_WIDTH)
+        mark = PLAIN_MARKS.get(line.final.source, PLAIN_MARKS[PC_AUDIO]).ljust(PLAIN_MARK_WIDTH)
         head = f"[{clock}] {mark}"
         self._file.write(f"{head}{_one_line(line.final.text)}\n{' ' * len(head)}{_translation(line)}\n")
         self._file.flush()
@@ -77,7 +77,7 @@ class SrtTranscript:
         end = max(line.final.end - self._offset, start + MIN_CUE_SECONDS)
         original = _one_line(line.final.text)
         if line.final.source == MICROPHONE:
-            original = f"[Mic] {original}"
+            original = f"{PLAIN_MARKS[MICROPHONE]} {original}"
         self._file.write(f"{self._count}\n{_srt_time(start)} --> {_srt_time(end)}\n{original}\n{_translation(line)}\n\n")
         self._file.flush()
 

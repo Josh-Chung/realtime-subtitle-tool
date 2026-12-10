@@ -31,12 +31,10 @@ from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
 from realtime_subtitles.pipeline.session import Session, StreamPlan
 from realtime_subtitles.pipeline.stream_worker import LABELS, StreamNotice
 from realtime_subtitles.recognition import models
-from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO, SHORT_LABELS
 from realtime_subtitles.recognition.sherpa_engine import create_engines
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import TranslationNotice, Translator
-
-SHORT_LABELS = {PC_AUDIO: "PC", MICROPHONE: "Mic"}  # the source marks of TF3
 
 
 @dataclass
