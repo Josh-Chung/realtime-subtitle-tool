@@ -6,20 +6,22 @@ that could not be verified is listed but cannot be picked (B4). A key is kept
 in Windows Credential Manager, shown masked, and never travels as a setting
 (TR9); Test sends the two fixed test lines -- never speech (B1) -- off the GUI
 thread and quotes the replies. Usage is this month's count (TR7); every
-provider's hourly cost is an estimate with its assumption stated.
+provider's hourly cost is an estimate with its assumption stated, at the
+preset's price or the user's own, kept per model.
 """
 
 import threading
 import types
 from typing import Callable
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QLocale, Signal
+from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
 
 from realtime_subtitles.app.translate import translate_test_command, usage_file
 from realtime_subtitles.translation.keys import PROVIDERS, load_key, masked, save_key
 from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_SENTENCE, OUTPUT_TOKENS_PER_SENTENCE, PRESETS, PRICES,
-                                                    SENTENCES_PER_HOUR, hourly_cost)
+                                                    SENTENCES_PER_HOUR, hourly_cost, prices_with)
 from realtime_subtitles.translation.quota import FREE_CHARACTERS, MICROSOFT, WARN_SHARE, Usage
 from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText, measure
 
@@ -35,8 +37,10 @@ CLAUDE_NOTE = " With no key kept, Claude uses the Claude SDK's own sign-in."
 REGION_HELP = "Region: only for a regional Microsoft resource; leave it empty for a Global one."
 COST_NOTE = (f"Estimates assume about {SENTENCES_PER_HOUR} sentences an hour, each about {INPUT_TOKENS_PER_SENTENCE} "
              f"input and {OUTPUT_TOKENS_PER_SENTENCE} output tokens, at the prices each provider's pricing page "
-             f"listed when this version was built.")
+             f"listed when this version was built, or your own.")
 NO_KEY = "None kept"
+MAX_PRICE = 10_000.0  # $ per million tokens: far above any listed price, so only a typing slip is refused
+PRICE_DECIMALS = 4
 TESTING = "Testing..."
 
 
@@ -51,7 +55,7 @@ class TranslationPage(Page):
     def __init__(self, settings: dict, keys=None, usage: Callable[[], Usage] | None = None,
                  run_test: Callable | None = None):
         super().__init__()
-        self._values = {"models": {}, "base_url": "", "region": "", **settings["translator"]}
+        self._values = {"models": {}, "prices": {}, "base_url": "", "region": "", **settings["translator"]}
         self.keys = keys or types.SimpleNamespace(load=load_key, save=save_key)
         self._usage, self._run_test = usage or _usage, run_test or translate_test_command
         self._running, self._started = False, ()
@@ -76,6 +80,21 @@ class TranslationPage(Page):
             edit.editingFinished.connect(lambda key=key, edit=edit: self._typed(key, edit.text().strip()))
         self.region_help = HelpText(REGION_HELP)
         self.full_row(self.region_help)
+        self.input_price_edit, self.output_price_edit = QLineEdit(), QLineEdit()
+        for edit, hint in ((self.input_price_edit, "input"), (self.output_price_edit, "output")):
+            validator = QDoubleValidator(0.0, MAX_PRICE, PRICE_DECIMALS, edit)
+            validator.setLocale(QLocale.c())  # a dot, whatever the PC's language
+            validator.setNotation(QDoubleValidator.Notation.StandardNotation)
+            edit.setValidator(validator)
+            edit.setPlaceholderText(hint)
+            edit.editingFinished.connect(self._priced)
+        self.price_reset = QPushButton("Reset")
+        self.row("Price", self.input_price_edit, self.output_price_edit, self.price_reset)
+        holder = self.input_price_edit.parentWidget()
+        self._price_row = (holder, self._form.labelForField(holder), self.input_price_edit, self.output_price_edit,
+                           self.price_reset)
+        self.price_note = HelpText()
+        self.full_row(self.price_note)
         self.provider_note = HelpText()
         self.full_row(self.provider_note)
 
@@ -112,6 +131,7 @@ class TranslationPage(Page):
         self.provider_box.currentIndexChanged.connect(lambda index: self._set("provider", self.provider_box.itemData(index)))
         self.keep_button.clicked.connect(self._keep)
         self.forget_button.clicked.connect(lambda: self._save_key(""))
+        self.price_reset.clicked.connect(self._reset_price)
         self.test_button.clicked.connect(self._test)
         self._tested.connect(self._show_test)
 
@@ -135,6 +155,27 @@ class TranslationPage(Page):
                 self._set("models", models)
         elif value != self._values[key]:
             self._set(key, value)
+
+    def _priced(self) -> None:
+        """A typed price, kept for the provider's model; a field left empty keeps the preset's value."""
+        model = self._model(self._provider())
+        preset = PRICES.get(model)
+        typed = [float(edit.text()) if edit.text().strip() else (getattr(preset, side) if preset else None)
+                 for edit, side in ((self.input_price_edit, "input"), (self.output_price_edit, "output"))]
+        if not model or None in typed:  # no model yet, or the other half of a new price is still to come
+            return
+        prices = {name: paid for name, paid in self._values["prices"].items() if name != model}
+        if preset is None or tuple(typed) != (preset.input, preset.output):
+            prices[model] = typed
+        if prices != self._values["prices"]:
+            self._set("prices", prices)
+
+    def _reset_price(self) -> None:
+        model = self._model(self._provider())
+        self._set("prices", {name: paid for name, paid in self._values["prices"].items() if name != model})
+
+    def _prices(self) -> dict:
+        return prices_with(self._values["prices"])
 
     def _keep(self) -> None:
         if self.key_edit.text().strip():
@@ -198,6 +239,7 @@ class TranslationPage(Page):
             self._labels[key].setVisible(shown[key])
         self.model_edit.setPlaceholderText(PRESETS[provider].model if provider in PRESETS else "model name")
         self.region_help.say(REGION_HELP if provider == MICROSOFT else "")
+        self._show_price(provider)
         self.provider_note.say(WAITS if self._running and self._choice() != self._started else "")
         try:
             kept = self.keys.load(provider)
@@ -210,6 +252,26 @@ class TranslationPage(Page):
         self.cost_table.setText("\n".join(self._cost_line(name) for name in PROVIDERS))
         self.refresh_usage()
 
+    def _show_price(self, provider: str) -> None:
+        ai, model = provider != MICROSOFT, self._model(provider)
+        for widget in self._price_row:
+            widget.setVisible(ai)
+        price = self._prices().get(model) if model else None
+        self.input_price_edit.setText(f"{price.input:g}" if price else "")
+        self.output_price_edit.setText(f"{price.output:g}" if price else "")
+        own = model in self._values["prices"]
+        self.price_reset.setEnabled(own)
+        if not ai or not model:
+            note = ""
+        elif own:
+            note = f"Your own price for {model}, in US dollars per million tokens: input, then output."
+        elif price is not None:
+            note = f"US dollars per million tokens for {model}, input then output: {price.source}."
+        else:
+            note = (f"No price is known for {model}: enter it from the provider's pricing page, in US dollars "
+                    f"per million tokens (input, then output).")
+        self.price_note.say(note)
+
     def _typed_model(self, provider: str) -> str:
         return self._values["models"].get(provider, "")
 
@@ -220,7 +282,8 @@ class TranslationPage(Page):
         label = PROVIDERS[provider]
         if provider == MICROSOFT:
             return f"{label}: free, up to {FREE_CHARACTERS:,} characters a month"
-        model, cost = self._model(provider), hourly_cost(self._model(provider))
+        model = self._model(provider)
+        cost = hourly_cost(model, self._prices())
         if cost is None:
             return f"{label}: no price known" + (f" for {model}" if model else "")
         return f"{label} ({model}): about ${cost:.3f} an hour"
@@ -241,7 +304,7 @@ class TranslationPage(Page):
                                    if near else [])
             return
         line = f"{counts['input_tokens']:,} input and {counts['output_tokens']:,} output tokens"
-        price = PRICES.get(self._model(provider))
+        price = self._prices().get(self._model(provider))
         if price is not None:
             cost = (counts["input_tokens"] * price.input + counts["output_tokens"] * price.output) / 1_000_000
             line += f", about ${cost:.2f}"

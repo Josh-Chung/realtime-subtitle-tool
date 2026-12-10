@@ -25,6 +25,11 @@ base_url = ""
 # Each AI provider's own model, by provider (TR5): one not listed uses its
 # verified preset, so a model typed for one provider never reaches another
 
+[translator.prices]
+# The user's own prices, by model: [input, output] US dollars per million
+# tokens (TR7). A model not listed uses its preset's price, read from the
+# provider's pricing page at build time (translation/presets.py)
+
 [sources]
 # Both sources start with a session (CA1, SE2)
 pc_audio = true

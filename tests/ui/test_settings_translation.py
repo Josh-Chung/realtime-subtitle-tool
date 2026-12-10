@@ -186,3 +186,67 @@ def test_a_provider_changed_mid_session_waits_for_the_next_session(make):
     page.set_running(True)
     page.provider_box.setCurrentIndex(page.provider_box.findData("deepseek"))
     assert not page.provider_note.isHidden() and NEXT_SESSION in page.provider_note.text()
+
+
+# --- Each AI preset's price, editable by the user (TR7) ------------------------------------------
+
+from realtime_subtitles.translation.presets import PRICES, prices_with  # noqa: E402
+
+
+def test_an_ai_provider_shows_its_preset_price_and_where_it_was_read_and_microsoft_shows_none(make):
+    page = make(provider="deepseek")
+    price = PRICES[PRESETS["deepseek"].model]
+    assert (page.input_price_edit.text(), page.output_price_edit.text()) == (f"{price.input:g}", f"{price.output:g}")
+    assert "read 2026-12-10" in page.price_note.text() and not page.price_reset.isEnabled()
+    page.provider_box.setCurrentIndex(page.provider_box.findData("microsoft"))
+    assert page.input_price_edit.isHidden() and page.price_note.text() == ""
+
+
+def test_a_typed_price_is_kept_for_that_model_and_every_cost_uses_it(make):
+    page = make(provider="deepseek")
+    model = PRESETS["deepseek"].model
+    page.input_price_edit.setText("2")
+    page.input_price_edit.editingFinished.emit()
+    assert page.changes == [("translator", "prices", {model: [2.0, PRICES[model].output]})]
+    assert "Your own price" in page.price_note.text() and page.price_reset.isEnabled()
+    Usage(page.usage_path).add("deepseek", ProviderReply("x", input_tokens=1_000_000, output_tokens=0))
+    page.refresh_usage()
+    assert "$2.00" in page.usage_line.text()
+    hourly = 600 * (200 * 2.0 + 30 * PRICES[model].output) / 1_000_000
+    assert f"about ${hourly:.3f} an hour" in page.cost_table.text()
+
+
+def test_reset_returns_to_the_preset_s_price(make):
+    page = make(provider="deepseek")
+    page.output_price_edit.setText("9.5")
+    page.output_price_edit.editingFinished.emit()
+    page.price_reset.click()
+    assert page.changes[-1] == ("translator", "prices", {})
+    assert page.output_price_edit.text() == f"{PRICES[PRESETS['deepseek'].model].output:g}"
+
+
+def test_a_model_with_no_known_price_asks_for_one_and_then_has_an_estimate(make):
+    page = make(provider="custom")
+    page.model_edit.setText("local-model")
+    page.model_edit.editingFinished.emit()
+    assert page.input_price_edit.text() == "" and "pricing page" in page.price_note.text()
+    assert "no price known for local-model" in page.cost_table.text()
+    page.input_price_edit.setText("0.5")
+    page.output_price_edit.setText("1.5")
+    page.output_price_edit.editingFinished.emit()
+    assert page.changes[-1] == ("translator", "prices", {"local-model": [0.5, 1.5]})
+    assert "Custom (OpenAI-compatible) (local-model): about $" in page.cost_table.text()
+
+
+def test_the_user_s_prices_stand_over_the_presets_and_name_their_source():
+    model = PRESETS["deepseek"].model
+    prices = prices_with({model: [2.0, 3.0], "local-model": [0.5, 1.5]})
+    assert prices[model][:2] == (2.0, 3.0) and "own price" in prices[model].source
+    assert prices["local-model"][:2] == (0.5, 1.5) and prices[PRESETS["claude"].model] == PRICES[PRESETS["claude"].model]
+
+
+def test_typing_the_preset_s_own_price_keeps_nothing(make):
+    page = make(provider="deepseek")
+    page.input_price_edit.setText(f"{PRICES[PRESETS['deepseek'].model].input:g}")
+    page.input_price_edit.editingFinished.emit()
+    assert page.changes == [] and not page.price_reset.isEnabled()  # a later preset update still reaches the user
