@@ -5,14 +5,15 @@ your microphone hears: each line in the language it was spoken, with its
 translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
-> **Status: early build -- not usable yet.** The specification, the default
-> settings, the project setup, milestone M1 (capture, recognition and a
-> packaged app that decodes a test recording), milestone M2 (the PC test
-> chose the recognition model), milestone M3 (the live pipeline, run from
-> the command line with `--session`) and milestone M4 (translation) are done;
-> the app is built through six milestones (see [Roadmap](#roadmap)). Everything
-> below describes what version 1 will do; the window and saved files are still
-> to come.
+> **Status: works from source; no installer yet.** The specification, the
+> default settings, the project setup, milestone M1 (capture, recognition and
+> a packaged app that decodes a test recording), milestone M2 (the PC test
+> chose the recognition model), milestone M3 (the live pipeline), milestone M4
+> (translation) and milestone M5 (the subtitle window, tray, settings and
+> saved files) are done; the app is built through six milestones (see
+> [Roadmap](#roadmap)). Everything below describes what version 1 will do;
+> the installer, the first-run model download and Test my PC are still to
+> come.
 
 ## What it will do
 
@@ -68,7 +69,7 @@ tested rule during the build:
 | M2 | PC test: the recognition model chosen on real hardware | Done (2026-12-10) |
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
-| M5 | Subtitle window, tray, settings and saved files | Not started |
+| M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
 | M6 | Release: installer, first-run model download, Test my PC | Not started |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
