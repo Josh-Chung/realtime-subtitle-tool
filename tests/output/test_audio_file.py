@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 
 from realtime_subtitles.output import audio_file
-from realtime_subtitles.output.audio_file import (CEILING, KNEE, LAG_SECONDS, MIN_FREE_BYTES, MIX_GAIN, RATE,
-                                                  START_DELAY_SAMPLES, AudioFile, Mixer, limit)
+from realtime_subtitles.output.audio_file import (CEILING, LAG_SECONDS, MIN_FREE_BYTES, RATE, START_DELAY_SAMPLES,
+                                                  AudioFile, Mixer, limit)
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 
@@ -44,7 +44,7 @@ def test_a_stretch_no_source_delivered_is_silence_so_the_mix_keeps_the_session_s
     mixer.add(2 * RATE, np.ones(RATE // 2, dtype=np.float32) * 0.25)
     out = mixer.take(3 * RATE)
     assert out.size == 3 * RATE and mixer.position == 3 * RATE
-    assert not out[:2 * RATE].any() and np.allclose(out[2 * RATE:2 * RATE + RATE // 2], 0.25 * MIX_GAIN)
+    assert not out[:2 * RATE].any() and np.allclose(out[2 * RATE:2 * RATE + RATE // 2], 0.25)
     assert not out[2 * RATE + RATE // 2:].any()
 
 
@@ -53,9 +53,9 @@ def test_both_sources_are_mixed_at_their_own_positions_and_the_rest_waits_its_tu
     mixer.add(0, np.full(RATE, 0.25, dtype=np.float32))
     mixer.add(RATE // 2, np.full(RATE, 0.125, dtype=np.float32))
     first = mixer.take(RATE)
-    assert np.allclose(first[:RATE // 2], 0.25 * MIX_GAIN) and np.allclose(first[RATE // 2:], 0.375 * MIX_GAIN)
+    assert np.allclose(first[:RATE // 2], 0.25) and np.allclose(first[RATE // 2:], 0.375)
     assert mixer.furthest == RATE + RATE // 2
-    assert np.allclose(mixer.take(RATE + RATE // 2), 0.125 * MIX_GAIN)  # the microphone's second half, kept until now
+    assert np.allclose(mixer.take(RATE + RATE // 2), 0.125)  # the microphone's second half, kept until now
 
 
 def test_audio_arriving_after_its_time_was_written_is_left_out():
@@ -63,7 +63,7 @@ def test_audio_arriving_after_its_time_was_written_is_left_out():
     mixer.take(RATE)
     mixer.add(RATE // 2, np.full(RATE, 0.5, dtype=np.float32))  # half of it is too late
     out = mixer.take(2 * RATE)
-    assert out.size == RATE and np.allclose(out[:RATE // 2], 0.5 * MIX_GAIN) and not out[RATE // 2:].any()
+    assert out.size == RATE and np.allclose(out[:RATE // 2], 0.5) and not out[RATE // 2:].any()
 
 
 def test_two_full_scale_sources_never_mix_past_full_scale():
@@ -71,16 +71,6 @@ def test_two_full_scale_sources_never_mix_past_full_scale():
     mixer.add(0, np.ones(RATE, dtype=np.float32))  # the PC audio
     mixer.add(0, np.ones(RATE, dtype=np.float32))  # the microphone
     assert np.abs(mixer.take(RATE)).max() <= CEILING < 1.0
-
-
-def test_a_loud_video_and_a_voice_mix_with_headroom_so_the_limiter_stays_out_of_it():
-    video, voice = tone(1.0, level=0.89), tone(1.0, level=0.4, hertz=220.0)  # about -1 dBFS and -8 dBFS
-    mixer = Mixer()
-    mixer.add(0, video.copy())
-    mixer.add(0, voice.copy())
-    mixed = mixer.take(RATE)
-    assert np.abs(mixed).max() <= KNEE  # the limiter's bending would roughen every loud passage
-    assert np.allclose(mixed, (video + voice) * MIX_GAIN, atol=1e-6)  # one fixed gain, nothing else
 
 
 def test_ordinary_levels_pass_the_limiter_unchanged():
@@ -173,19 +163,6 @@ def test_two_full_scale_sources_do_not_clip_in_the_file_either(tmp_path):
         audio.write_ready()
     audio.close()
     assert np.abs(decode(tmp_path / "2026-12-08_14-03.mp3")).max() <= 1.0
-
-
-@needs_ffmpeg
-def test_a_loud_video_leaves_headroom_in_the_file_too(tmp_path):
-    clock = Clock()
-    audio = open_file(tmp_path, tmp_path / "default", [], clock)
-    for index in range(6):
-        audio.add(PC_AUDIO, index * RATE // 2, tone(0.5, level=0.89))
-        audio.add(MICROPHONE, index * RATE // 2, tone(0.5, level=0.4, hertz=220.0))
-        clock.now += 0.5
-        audio.write_ready()
-    audio.close()
-    assert np.abs(decode(tmp_path / "2026-12-08_14-03.mp3")).max() < 0.8  # MP3's overshoot stays far from full scale
 
 
 def test_audio_is_written_and_flushed_every_write_while_it_lags_the_clock_by_one_second(tmp_path):
