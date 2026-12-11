@@ -11,13 +11,18 @@ devices change (audio/host.py) the device is opened again at once, and a
 missing one is looked for every quarter second, so it resumes within about
 a second of returning. Every notice is logged, without text (B1).
 
-Recognition: 480 ms chunks go to the engine (RE2). Each line is cleaned of
+Recognition: 480 ms chunks go to the engine (RE2). Lines are one sentence
+each while that setting is on, and a switch applies at the end of the line in
+progress (docs/one-sentence-per-line.md). Each line is cleaned of
 stumble repeats and fillers while that setting is on, and a final left empty
 is dropped (docs/repeated-word-cleanup.md). Past 3 seconds of backlog the
 stream shows a falling-behind mark and drops partials until it catches up
 (RE7). A failing recognizer stops its own stream only (CA1).
 
 Everything leaves through one queue: RecognitionEvents and StreamNotices.
+While audio saving is on, the session's audio file (output/audio_file.py)
+gets the same 16 kHz audio the recognizer hears, silence included, each
+piece at its place on the session's clock (AF2, AF3).
 """
 
 import queue
@@ -33,6 +38,7 @@ from realtime_subtitles.audio.devices import LOOPBACK, DeviceMissing
 from realtime_subtitles.audio.host import DevicesChanged
 from realtime_subtitles.audio.watchdog import silence_frames_needed
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.pipeline.sentence_lines import SentenceLines
 from realtime_subtitles.pipeline.stumbles import remove_stumbles
 from realtime_subtitles.recognition.backlog import AudioBacklog
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PARTIAL, PC_AUDIO, Engine, RecognitionEvent
@@ -81,29 +87,41 @@ class StreamWorker:
     """Listens to one source from start() to stop()."""
 
     def __init__(self, source: str, open_device, engine: Engine, out: queue.Queue,
-                 input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS):
+                 input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS, tap=None,
+                 one_sentence: bool = True):
         self._source = source
         self._open_device = open_device  # () -> an open CaptureStream; raises DeviceMissing or OSError
-        self._engine = engine
+        self._engine = SentenceLines(engine, one_sentence)  # one sentence per line (docs/one-sentence-per-line.md)
         self._out = out
         self._input_channel = input_channel
         self._clean_up = clean_up
         self._retry_seconds = retry_seconds
+        self._tap = tap  # the session's audio file, or None: tap.add(source, position, samples)
         self._backlog = AudioBacklog(RECOGNIZER_RATE)
         self._stopping = threading.Event()
         self._threads: list[threading.Thread] = []
         self._state = ""
         self._session_start = 0.0
+        self._joined_at = 0.0
 
-    def start(self, session_start: float) -> None:
-        """Start listening; times count from session_start, a time.monotonic() reading."""
+    def start(self, session_start: float, joined_at: float = 0.0) -> None:
+        """Start listening; times count from session_start, a time.monotonic() reading.
+
+        A source switched on mid-session joins at joined_at seconds: its engine
+        hears only what comes after, never silence for the time before, and its
+        events are moved onto the session's clock."""
         self._session_start = session_start
+        self._joined_at = joined_at
         self._threads = [
             threading.Thread(target=self._capture, name=f"capture-{self._source}", daemon=True),
             threading.Thread(target=self._recognize, name=f"recognize-{self._source}", daemon=True),
         ]
         for thread in self._threads:
             thread.start()
+
+    def set_one_sentence(self, on: bool) -> None:
+        """The user's switch, from any thread: it applies at the end of the line in progress."""
+        self._engine.choose(on)
 
     def stop(self) -> None:
         """Release the device, recognize what is left, close the open sentence (SE3)."""
@@ -137,21 +155,26 @@ class StreamWorker:
     def _retry_delay(self) -> float:
         return MISSING_RETRY_SECONDS if self._state == DISCONNECTED else self._retry_seconds
 
-    def _put_silence(self, count: int) -> int:
-        if count <= 0:
-            return 0
-        self._backlog.put(np.zeros(count, dtype=np.float32))
-        return count
+    def _put(self, samples: np.ndarray, position: int) -> int:
+        """Hand on audio that starts at position on the session's clock; returns how many samples."""
+        self._backlog.put(samples)
+        if self._tap is not None:
+            self._tap.add(self._source, position, samples)
+        return samples.size
+
+    def _put_silence(self, count: int, position: int) -> int:
+        return self._put(np.zeros(count, dtype=np.float32), position) if count > 0 else 0
 
     def _capture(self) -> None:
-        written = 0  # 16 kHz samples given to the backlog since the session started
+        written = round(self._joined_at * RECOGNIZER_RATE)  # 16 kHz samples, counted on the session's clock
         stream, resampler, retry_at = None, None, 0.0
+        heard_at = 0.0  # session time of the device's last packet, for the watchdog (CA4)
         after_change = False  # Windows' devices changed since this stream last had its device
         try:
             while not self._stopping.is_set():
                 elapsed = time.monotonic() - self._session_start
                 if stream is None:
-                    written += self._put_silence(round(elapsed * RECOGNIZER_RATE) - written)
+                    written += self._put_silence(round(elapsed * RECOGNIZER_RATE) - written, written)
                     if time.monotonic() >= retry_at:
                         stream = self._open(after_change)
                         if stream is not None:
@@ -173,13 +196,13 @@ class StreamWorker:
                     retry_at = time.monotonic() + self._retry_seconds
                     continue
                 if frames.size:
+                    heard_at = elapsed
                     choice = ALL_CHANNELS if stream.device.kind == LOOPBACK else self._input_channel
-                    mono = resampler.process(to_mono(frames, stream.device.channels, choice))
-                    self._backlog.put(mono)
-                    written += mono.size
+                    written += self._put(resampler.process(to_mono(frames, stream.device.channels, choice)), written)
                     continue
                 if stream.device.kind == LOOPBACK:  # nothing plays: feed silence (CA4)
-                    written += self._put_silence(silence_frames_needed(elapsed, written, RECOGNIZER_RATE))
+                    needed = silence_frames_needed(elapsed, written, RECOGNIZER_RATE, elapsed - heard_at)
+                    written += self._put_silence(needed, written)
                 self._stopping.wait(POLL_SECONDS)
         finally:
             if stream is not None:
@@ -209,4 +232,6 @@ class StreamWorker:
                 continue
             text = remove_stumbles(event.text) if self._clean_up else event.text
             if text:
+                if self._joined_at:
+                    event = replace(event, start=event.start + self._joined_at, end=event.end + self._joined_at)
                 self._out.put(event if text == event.text else replace(event, text=text))

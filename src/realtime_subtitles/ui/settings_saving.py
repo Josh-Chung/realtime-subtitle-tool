@@ -1,0 +1,131 @@
+"""The settings window's Saving page: the transcript, the audio file and the save folder (TF1-TF4, AF1-AF2, SF1-SF2).
+
+Both kinds of saving are off by default. A session reads the switches and
+the folder at Start (SE2), so a switch turned on -- or a folder changed --
+during a session says it applies from the next session; a switch turned
+off acts at once and says nothing. A file closed mid-session is not opened
+again, so a switch turned back on also waits for the next session.
+"""
+
+from pathlib import Path
+from typing import Callable
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFontMetrics
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QLabel, QPushButton
+
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.output.save_folder import in_onedrive, resolve
+from realtime_subtitles.ui.settings_parts import HelpText, Page, WarningText, measure, settings_font
+
+NEXT_SESSION = "applies from the next session"
+WAITS = f"This {NEXT_SESSION}, so each session's files share one clock."
+SRT_NOTE = ("SRT times line up exactly with this session's audio file. With any other recording they line up only "
+            "if it started with the session; otherwise shift them in your player.")
+CONSENT_NOTE = "Recording other people can need their consent where you live."
+HEADPHONES_NOTE = ("With speakers, the microphone hears the PC audio too, so the file holds it twice, slightly "
+                   "delayed; headphones avoid that.")
+ONEDRIVE_WARNING = ("This folder is inside OneDrive, which uploads what is saved there. Choose a local folder to "
+                    "keep transcripts and audio on this PC.")
+FILES = {"transcript": "transcript", "audio_file": "audio"}  # the setting's section -> the file it opens
+
+
+def _ask_folder(current: str) -> str | None:
+    folder = QFileDialog.getExistingDirectory(None, "Choose the save folder", current)
+    return folder or None
+
+
+class SavingPage(Page):
+    title = "Saving"
+
+    def __init__(self, settings: dict, pick_folder: Callable[[str], str | None] | None = None):
+        super().__init__()
+        self._values = {section: dict(settings[section]) for section in ("transcript", "audio_file", "save_folder")}
+        self._pick_folder = pick_folder or _ask_folder
+        self._running = False
+        self._open_files: set[str] = set()  # the sections whose file the running session is writing
+        self._started_folder = ""
+
+        self.group("Transcript")
+        self.transcript_box = QCheckBox("Save a transcript of each session")
+        self.full_row(self.transcript_box)
+        self.transcript_note = HelpText()
+        self.full_row(self.transcript_note)
+        self.plain_text_box, self.srt_box = QCheckBox("Plain text (.txt)"), QCheckBox("Subtitles (.srt)")
+        self.row("Formats", self.plain_text_box, self.srt_box)
+        self.srt_note = HelpText(SRT_NOTE)
+        self.full_row(self.srt_note)
+
+        self.group("Audio")
+        self.audio_box = QCheckBox("Save the session's audio as MP3, both sources mixed")
+        self.full_row(self.audio_box)
+        self.audio_note = HelpText()
+        self.full_row(self.audio_note)
+        self.consent_note, self.headphones_note = HelpText(CONSENT_NOTE), HelpText(HEADPHONES_NOTE)
+        self.full_row(self.consent_note)
+        self.full_row(self.headphones_note)
+
+        self.group("Folder")
+        self.folder_path = QLabel()  # one line: a long path is shortened in the middle, whole in its tooltip
+        self.row("Save folder", self.folder_path)
+        self.browse_button, self.default_button = QPushButton("Browse..."), QPushButton("Default folder")
+        self.row("", self.browse_button, self.default_button)
+        self.folder_note = HelpText()
+        self.full_row(self.folder_note)
+        self.onedrive_warning = WarningText()
+        self.full_row(self.onedrive_warning)
+
+        self._show()
+        self.transcript_box.toggled.connect(lambda on: self._set("transcript", "enabled", on))
+        self.plain_text_box.toggled.connect(lambda on: self._set("transcript", "plain_text", on))
+        self.srt_box.toggled.connect(lambda on: self._set("transcript", "srt", on))
+        self.audio_box.toggled.connect(lambda on: self._set("audio_file", "enabled", on))
+        self.browse_button.clicked.connect(self._browse)
+        self.default_button.clicked.connect(lambda: self._set("save_folder", "path", load_defaults()["save_folder"]["path"]))
+
+    def _browse(self) -> None:
+        folder = self._pick_folder(str(resolve(self._values["save_folder"]["path"])))
+        if folder is not None:
+            self._set("save_folder", "path", folder)
+
+    def _set(self, section: str, key: str, value) -> None:
+        self._take(section, key, value)
+        self.changed.emit(section, key, value)
+
+    def _take(self, section: str, key: str, value) -> None:
+        self._values[section][key] = value
+        if key == "enabled" and not value:
+            self._open_files.discard(section)  # closed at once; not opened again this session
+        self._show()
+
+    def reflect(self, section: str, key: str, value) -> None:
+        if section in self._values:
+            self._take(section, key, value)
+
+    def set_running(self, running: bool) -> None:
+        self._running = running
+        self._open_files = {section for section in FILES if running and self._values[section]["enabled"]}
+        self._started_folder = self._values["save_folder"]["path"]
+        self._show()
+
+    def _show(self) -> None:
+        """Every control shows the settings as they are now, without saying anything back."""
+        transcript, audio = self._values["transcript"], self._values["audio_file"]
+        boxes = ((self.transcript_box, transcript["enabled"]), (self.plain_text_box, transcript["plain_text"]),
+                 (self.srt_box, transcript["srt"]), (self.audio_box, audio["enabled"]))
+        for box, on in boxes:
+            box.blockSignals(True)
+            box.setChecked(bool(on))
+            box.blockSignals(False)
+        self.plain_text_box.setEnabled(bool(transcript["enabled"]))
+        self.srt_box.setEnabled(bool(transcript["enabled"]))
+        for section, note in (("transcript", self.transcript_note), ("audio_file", self.audio_note)):
+            waits = self._running and self._values[section]["enabled"] and section not in self._open_files
+            note.say(WAITS if waits else "")
+        folder = self._values["save_folder"]["path"]
+        whole = str(resolve(folder))
+        shown = QFontMetrics(settings_font("body")).elidedText(whole, Qt.TextElideMode.ElideMiddle, measure() // 2)
+        self.folder_path.setText(whole if shown == whole else shown)
+        self.folder_path.setToolTip(whole)
+        self.folder_note.say(WAITS if self._running and folder != self._started_folder else "")
+        self.onedrive_warning.say([ONEDRIVE_WARNING] if in_onedrive(Path(resolve(folder))) else [])

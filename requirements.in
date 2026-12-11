@@ -17,3 +17,11 @@ httpx2
 keyring
 anthropic
 openai
+
+# M5: the subtitle window, tray and settings -- Qt Core, GUI and Widgets only
+# (PySide6-Essentials, LGPL-3.0; never the full PySide6 bundle, MEMORY.md)
+PySide6-Essentials
+
+# M5: the session's audio file -- MP3 through LAME (AF2), LGPL-3.0, in its own
+# replaceable .pyd (PK4, MEMORY.md)
+lameenc

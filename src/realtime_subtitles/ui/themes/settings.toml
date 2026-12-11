@@ -1,0 +1,7 @@
+# The settings window: one dark, warm look whatever the subtitle theme.
+surface_settings = "plum_16"
+surface_control = "plum_22"
+text_settings = "parchment_91"
+text_help = "parchment_72"
+accent_control = "parchment_80"
+text_on_accent = "plum_12"

@@ -26,6 +26,8 @@ CASES = [
     ("a short PC line repeated whole", mic("好的"), [pc("好的", 10.0)], "", True),
     # around the edges of the rule
     ("one word heard differently is still a near repeat", mic("我们今天讨论一下这个项目的进步"), [pc(LONG_PC_LINE, 10.0)], "", True),
+    ("a third of a short echo heard differently is still a repeat", mic("我们明天讨论两下那个项目之速度"), [pc(LONG_PC_LINE, 10.0)], "", True),
+    ("over half of it heard differently is a line of its own", mic("你他明天讨论两下那个项目之速度"), [pc(LONG_PC_LINE, 10.0)], "", False),
     ("case and punctuation do not count", mic("so the next step is to ship"), [pc("So, the next step is to ship!", 10.0)], "", True),
     ("a PC final older than the window", mic(LONG_PC_LINE, end=16.0), [pc(LONG_PC_LINE, 10.0)], "", False),
     ("a PC final just inside the window", mic(LONG_PC_LINE, end=14.9), [pc(LONG_PC_LINE, 10.0)], "", True),
@@ -33,6 +35,8 @@ CASES = [
     ("a short final that is only part of the open sentence", mic("ship the build"), [], "so the next step is to ship the build", False),
     ("a short final matching the whole open sentence", mic("对对对"), [], "对对对", True),
     ("no PC text at all", mic(LONG_PC_LINE), [], "", False),
+    ("a sentence the PC lines cut at a comma", mic("我们今天讨论一下这个项目的进度，然后决定下一步怎么做"),
+     [pc("我们今天讨论一下这个项目的进度，", 9.0), pc("然后决定下一步怎么做。", 10.0)], "", True),
 ]
 
 

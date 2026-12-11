@@ -1,0 +1,95 @@
+"""The desktop app's wiring: files only while saving is on (TF1, SE2), a clear word when the model is missing."""
+
+import copy
+import queue
+
+import pytest
+
+from realtime_subtitles.app import gui, main
+from realtime_subtitles.app.gui import SpeechModel, open_sinks
+from realtime_subtitles.infra.settings import load_defaults
+
+
+@pytest.fixture
+def settings(tmp_path):
+    chosen = copy.deepcopy(load_defaults())
+    chosen["save_folder"]["path"] = str(tmp_path / "chosen")
+    (tmp_path / "chosen").mkdir()
+    return chosen
+
+
+def test_with_transcript_saving_off_a_session_opens_no_file(settings, tmp_path):
+    assert open_sinks(settings, print, tmp_path / "default") == {}
+    assert list((tmp_path / "chosen").iterdir()) == [] and not (tmp_path / "default").exists()
+
+
+def test_with_transcript_saving_on_its_files_open_in_the_chosen_folder(settings, tmp_path):
+    settings["transcript"].update(enabled=True, plain_text=True, srt=True)
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    sinks["transcript"].close()
+    assert list(sinks) == ["transcript"]
+    assert sorted(path.suffix for path in (tmp_path / "chosen").iterdir()) == [".srt", ".txt"]
+
+
+def test_with_audio_saving_on_its_file_opens_in_the_chosen_folder(settings, tmp_path):
+    settings["audio_file"]["enabled"] = True
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    sinks["audio"].close()
+    assert list(sinks) == ["audio"] and [path.suffix for path in (tmp_path / "chosen").iterdir()] == [".mp3"]
+
+
+def test_one_session_s_transcript_and_audio_files_share_one_name(settings, tmp_path):
+    settings["transcript"].update(enabled=True, plain_text=True, srt=True)
+    settings["audio_file"]["enabled"] = True
+    (tmp_path / "chosen" / "earlier.txt").write_text("", encoding="utf-8")  # another file, not this session's
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    for sink in sinks.values():
+        sink.close()
+    names = {path.stem for path in (tmp_path / "chosen").iterdir() if path.name != "earlier.txt"}
+    assert len(names) == 1 and len(list((tmp_path / "chosen").iterdir())) == 4  # .txt, .srt and .mp3 under one name
+
+
+def test_audio_saving_on_with_transcript_saving_off_opens_only_the_audio_file(settings, tmp_path):
+    settings["transcript"]["enabled"] = False
+    settings["audio_file"]["enabled"] = True
+    sinks = open_sinks(settings, print, tmp_path / "default")
+    sinks["audio"].close()
+    assert list(sinks) == ["audio"]
+
+
+def test_a_missing_speech_model_is_named_and_nothing_is_loaded(monkeypatch, tmp_path):
+    monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path))
+    told = []
+    with pytest.raises(FileNotFoundError, match="speech model"):
+        SpeechModel().ready(told.append)
+    assert told == []
+
+
+def test_the_program_with_no_command_opens_the_app(monkeypatch):
+    opened = []
+    monkeypatch.setattr(gui, "run_app", lambda: opened.append(True) or 0)
+    assert main.main([]) == 0 and opened == [True]
+
+
+def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and_base_url(settings, monkeypatch, tmp_path):
+    asked = []
+    from realtime_subtitles.app import translate
+
+    monkeypatch.setattr(translate, "chosen_provider", lambda *choice: asked.append(choice) or (None, "No key."))
+    monkeypatch.setattr(gui, "LiveSession", lambda *args, **kwargs: None)
+
+    class Ready:
+        def ready(self, tell):
+            return None
+
+    settings["translator"].update(provider="custom", models={"custom": "local-model", "openai": "another-model"},
+                                  base_url="http://localhost:11434/v1", region="")
+    told = []
+    gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, told.append)
+    assert asked == [("custom", "local-model", "", "http://localhost:11434/v1")]
+    assert told == ["No key. Original subtitles continue without translation."]
+
+
+def test_the_defaults_name_no_model_region_or_base_url_so_each_preset_s_own_is_used():
+    translator = load_defaults()["translator"]
+    assert (translator["models"], translator["region"], translator["base_url"]) == ({}, "", "")

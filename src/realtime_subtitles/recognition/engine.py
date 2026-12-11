@@ -15,6 +15,7 @@ FINAL = "final"  # the fixed text of one sentence, closed at a pause
 
 PC_AUDIO = "pc_audio"
 MICROPHONE = "microphone"
+SHORT_LABELS = {PC_AUDIO: "PC", MICROPHONE: "Mic"}  # the source marks: window, transcript, CLI (TF3, DI3)
 
 CHUNK_SECONDS = 0.48  # audio fed to a recognizer at a time: 480-960 ms, not 160 ms (RE2)
 

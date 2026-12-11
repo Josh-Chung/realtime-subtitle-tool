@@ -82,3 +82,11 @@ def hourly_cost(model: str, prices: dict[str, Price] = PRICES) -> float | None:
         return None
     tokens = SENTENCES_PER_HOUR / 1_000_000
     return tokens * (INPUT_TOKENS_PER_SENTENCE * price.input + OUTPUT_TOKENS_PER_SENTENCE * price.output)
+
+
+OWN_PRICE = "your own price, entered in Settings"
+
+
+def prices_with(chosen: dict[str, list[float]]) -> dict[str, Price]:
+    """The preset prices with the user's own on top (TR7); chosen: model -> [input, output] $ per million tokens."""
+    return {**PRICES, **{model: Price(float(paid[0]), float(paid[1]), OWN_PRICE) for model, paid in chosen.items()}}

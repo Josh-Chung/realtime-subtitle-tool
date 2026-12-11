@@ -52,6 +52,14 @@ def test_a_device_opens_shared_at_its_own_rate_and_channels():
     assert request.get("stream_callback") is None  # blocking reads, never callbacks (D1)
 
 
+def test_the_stream_holds_enough_sound_for_a_reader_that_comes_back_late():
+    # The reader's 10 ms wait takes 15-24 ms on Windows (measured 2026-12-11), more on a busy PC;
+    # PortAudio's own choice held only 22 ms, so sound was lost between reads: a tick in the file.
+    audio = FakeAudio()
+    capture.CaptureStream(audio, INTERFACE)
+    assert audio.opened[0].get("frames_per_buffer", 0) >= 0.2 * 48000
+
+
 def test_reading_returns_the_frames_that_are_ready():
     stream = capture.CaptureStream(FakeAudio(available=4), INTERFACE)
     assert np.array_equal(stream.read_ready(), np.arange(8, dtype=np.float32))

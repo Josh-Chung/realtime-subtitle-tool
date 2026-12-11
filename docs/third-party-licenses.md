@@ -34,15 +34,18 @@ pin the exact versions; when a version changes, re-check its row.
 | openai | 3.66.0 | Apache-2.0 (PyPI, read 2026-12-10) | OpenAI-compatible connector (TR5), OpenAI's official SDK |
 | opentelemetry-api | 1.46.1 | Apache-2.0 (PyPI, read 2026-12-10) | Needed by anthropic: the tracing interface only, which does nothing without the separate OpenTelemetry SDK; that SDK is not installed, so nothing is traced or sent (B1) |
 | PyAudioWPatch | 0.2.12.9 | Apache-2.0 | WASAPI capture, loopback included. PortAudio is compiled into its `_portaudiowpatch.cp312-win_amd64.pyd` (see the next table) |
+| PySide6-Essentials | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) (PyPI, re-read 2026-12-10) | Essentials only (Qt Core, GUI, Widgets). PySide6-Addons, -WebEngine and -Pdf are left out: Qt states some add-on modules are GPL-only, which would force GPL on the app (https://www.qt.io/licensing/open-source-lgpl-obligations). LGPL duties: ship the license text, offer the source, keep the libraries as replaceable files (PK4) |
 | pydantic | 2.14.4 | MIT (PyPI, read 2026-12-10) | Needed by anthropic and openai |
 | pydantic-core | 2.50.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause (PyPI, read 2026-12-10) | Needed by keyring on Windows (also a development tool's dependency, below) |
 | sherpa-onnx | 2.0.4 | Apache-2.0 | Recognition |
 | sherpa-onnx-core | 2.0.4 | Apache-2.0 | Native core of sherpa-onnx |
+| shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) (PyPI, re-read 2026-12-10) | Required by PySide6-Essentials |
 | sniffio | 1.3.1 | MIT OR Apache-2.0 (PyPI, read 2026-12-10) | Needed by anthropic and openai |
 | truststore | 0.10.5 | MIT (PyPI, read 2026-12-10) | Needed by httpx2: TLS checks use the Windows certificate store |
 | typing-extensions | 4.16.0 | PSF-2.0 (PyPI, read 2026-12-10) | Needed by pydantic, anthropic and openai |
 | typing-inspection | 0.4.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
+| lameenc | 1.9.0 | LGPL-3.0-or-later (PyPI and the repository's LICENSE, read 2026-12-10) | The MP3 encoder (AF2, PK4), Josh's choice on 2026-12-10. It builds LAME into its one `.pyd` module, which stays a separate, replaceable file in the one-folder build. LAME is "licensed under the LGPL" (https://lame.sourceforge.io/, no version number given; read 2026-12-10); lameenc's `CMakeLists.txt` on main fetches LAME 4.0 (SHA-256 pinned there). LAME's own decoder, mpglib, is GPL (https://lame.sourceforge.io/license.txt): lameenc builds without it (`--disable-decoder`; on Windows `patch-lame.cmake` removes the mpglib sources and `HAVE_MPGLIB`, and LAME 4.0 no longer ships them), read 2026-12-10; the M6 notices check confirms it in the shipped module |
 
 ## Shipped components that are not pip packages
 
@@ -51,14 +54,11 @@ pin the exact versions; when a version changes, re-check its row.
 | Python | 3.12.10 | PSF-2.0 | winget package `Python.Python.3.12`, publisher Python Software Foundation; https://docs.python.org/3/license.html |
 | PyInstaller bootloader | 6.22.3 | GPL-2.0-or-later with an exception that allows any license for the programs it builds | PyPI |
 | PortAudio | v19, commit `8b6d16f` (inside PyAudioWPatch 0.2.12.9) | MIT-style PortAudio license (Copyright (c) 1999-2006 Ross Bencina and Phil Burk) | https://raw.githubusercontent.com/PortAudio/portaudio/master/LICENSE.txt; the commit is named in PyAudioWPatch's README. Built without ASIO |
+| Noto Sans SC: `NotoSansSC-Regular.otf`, `NotoSansSC-Bold.otf`, unmodified | Noto Sans CJK subset OTF at commit `f8d1575` (2024-09-19); the files last changed on 2021-04-30 | SIL Open Font License 1.1 (`Sans/LICENSE` at that commit, shipped beside the fonts) | https://github.com/notofonts/noto-cjk, folder `Sans/SubsetOTF/SC`; sizes and git blob ids read from the GitHub API on 2026-12-10 and matched by the download; pins in `src/realtime_subtitles/ui/fonts.toml`. Fetched by a build step and shipped inside the app, never committed (Josh, 2026-12-10). The OFL allows bundling with any software; the fonts may not be sold on their own |
 
 ## Checked now, added at a later milestone
 
-| Package | Version checked | License | Milestone | Notes |
-|---|---|---|---|---|
-| PySide6-Essentials | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) | M5 | Essentials only (Qt Core, GUI, Widgets). PySide6-Addons, -WebEngine and -Pdf are left out: Qt states some add-on modules are GPL-only, which would force GPL on the app (https://www.qt.io/licensing/open-source-lgpl-obligations). LGPL duties: ship the license text, offer the source, keep the libraries as replaceable files (PK4) |
-| shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) | M5 | Required by PySide6-Essentials |
-| MP3 encoder | -- | to be chosen | M5 | Chosen under PK4: a license that allows bundling, as a separate DLL if LGPL |
+None at the moment.
 
 Their own dependencies are recorded here when they enter a lock file.
 
@@ -68,6 +68,7 @@ Their own dependencies are recorded here when they enter a lock file.
 |---|---|---|
 | pytest | 9.2.0 | MIT |
 | pyarrow | 26.0.1 | Apache-2.0 (PyPI, read 2026-12-09); reads the ASCEND test file to cut the public test slice |
+| srt | 3.5.3 | MIT (PyPI, read 2026-12-10); parses the SRT transcript file in the M5 gate tests (TF4) |
 | pyinstaller | 6.22.3 | GPL-2.0-or-later with the bootloader exception (see above) |
 | pyinstaller-hooks-contrib | 2026.11 | Apache-2.0 and GPL-2.0 (PyPI classifiers); which parts end up in the build is checked at M6 |
 | altgraph | 0.17.5 | MIT |

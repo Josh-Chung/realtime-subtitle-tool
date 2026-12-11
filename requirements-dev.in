@@ -11,3 +11,6 @@ pyinstaller
 
 # Reads the public test set (ASCEND parquet) to cut the PC-test slice
 pyarrow
+
+# Parses the SRT transcript file in the M5 gate tests (TF4)
+srt

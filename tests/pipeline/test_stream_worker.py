@@ -49,6 +49,29 @@ class FakeStream:
         self.closed = True
 
 
+class PlayingLoopback:
+    """WASAPI loopback on the real clock: nothing while nothing plays, then
+    the sound in 10 ms packets, each readable a little after it played."""
+
+    PACKET = RATE // 100
+
+    def __init__(self, quiet_seconds: float, playing_seconds: float, late_seconds: float = 0.03):
+        self.device, self.closed = device(LOOPBACK, channels=1), False
+        self._quiet, self._late, self._sound = quiet_seconds, late_seconds, int(playing_seconds * RATE)
+        self._opened, self._given = None, 0
+
+    def read_ready(self) -> np.ndarray:
+        now = time.monotonic()
+        self._opened = now if self._opened is None else self._opened
+        played = int((now - self._opened - self._quiet - self._late) * RATE)
+        ready = min(self._sound, max(0, played)) // self.PACKET * self.PACKET
+        frames, self._given = np.full(ready - self._given, LEVEL, np.float32), ready
+        return frames
+
+    def close(self) -> None:
+        self.closed = True
+
+
 class Opener:
     """Opens the given streams in turn; an exception in the list is raised instead."""
 
@@ -148,6 +171,28 @@ def test_a_loopback_stream_that_stops_sending_still_closes_its_sentence():
     assert final is not None, "the open sentence never closed: no silence was fed"
     # the sound, the watchdog's slack, the endpoint, one chunk, and room for a busy PC
     assert took < speech_seconds + 0.1 + ENDPOINT_SECONDS + 0.48 + 1.0
+
+
+def test_a_line_leaves_the_stream_one_sentence_at_a_time():
+    events = [RecognitionEvent(PARTIAL, "你好。我们", MICROPHONE, 0.0, 0.5, "zh")]
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE, 0.1, np.float32)])
+    run(StreamWorker(MICROPHONE, Opener(stream), RecordingEngine(events), out), 0.3)
+    lines = [(item.kind, item.text) for item in drain(out) if isinstance(item, RecognitionEvent)]
+    assert lines == [(FINAL, "你好。"), (PARTIAL, "我们")]  # docs/one-sentence-per-line.md
+
+
+@pytest.mark.parametrize("switched_by", ["setting", "switch"])
+def test_switched_off_a_line_leaves_the_stream_whole(switched_by):
+    events = [RecognitionEvent(PARTIAL, "你好。我们", MICROPHONE, 0.0, 0.5, "zh")]
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE, 0.1, np.float32)])
+    worker = StreamWorker(MICROPHONE, Opener(stream), RecordingEngine(events), out, one_sentence=switched_by != "setting")
+    if switched_by == "switch":
+        worker.set_one_sentence(False)  # the user's switch (Settings Contract row 17)
+    run(worker, 0.3)
+    lines = [(item.kind, item.text) for item in drain(out) if isinstance(item, RecognitionEvent)]
+    assert lines == [(PARTIAL, "你好。我们")]
 
 
 @pytest.mark.parametrize("clean_up", [True, False])
@@ -305,3 +350,72 @@ def test_stream_notices_are_logged_without_any_text(log_lines):
     run(StreamWorker(MICROPHONE, opener, RecordingEngine(), out, retry_seconds=0.05), 0.3)
     events = [line.split(" ", 2)[2] for line in log_lines()]
     assert events[:2] == ["busy source=microphone", 'listening source=microphone device="Test device"']
+
+
+def test_a_stream_that_joins_mid_session_hears_no_padding_and_its_times_are_on_the_session_clock():
+    final = RecognitionEvent(FINAL, "hello", MICROPHONE, 0.2, 0.5, "en")
+    engine, out = RecordingEngine([final]), queue.Queue()
+    worker = StreamWorker(MICROPHONE, Opener(DeviceMissing("Test device")), engine, out, retry_seconds=0.05)
+    worker.start(time.monotonic() - 30.0, joined_at=30.0)  # the session began half a minute ago
+    time.sleep(0.6)
+    worker.stop()
+    assert engine.heard().size < int(1.5 * RATE)  # only the time since it joined, never the half minute before
+    lines = [item for item in drain(out) if isinstance(item, RecognitionEvent)]
+    assert [(line.start, line.end) for line in lines] == [(pytest.approx(30.2), pytest.approx(30.5))]
+
+
+class Tap:
+    """Stands in for the session's audio file (AF2-AF3)."""
+
+    def __init__(self):
+        self.pieces = []
+
+    def add(self, source, position, samples):
+        self.pieces.append((source, position, samples.copy()))
+
+    def heard(self) -> np.ndarray:
+        return np.concatenate([samples for _, _, samples in self.pieces])
+
+    def contiguous_from(self, first: int) -> bool:
+        expected = first
+        for _, position, samples in self.pieces:
+            if position != expected:
+                return False
+            expected += samples.size
+        return True
+
+
+def test_the_audio_file_gets_what_the_recognizer_hears_each_piece_at_its_place_on_the_session_clock():
+    engine, out, tap = RecordingEngine(), queue.Queue(), Tap()
+    stream = FakeStream(device(), [voice_on_channel_1(0.1), voice_on_channel_1(0.2)])
+    run(StreamWorker(MICROPHONE, Opener(stream), engine, out, tap=tap), 0.3)
+    assert {source for source, _, _ in tap.pieces} == {MICROPHONE} and tap.contiguous_from(0)
+    assert np.array_equal(tap.heard(), engine.heard())
+
+
+def test_pc_audio_that_starts_after_a_quiet_spell_reaches_the_audio_file_whole_with_no_gap_cut_in():
+    tap, quiet_seconds = Tap(), 0.4
+    stream = PlayingLoopback(quiet_seconds, playing_seconds=1.0)
+    run(StreamWorker(PC_AUDIO, Opener(stream), RecordingEngine(), queue.Queue(), tap=tap), 1.8)
+    sound = np.flatnonzero(tap.heard())
+    assert sound.size == RATE  # all of it
+    assert sound[-1] - sound[0] + 1 == sound.size, "silence was cut into the sound while it played"
+    assert abs(sound[0] / RATE - quiet_seconds) < 0.1  # in its place on the session's clock (AF3)
+    assert tap.contiguous_from(0)
+
+
+def test_a_missing_device_gives_the_audio_file_silence_for_the_stretch():
+    tap = Tap()
+    run(StreamWorker(MICROPHONE, Opener(DeviceMissing("Test device")), RecordingEngine(), queue.Queue(),
+                     retry_seconds=0.05, tap=tap), 0.6)
+    assert tap.heard().size >= int(0.5 * RATE) and not tap.heard().any() and tap.contiguous_from(0)
+
+
+def test_a_stream_that_joins_mid_session_gives_the_audio_file_its_audio_from_the_time_it_joined():
+    tap = Tap()
+    worker = StreamWorker(MICROPHONE, Opener(DeviceMissing("Test device")), RecordingEngine(), queue.Queue(),
+                          retry_seconds=0.05, tap=tap)
+    worker.start(time.monotonic() - 30.0, joined_at=30.0)
+    time.sleep(0.3)
+    worker.stop()
+    assert tap.contiguous_from(30 * RATE)

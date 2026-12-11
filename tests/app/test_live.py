@@ -2,6 +2,7 @@
 
 import copy
 import sys
+import time
 
 import pytest
 
@@ -22,18 +23,18 @@ class FakeHost:
 def test_the_settings_choose_the_streams_and_the_microphone():
     settings = copy.deepcopy(load_defaults())
     settings["microphone"].update(device="Headset Microphone (USB)", input_channel=INPUT_2)
-    plans = plans_from(settings, FakeHost(), {PC_AUDIO: "pc engine", MICROPHONE: "mic engine"})
+    plans = plans_from(settings, FakeHost(), {PC_AUDIO: "pc engine", MICROPHONE: "mic engine"}.__getitem__)
     assert [(plan.source, plan.open_device, plan.make_engine(), plan.input_channel) for plan in plans] == [
         (PC_AUDIO, (LOOPBACK, ""), "pc engine", "input1"),
         (MICROPHONE, (INPUT, "Headset Microphone (USB)"), "mic engine", INPUT_2),
     ]
     settings["sources"]["pc_audio"] = False
-    assert [plan.source for plan in plans_from(settings, FakeHost(), {})] == [MICROPHONE]
+    assert [plan.source for plan in plans_from(settings, FakeHost(), {}.__getitem__)] == [MICROPHONE]
 
 
 def test_the_echo_guard_takes_the_contracts_values_or_is_off():
     settings = copy.deepcopy(load_defaults())
-    assert echo_guard_from(settings) == EchoGuardSettings(0.8, 5.0, 4)
+    assert echo_guard_from(settings) == EchoGuardSettings(0.6, 5.0, 4) == EchoGuardSettings()
     settings["echo_guard"]["enabled"] = False
     assert echo_guard_from(settings) is None
 
@@ -140,7 +141,7 @@ class EchoProvider:
 class OneLineSession:
     """Stands in for the session: one final, handed to the translator as the coordinator would."""
 
-    def __init__(self, plans, ui, open_sinks, translate=None, echo_guard=None, clean_up=True):
+    def __init__(self, plans, ui, open_sinks, translate=None, **options):
         self.ui, self.translate, self.echoes_dropped = ui, translate, 0
 
     def start(self):
@@ -180,3 +181,101 @@ def test_a_session_hands_its_finals_to_the_chosen_translator(monkeypatch, tmp_pa
         assert usage.counts("stub")["input_tokens"] == 5
     else:
         assert seen == ["[Mic] hello there"] and report.translated == 0
+
+
+def test_a_live_session_takes_its_echo_and_cleanup_options_from_the_settings(monkeypatch):
+    import queue
+
+    options = {}
+
+    class Recorder:
+        def __init__(self, plans, ui, open_sinks, translate=None, **given):
+            options.update(given)
+
+    for name, stand_in in (("Session", Recorder), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    settings = copy.deepcopy(load_defaults())
+    settings["echo_guard"]["mute_microphone_while_pc_plays"] = True
+    settings["cleanup"]["repeats_and_fillers"] = False
+    live.LiveSession(settings, lambda source: None, queue.Queue())
+    assert options["mute_microphone"] is True and options["clean_up"] is False
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_live_session_reads_one_sentence_per_line_at_start_and_passes_on_the_user_s_switch(monkeypatch, on):
+    import queue
+
+    options, switched = {}, []
+
+    class Recorder:
+        def __init__(self, plans, ui, open_sinks, translate=None, **given):
+            options.update(given)
+
+        def set_one_sentence(self, value):
+            switched.append(value)
+
+    for name, stand_in in (("Session", Recorder), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    settings = copy.deepcopy(load_defaults())
+    settings["lines"]["one_sentence_per_line"] = on
+    session = live.LiveSession(settings, lambda source: None, queue.Queue())
+    session.set_one_sentence(not on)
+    assert options["one_sentence"] is on and switched == [not on]
+
+
+class PaidProvider(EchoProvider):
+    name, label = "paid", "Paid"
+
+    def translate(self, request, timeout):
+        return ProviderReply("付费", input_tokens=5, output_tokens=2)
+
+
+def test_the_user_s_switch_translates_the_next_line_with_the_new_provider_and_says_so(monkeypatch, tmp_path):
+    import queue
+
+    from realtime_subtitles.translation.translator import RESUMED, TranslationNotice
+
+    for name, stand_in in (("Session", OneLineSession), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    ui = queue.Queue()
+    session = live.LiveSession(load_defaults(), lambda source: None, ui, provider=EchoProvider(),
+                               usage=Usage(tmp_path / "usage.json"))
+    assert session.set_provider(PaidProvider())
+    session.start()  # its one line is handed over now
+    deadline = time.monotonic() + 3.0
+    seen = []
+    while time.monotonic() < deadline and not any(getattr(item, "status", "") == TRANSLATED for item in seen):
+        try:
+            seen.append(ui.get(timeout=0.05))
+        except queue.Empty:
+            pass
+    session.stop()
+    assert TranslationNotice(RESUMED, "Translation goes on with Paid.") in seen
+    assert [item.translation for item in seen if getattr(item, "status", "") == TRANSLATED] == ["付费"]
+
+
+def test_the_user_s_switch_is_logged_by_provider_name_only(monkeypatch, tmp_path):
+    import queue
+
+    from realtime_subtitles.infra import log
+
+    for name, stand_in in (("Session", OneLineSession), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    path = log.start_log_file(tmp_path / "logs")
+    try:
+        live.LiveSession(load_defaults(), lambda source: None, queue.Queue(), provider=EchoProvider(),
+                         usage=Usage(tmp_path / "usage.json")).set_provider(PaidProvider())
+        for handler in log._logger.handlers:
+            handler.flush()
+        events = [line.split(" ", 2)[2] for line in path.read_text(encoding="utf-8").splitlines()]
+    finally:
+        log.stop_log_file()
+    assert 'translation_switched provider="paid"' in events
+
+
+def test_a_session_started_without_a_translator_cannot_switch_to_one(monkeypatch):
+    import queue
+
+    for name, stand_in in (("Session", OneLineSession), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    assert not live.LiveSession(load_defaults(), lambda source: None, queue.Queue()).set_provider(PaidProvider())

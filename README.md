@@ -5,14 +5,15 @@ your microphone hears: each line in the language it was spoken, with its
 translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
-> **Status: early build -- not usable yet.** The specification, the default
-> settings, the project setup, milestone M1 (capture, recognition and a
-> packaged app that decodes a test recording), milestone M2 (the PC test
-> chose the recognition model), milestone M3 (the live pipeline, run from
-> the command line with `--session`) and milestone M4 (translation) are done;
-> the app is built through six milestones (see [Roadmap](#roadmap)). Everything
-> below describes what version 1 will do; the window and saved files are still
-> to come.
+> **Status: works from source; no installer yet.** The specification, the
+> default settings, the project setup, milestone M1 (capture, recognition and
+> a packaged app that decodes a test recording), milestone M2 (the PC test
+> chose the recognition model), milestone M3 (the live pipeline), milestone M4
+> (translation) and milestone M5 (the subtitle window, tray, settings and
+> saved files) are done; the app is built through six milestones (see
+> [Roadmap](#roadmap)). Everything below describes what version 1 will do;
+> the installer, the first-run model download and Test my PC are still to
+> come.
 
 ## What it will do
 
@@ -27,7 +28,9 @@ one sentence.
   translation -- Claude, or any OpenAI-compatible service (GPT, Grok, DeepSeek,
   a custom one) -- only as a switch you turn on.
 - **A floating subtitle window.** Always on top: the original line with its
-  translation line beneath, scrolling up. Movable, resizable, themed.
+  translation line beneath, scrolling up. Movable, resizable, themed. Each
+  line holds one sentence, and a long one is cut at a comma, so its
+  translation comes sooner; switch that off for music.
 - **Sessions and saved files.** A session runs from Start to Stop. A
   transcript file (plain text or SRT) and an audio file (MP3) are optional,
   off by default, and go to a save folder you pick.
@@ -66,7 +69,7 @@ tested rule during the build:
 | M2 | PC test: the recognition model chosen on real hardware | Done (2026-12-10) |
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
-| M5 | Subtitle window, tray, settings and saved files | Not started |
+| M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
 | M6 | Release: installer, first-run model download, Test my PC | Not started |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
@@ -95,7 +98,8 @@ with a human owner making the decisions.
 - **Licenses** -- [`docs/third-party-licenses.md`](docs/third-party-licenses.md)
   records every library, model and tool with its license, before it is added.
 - **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
-  with the alternatives considered, and lessons learned.
+  with the alternatives considered, and lessons learned; errors already fixed
+  move to [`MEMORY-archive.md`](MEMORY-archive.md).
 
 ## Development setup
 
@@ -104,13 +108,17 @@ Windows 10 22H2 or Windows 11, x64.
 1. Install **Python 3.12 from python.org** and **[uv](https://github.com/astral-sh/uv)**,
    for example with winget: `winget install --id Python.Python.3.12 --exact --scope user`
    and `winget install --id astral-sh.uv --exact`.
-2. Create the virtual environment and install the locked, hash-checked
-   requirements:
+2. Create the virtual environment, install the locked, hash-checked
+   requirements, and fetch the subtitle typeface (Noto Sans SC, about 17 MB,
+   checked against its pins in
+   [`fonts.toml`](src/realtime_subtitles/ui/fonts.toml); the build ships it,
+   but git never holds it):
 
    ```sh
    uv venv -p 3.12 --seed .venv
    uv pip install --python .venv --require-hashes -r requirements.txt -r requirements-dev.txt
    uv pip install --python .venv --no-deps --no-build-isolation -e .
+   .venv/Scripts/python packaging/fetch_fonts.py
    ```
 
 3. Run the tests and the start-up self-check:
@@ -185,7 +193,22 @@ Windows 10 22H2 or Windows 11, x64.
 
    Results are summed up in [docs/pc-test-report.md](docs/pc-test-report.md).
 
-7. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
+7. Run the desktop app (milestone M5): with no command, the subtitle window
+   opens with its tray icon. If your data folder is not the default, set
+   `RTS_DATA_DIR` first, as in step 5.
+
+   ```sh
+   .venv/Scripts/python -m realtime_subtitles.app.main
+   ```
+
+   Press **Start** in the window (or Ctrl+Alt+S) to begin a session and
+   **Stop** to end it; with the Outline only theme, while a session runs, the
+   two buttons show while the mouse is over the window. Ctrl+Alt+H shows or
+   hides the window. Right-click the
+   tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
+   saving a transcript or MP3, **Settings...** and **Quit**.
+
+8. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
    the Windows Sandbox feature first; it needs Windows Pro or Enterprise):
 
    ```sh

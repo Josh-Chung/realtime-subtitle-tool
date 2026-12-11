@@ -16,6 +16,19 @@ pair = ["en", "zh"]
 # each preset verified and dated at build time (TR5, B4).
 provider = "microsoft"
 paid_enabled = false
+# Empty = the provider's verified preset (translation/presets.py). The region
+# is for a regional Microsoft resource only; the base URL is for Custom only.
+region = ""
+base_url = ""
+
+[translator.models]
+# Each AI provider's own model, by provider (TR5): one not listed uses its
+# verified preset, so a model typed for one provider never reaches another
+
+[translator.prices]
+# The user's own prices, by model: [input, output] US dollars per million
+# tokens (TR7). A model not listed uses its preset's price, read from the
+# provider's pricing page at build time (translation/presets.py)
 
 [sources]
 # Both sources start with a session (CA1, SE2)
@@ -34,10 +47,10 @@ input_channel = "input1"
 start_at_launch = false
 
 [echo_guard]
-# CA6: tuned 2026-12-10 on a speakers-on recording, starting values kept
-# (docs/pc-test-report.md)
+# CA6: tuned 2026-12-10 on a speakers-on recording; similarity lowered from
+# 0.8 on 2026-12-11 for one sentence per line (docs/pc-test-report.md)
 enabled = true
-min_similarity = 0.8
+min_similarity = 0.6
 window_seconds = 5.0
 # A microphone final under this many units (English words, Chinese
 # characters) is dropped only on a whole-line match
@@ -48,6 +61,11 @@ mute_microphone_while_pc_plays = false
 # Stumble repeats and filler sounds leave every line, from both sources
 # (docs/repeated-word-cleanup.md)
 repeats_and_fillers = true
+
+[lines]
+# Each line holds one sentence (docs/one-sentence-per-line.md); off suits music,
+# whose lyrics it cuts mid-phrase. A switch applies at the end of the line in progress
+one_sentence_per_line = true
 
 [window]
 # DI1-DI3

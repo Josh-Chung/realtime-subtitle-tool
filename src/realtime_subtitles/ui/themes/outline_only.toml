@@ -1,0 +1,18 @@
+# Outline only (DI2): no panel, outlined text, like film subtitles. Text is
+# measured against its own outline (V1).
+label = "Outline only"
+surface_window = "plum_08"
+opacity_background = 0.0
+text_original = "parchment_91"
+text_translation = "parchment_83"
+text_partial = "parchment_72"
+mark_source = "parchment_78"
+state_recording = "red_recording"
+text_effect = "outline"
+effect_color = "plum_08"
+# a disabled Start or Stop: a fill one step from the panel, drawn at the panel's opacity, and a quiet word
+surface_disabled = "plum_12"
+text_disabled = "plum_30"
+# while a session runs, Start and Stop show only while the mouse is over the window, so nothing
+# sits on the video; stopped, they stay, so the user sees it is ready
+controls_on_hover = true

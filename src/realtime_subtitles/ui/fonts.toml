@@ -1,0 +1,31 @@
+# The subtitle typeface, bundled with the app (M5 visual direction "Cinema Ink").
+#
+# Noto Sans SC, SIL Open Font License 1.1, unmodified. The files are never
+# committed: packaging/fetch_fonts.py downloads them into ui/fonts/ (git
+# ignores that folder), checks each against its pin, and the build refuses to
+# run without them. Sizes and git blob ids were read from the GitHub API on
+# 2026-12-10 and matched by the download; the SHA-256 values were taken from
+# that verified download (entry file B4, B5).
+
+source = "https://github.com/notofonts/noto-cjk"
+commit = "f8d157532fbfaeda587e826d4cd5b21a49186f7c"
+checked = "2026-12-10"
+
+[[files]]
+name = "NotoSansSC-Regular.otf"
+remote_path = "Sans/SubsetOTF/SC/NotoSansSC-Regular.otf"
+size = 8331336
+sha256 = "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9"
+
+[[files]]
+name = "NotoSansSC-Bold.otf"
+remote_path = "Sans/SubsetOTF/SC/NotoSansSC-Bold.otf"
+size = 8543168
+sha256 = "c6cb5a93abaa9edc8ee7463b7ebb7f42d618d40e6ed2f7a5371c97b0b64767c0"
+
+# The OFL asks that the license travel with the fonts
+[[files]]
+name = "LICENSE-NotoSansSC.txt"
+remote_path = "Sans/LICENSE"
+size = 4301
+sha256 = "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
