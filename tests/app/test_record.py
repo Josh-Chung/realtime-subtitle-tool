@@ -61,6 +61,29 @@ class LiveStream:
         pass
 
 
+class PlayingLoopback:
+    """Loopback on the real clock: nothing while nothing plays, then the sound
+    in 10 ms packets, each readable a little after it played."""
+
+    def __init__(self, quiet_seconds, playing_seconds, rate=48000, late_seconds=0.03):
+        self.rate, self.packet, self.sound = rate, rate // 100, int(playing_seconds * rate)
+        self.quiet, self.late, self.opened, self.taken = quiet_seconds, late_seconds, time.monotonic(), 0
+
+    def get_read_available(self):
+        played = int((time.monotonic() - self.opened - self.quiet - self.late) * self.rate)
+        return min(self.sound, max(0, played)) // self.packet * self.packet - self.taken
+
+    def read(self, frames, exception_on_overflow=True):
+        self.taken += frames
+        return np.full(frames * 2, 0.25, dtype=np.float32).tobytes()
+
+    def stop_stream(self):
+        pass
+
+    def close(self):
+        pass
+
+
 class SlowDisk:
     """A WAV file whose first write waits, like a USB hard disk waking up."""
 
@@ -121,6 +144,15 @@ def test_quiet_pc_audio_is_filled_with_silence_to_the_full_length(tmp_path):
     _, _, _, samples = read_wav(tmp_path / "t_pc_audio.wav")
     assert 0.3 * 48000 <= len(samples) < 0.45 * 48000
     assert np.all(samples[:480] == round(0.25 * 32767)) and not samples[480:].any()
+
+
+def test_pc_audio_that_starts_after_a_quiet_spell_is_recorded_whole_with_no_gap_cut_in(tmp_path):
+    audio = FakeAudio({1: PlayingLoopback(quiet_seconds=0.4, playing_seconds=0.5), 2: ScriptedStream()})
+    record.record_sources(audio, [SPEAKERS, INTERFACE], 1.2, tmp_path, stamp="t")
+    _, _, _, samples = read_wav(tmp_path / "t_pc_audio.wav")
+    sound = np.flatnonzero(samples)
+    assert sound.size == int(0.5 * 48000)  # all of it
+    assert sound[-1] - sound[0] + 1 == sound.size, "silence was cut into the sound while it played"
 
 
 def test_recording_now_is_announced_once_both_devices_are_open(tmp_path):

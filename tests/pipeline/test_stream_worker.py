@@ -49,6 +49,29 @@ class FakeStream:
         self.closed = True
 
 
+class PlayingLoopback:
+    """WASAPI loopback on the real clock: nothing while nothing plays, then
+    the sound in 10 ms packets, each readable a little after it played."""
+
+    PACKET = RATE // 100
+
+    def __init__(self, quiet_seconds: float, playing_seconds: float, late_seconds: float = 0.03):
+        self.device, self.closed = device(LOOPBACK, channels=1), False
+        self._quiet, self._late, self._sound = quiet_seconds, late_seconds, int(playing_seconds * RATE)
+        self._opened, self._given = None, 0
+
+    def read_ready(self) -> np.ndarray:
+        now = time.monotonic()
+        self._opened = now if self._opened is None else self._opened
+        played = int((now - self._opened - self._quiet - self._late) * RATE)
+        ready = min(self._sound, max(0, played)) // self.PACKET * self.PACKET
+        frames, self._given = np.full(ready - self._given, LEVEL, np.float32), ready
+        return frames
+
+    def close(self) -> None:
+        self.closed = True
+
+
 class Opener:
     """Opens the given streams in turn; an exception in the list is raised instead."""
 
@@ -346,6 +369,17 @@ def test_the_audio_file_gets_what_the_recognizer_hears_each_piece_at_its_place_o
     run(StreamWorker(MICROPHONE, Opener(stream), engine, out, tap=tap), 0.3)
     assert {source for source, _, _ in tap.pieces} == {MICROPHONE} and tap.contiguous_from(0)
     assert np.array_equal(tap.heard(), engine.heard())
+
+
+def test_pc_audio_that_starts_after_a_quiet_spell_reaches_the_audio_file_whole_with_no_gap_cut_in():
+    tap, quiet_seconds = Tap(), 0.4
+    stream = PlayingLoopback(quiet_seconds, playing_seconds=1.0)
+    run(StreamWorker(PC_AUDIO, Opener(stream), RecordingEngine(), queue.Queue(), tap=tap), 1.8)
+    sound = np.flatnonzero(tap.heard())
+    assert sound.size == RATE  # all of it
+    assert sound[-1] - sound[0] + 1 == sound.size, "silence was cut into the sound while it played"
+    assert abs(sound[0] / RATE - quiet_seconds) < 0.1  # in its place on the session's clock (AF3)
+    assert tap.contiguous_from(0)
 
 
 def test_a_missing_device_gives_the_audio_file_silence_for_the_stretch():

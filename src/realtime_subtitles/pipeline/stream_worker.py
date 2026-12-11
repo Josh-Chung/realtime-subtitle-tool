@@ -160,6 +160,7 @@ class StreamWorker:
     def _capture(self) -> None:
         written = round(self._joined_at * RECOGNIZER_RATE)  # 16 kHz samples, counted on the session's clock
         stream, resampler, retry_at = None, None, 0.0
+        heard_at = 0.0  # session time of the device's last packet, for the watchdog (CA4)
         after_change = False  # Windows' devices changed since this stream last had its device
         try:
             while not self._stopping.is_set():
@@ -187,11 +188,13 @@ class StreamWorker:
                     retry_at = time.monotonic() + self._retry_seconds
                     continue
                 if frames.size:
+                    heard_at = elapsed
                     choice = ALL_CHANNELS if stream.device.kind == LOOPBACK else self._input_channel
                     written += self._put(resampler.process(to_mono(frames, stream.device.channels, choice)), written)
                     continue
                 if stream.device.kind == LOOPBACK:  # nothing plays: feed silence (CA4)
-                    written += self._put_silence(silence_frames_needed(elapsed, written, RECOGNIZER_RATE), written)
+                    needed = silence_frames_needed(elapsed, written, RECOGNIZER_RATE, elapsed - heard_at)
+                    written += self._put_silence(needed, written)
                 self._stopping.wait(POLL_SECONDS)
         finally:
             if stream is not None:

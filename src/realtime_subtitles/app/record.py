@@ -86,6 +86,7 @@ def _record(stream, recording, wav, stop, started, seconds) -> None:
     writer = threading.Thread(target=_write_queued, args=(chunks, wav, recording))
     writer.start()
     heard = 0  # frames handed to the writer, which may lag behind
+    heard_at = time.monotonic()  # when the device's last packet came, for the watchdog (CA4)
 
     def keep(mono: np.ndarray) -> None:
         nonlocal heard
@@ -97,10 +98,12 @@ def _record(stream, recording, wav, stop, started, seconds) -> None:
         while not stop.is_set() and time.monotonic() - started < seconds:
             frames = stream.read_ready()
             if frames.size:
+                heard_at = time.monotonic()
                 keep(to_mono(frames, device.channels, recording.choice))
                 continue
             if in_step:
-                gap = silence_frames_needed(time.monotonic() - started, heard, device.sample_rate)
+                now = time.monotonic()
+                gap = silence_frames_needed(now - started, heard, device.sample_rate, now - heard_at)
                 keep(np.zeros(gap, dtype=np.float32))
             time.sleep(POLL_SECONDS)
         if in_step:  # end on the clock, so both files cover the same time
