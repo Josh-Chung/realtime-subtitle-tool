@@ -5,9 +5,11 @@ the recognizers hear, each stamped with its place on the session's clock
 (pipeline/stream_worker.py). Its own thread mixes them every half second,
 one second behind the clock, so audio that arrives a little late still lands
 in its place; a stretch no source delivered is silence, so the file keeps the
-session's time and every SRT cue lines up with it (AF3). The sum passes a
-soft limiter that leaves ordinary levels untouched and never reaches full
-scale, keeping headroom for the encoder (AF2). Each half second's MP3 frames
+session's time and every SRT cue lines up with it (AF3). The sum is turned
+down 6 dB, so a video mastered loud plus a voice stays below the soft
+limiter, which only catches what is louder still and never reaches full
+scale: its bending would roughen every loud passage, and MP3's own
+overshoot needs the room (AF2). Each half second's MP3 frames
 are written and flushed at once, so a crash loses at most the last 2 seconds
 (AF4). Handing audio over never waits on the disk: the capture threads share
 only the mixer, never the file, so a save folder on a disk that is waking
@@ -50,6 +52,7 @@ START_DELAY_SAMPLES = 1105
 WRITE_SECONDS = 0.5  # AF4: written and flushed at least once a second
 LAG_SECONDS = 1.0  # how late a source's audio may arrive and still be mixed in
 MIN_FREE_BYTES = 1024 ** 3  # AF5: 1 GB
+MIX_GAIN = 0.5  # about -6 dB: a video near full scale plus a voice mixes below KNEE (measured 2026-12-11)
 KNEE = 0.7  # the limiter leaves everything up to about -3 dBFS untouched
 CEILING = 0.9  # and bends what is louder toward about -0.9 dBFS, never past it
 FULL_SCALE = 32767
@@ -93,6 +96,7 @@ class Mixer:
                 kept.append((max(start, until), samples[max(0, until - start):]))
         self._chunks = kept
         self.position = max(self.position, until)
+        out *= MIX_GAIN
         return limit(out)
 
 
