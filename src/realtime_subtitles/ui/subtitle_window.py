@@ -91,6 +91,7 @@ class SubtitleWindow(QWidget):
         self.model = model
         self.show_source_marks = show_source_marks
         self.locked = False
+        self._hovered = False  # the mouse is over the window
         self.running = False
         self._space = theme.layout()
         self._text = _TextLayer(self)
@@ -137,6 +138,7 @@ class SubtitleWindow(QWidget):
         for button in (self.start_button, self.stop_button):
             button.setFont(self._fonts["tag"])
         self._controls.adjustSize()
+        self._show_controls()
         self.update()
 
     def set_show_source_marks(self, show: bool) -> None:
@@ -146,10 +148,24 @@ class SubtitleWindow(QWidget):
     def set_locked(self, locked: bool) -> None:
         """Locked: click-through, no buttons. Set on the live window, so it never hides (DI1)."""
         self.locked = locked
-        self._controls.setVisible(not locked)
+        self._show_controls()
         if self.windowHandle() is not None:
             self.windowHandle().setFlag(Qt.WindowType.WindowTransparentForInput, locked)
         self.update()
+
+    def _show_controls(self) -> None:
+        """Unlocked, Start and Stop show; a theme may ask to show them only while the mouse is over the window."""
+        self._controls.setVisible(not self.locked and (self._hovered or not self.look.controls_on_hover))
+
+    def enterEvent(self, event) -> None:
+        self._hovered = True
+        self._show_controls()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hovered = False
+        self._show_controls()
+        super().leaveEvent(event)
 
     def set_running(self, running: bool) -> None:
         """Only the button that applies is enabled; stopped, the last lines stay, dimmed (SE3)."""

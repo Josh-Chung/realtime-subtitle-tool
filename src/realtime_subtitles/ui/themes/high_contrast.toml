@@ -12,3 +12,4 @@ effect_color = "black"
 # a disabled Start or Stop: a fill one step from the panel, drawn at the panel's opacity, and a quiet word
 surface_disabled = "plum_12"
 text_disabled = "plum_30"
+controls_on_hover = false  # Start and Stop show whenever the window is unlocked

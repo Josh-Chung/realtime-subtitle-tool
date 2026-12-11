@@ -200,7 +200,8 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
    Press **Start** in the window (or Ctrl+Alt+S) to begin a session and
-   **Stop** to end it; Ctrl+Alt+H shows or hides the window. Right-click the
+   **Stop** to end it; with the Outline only theme, the two buttons show while
+   the mouse is over the window. Ctrl+Alt+H shows or hides the window. Right-click the
    tray icon for the rest: the two sources, **Lock window** (click-through),
    saving a transcript or MP3, **Settings...** and **Quit**.
 

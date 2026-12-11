@@ -45,6 +45,7 @@ class Look:
     effect_color: str
     disabled_surface: str  # a disabled Start or Stop, drawn at the panel's opacity
     disabled_text: str
+    controls_on_hover: bool  # Start and Stop show only while the mouse is over the window
     font_family: str
     size_original: int
     size_translation: int
@@ -85,6 +86,7 @@ def load_look(theme: str, overrides: dict | None = None) -> Look:
         effect_color=tokens.COLORS[roles["effect_color"]],
         disabled_surface=tokens.COLORS[roles["surface_disabled"]],
         disabled_text=tokens.COLORS[roles["text_disabled"]],
+        controls_on_hover=roles["controls_on_hover"],
         font_family=family if isinstance(family, str) and family.strip() else tokens.FONT_FAMILY,
         size_original=sizes["size_original"],
         size_translation=sizes["size_translation"],

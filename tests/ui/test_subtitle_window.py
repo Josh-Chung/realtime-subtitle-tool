@@ -3,9 +3,10 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QPoint, QRect
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect
+from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
@@ -100,6 +101,39 @@ def test_unlocked_shows_start_and_stop_and_locked_hides_them(window, qapp):
     assert not window.start_button.isVisible() and not window.stop_button.isVisible()
 
 
+def mouse(window, over: bool) -> None:
+    """The mouse arrives over the window, or leaves it, without moving the real cursor."""
+    if over:
+        inside = QPointF(10, 10)
+        QApplication.sendEvent(window, QEnterEvent(inside, inside, QPointF(window.mapToGlobal(QPoint(10, 10)))))
+    else:
+        QApplication.sendEvent(window, QEvent(QEvent.Type.Leave))
+
+
+def test_outline_only_shows_start_and_stop_only_while_the_mouse_is_over_the_window(window):
+    mouse(window, over=False)
+    window.set_look(theme.load_look("outline_only"))
+    assert not window.start_button.isVisible() and not window.stop_button.isVisible()  # nothing over the video
+    mouse(window, over=True)
+    assert window.start_button.isVisible() and window.stop_button.isVisible()
+    mouse(window, over=False)
+    assert not window.start_button.isVisible() and not window.stop_button.isVisible()
+    window.set_locked(True)
+    mouse(window, over=True)
+    assert not window.start_button.isVisible()  # locked hides them on every theme
+
+
+@pytest.mark.parametrize("name", [name for name in theme.THEMES if name != "outline_only"])
+def test_every_other_theme_keeps_start_and_stop_with_the_mouse_away(window, name):
+    mouse(window, over=False)
+    window.set_look(theme.load_look("outline_only"))
+    window.set_look(theme.load_look(name))
+    assert window.start_button.isVisible() and window.stop_button.isVisible()
+    mouse(window, over=True)
+    mouse(window, over=False)
+    assert window.start_button.isVisible() and window.stop_button.isVisible()
+
+
 def test_start_and_stop_ask_the_app_and_only_the_one_that_applies_is_enabled(window):
     asked = []
     window.start_requested.connect(lambda: asked.append("start"))
@@ -135,6 +169,7 @@ def test_a_theme_change_reaches_the_screen_not_only_the_window_s_own_picture(win
 def test_a_disabled_button_is_painted_in_its_theme_s_colors_as_see_through_as_its_panel(window, qapp, name):
     window.set_look(theme.load_look(name))
     window.set_running(False)  # Stop is the disabled one
+    mouse(window, over=True)  # Outline only shows its buttons only then
     shot = picture(window, qapp)
     ratio = shot.devicePixelRatio()
     stop = window.stop_button

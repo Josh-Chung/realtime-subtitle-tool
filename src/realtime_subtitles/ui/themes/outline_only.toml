@@ -13,3 +13,5 @@ effect_color = "plum_08"
 # a disabled Start or Stop: a fill one step from the panel, drawn at the panel's opacity, and a quiet word
 surface_disabled = "plum_12"
 text_disabled = "plum_30"
+# Start and Stop show only while the mouse is over the window, so nothing sits on the video
+controls_on_hover = true
