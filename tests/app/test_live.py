@@ -232,6 +232,25 @@ def test_the_user_s_switch_translates_the_next_line_with_the_new_provider_and_sa
     assert [item.translation for item in seen if getattr(item, "status", "") == TRANSLATED] == ["付费"]
 
 
+def test_the_user_s_switch_is_logged_by_provider_name_only(monkeypatch, tmp_path):
+    import queue
+
+    from realtime_subtitles.infra import log
+
+    for name, stand_in in (("Session", OneLineSession), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    path = log.start_log_file(tmp_path / "logs")
+    try:
+        live.LiveSession(load_defaults(), lambda source: None, queue.Queue(), provider=EchoProvider(),
+                         usage=Usage(tmp_path / "usage.json")).set_provider(PaidProvider())
+        for handler in log._logger.handlers:
+            handler.flush()
+        events = [line.split(" ", 2)[2] for line in path.read_text(encoding="utf-8").splitlines()]
+    finally:
+        log.stop_log_file()
+    assert 'translation_switched provider="paid"' in events
+
+
 def test_a_session_started_without_a_translator_cannot_switch_to_one(monkeypatch):
     import queue
 
