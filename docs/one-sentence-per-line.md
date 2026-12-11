@@ -105,6 +105,13 @@ checked by tests in seconds.
 7. **J-check (Josh):** a session with a video reads one sentence at a time,
    and translations appear sooner.
 
+*Result (2026-12-11):* criteria 1-6 pass in the test suite (3 and 4 on every
+PC-test recording of a minute or more). Josh's live check passed: one
+sentence per line, long ones split at a comma, no word lost or doubled, and
+translations mostly sooner. The ones still slow were Microsoft's own replies:
+about 1 in 8 takes 2-7 s, measured with made-up sentences. That is parked as
+its own task.
+
 ### Open points (Claude's defaults; change any at review)
 
 1. **A long sentence with no comma** stays whole until it ends (or the
