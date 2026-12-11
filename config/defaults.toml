@@ -62,6 +62,11 @@ mute_microphone_while_pc_plays = false
 # (docs/repeated-word-cleanup.md)
 repeats_and_fillers = true
 
+[lines]
+# Each line holds one sentence (docs/one-sentence-per-line.md); off suits music,
+# whose lyrics it cuts mid-phrase. A switch applies at the end of the line in progress
+one_sentence_per_line = true
+
 [window]
 # DI1-DI3
 theme = "dark_glass"

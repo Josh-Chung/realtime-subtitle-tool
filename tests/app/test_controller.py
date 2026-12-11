@@ -45,6 +45,9 @@ class FakeLive:
     def saving_off(self, name):
         self._log("saving_off", name)
 
+    def set_one_sentence(self, on):
+        self._log("set_one_sentence", on)
+
     def set_provider(self, provider):
         self._log("set_provider", provider.name)
         return True
@@ -190,6 +193,37 @@ def test_saving_switched_off_mid_session_closes_that_file_at_once(app, qapp):
     settle(app, qapp)
     assert app.sessions.log == [("start", 1), ("saving_off", "transcript", 1)]
     assert ("transcript", "enabled", False) in app.saved and not app.messages
+
+
+def one_sentence_item(controller):
+    return next(item for item in controller.tray.menu.actions() if item.text() == "One sentence per line")
+
+
+def test_one_sentence_per_line_switched_mid_session_reaches_the_session_at_once_and_is_remembered(app, qapp):
+    app.start()
+    app.set_one_sentence(False)
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("set_one_sentence", False, 1)]
+    assert ("lines", "one_sentence_per_line", False) in app.saved and not app.messages  # no "next session" here
+    assert not one_sentence_item(app).isChecked()
+
+
+def test_one_sentence_per_line_switched_while_stopped_is_remembered_for_the_next_start(app, qapp):
+    app.set_one_sentence(False)
+    settle(app, qapp)
+    assert app.sessions.log == [] and app.settings["lines"]["one_sentence_per_line"] is False
+    app.start()
+    settle(app, qapp)
+    assert app.sessions.made[0].settings["lines"]["one_sentence_per_line"] is False
+
+
+def test_one_sentence_per_line_takes_the_same_path_from_the_tray_and_from_settings(app, qapp):
+    app.start()
+    app.tray.one_sentence_toggled.emit(False)
+    app.apply_setting("lines", "one_sentence_per_line", True)
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("set_one_sentence", False, 1), ("set_one_sentence", True, 1)]
+    assert one_sentence_item(app).isChecked()
 
 
 def test_lock_reaches_the_window_and_is_remembered(app, qapp):

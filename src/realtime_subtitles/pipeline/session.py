@@ -76,7 +76,7 @@ class Session:
 
     def __init__(self, plans: list[StreamPlan], ui: queue.Queue, open_sinks: Callable,
                  translate: Callable | None = None, echo_guard: EchoGuardSettings | None = EchoGuardSettings(),
-                 clean_up: bool = True, mute_microphone: bool = False):
+                 clean_up: bool = True, mute_microphone: bool = False, one_sentence: bool = True):
         self._plans = plans
         self._ui = ui
         self._open_sinks = open_sinks  # () -> {name: sink} for the saving switches that are on now
@@ -84,6 +84,7 @@ class Session:
         self._echo_guard = echo_guard
         self._clean_up = clean_up
         self._mute_microphone = mute_microphone  # CA6, off by default
+        self._one_sentence = one_sentence  # one sentence per line; the user may switch it mid-session
         self._inbox: queue.Queue = queue.Queue()
         self._workers: dict[str, StreamWorker] = {}
         self._session_start = 0.0
@@ -118,7 +119,7 @@ class Session:
 
     def _worker(self, plan: StreamPlan) -> StreamWorker:
         return StreamWorker(plan.source, plan.open_device, plan.make_engine(), self._inbox, plan.input_channel, self._clean_up,
-                            tap=self._audio)
+                            tap=self._audio, one_sentence=self._one_sentence)
 
     @property
     def sources(self) -> list[str]:
@@ -139,6 +140,12 @@ class Session:
             return
         worker.stop()  # its open sentence becomes a final
         self._inbox.put(SentenceClosed(source))  # and if that final was empty, nothing waits for it
+
+    def set_one_sentence(self, on: bool) -> None:
+        """The user's switch: each stream applies it at the end of its line in progress; a source joining later follows it."""
+        self._one_sentence = on
+        for worker in self._workers.values():
+            worker.set_one_sentence(on)
 
     def saving_off(self, name: str) -> None:
         """Close that file now, where it stands; the session goes on without it (SE2)."""

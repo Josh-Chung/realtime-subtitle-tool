@@ -15,7 +15,8 @@ the tray; anything else -- a device, the save folder, the translator -- is
 saved for the next Start. Mid-session, a saving switch turned on applies from the next session,
 and says so; turned off, its file closes at once and its mark goes. A source
 switched off lets go of its device at once; switched on, it joins the
-session (DI4).
+session (DI4). One sentence per line reaches a running session at once, and
+each stream applies it at the end of its line in progress.
 
 When the free limit pauses translation, its notice and a tray item offer
 the switch window; nothing switches provider but the user's click there
@@ -78,6 +79,7 @@ class Controller(QObject):
         window.placement_changed.connect(self._placed)
         tray.start_stop.connect(self.toggle_session)
         tray.source_toggled.connect(lambda source, on: self.set_source(source, on))
+        tray.one_sentence_toggled.connect(lambda on: self.set_one_sentence(on))
         tray.lock_toggled.connect(lambda on: self.set_locked(on))
         tray.reset_position.connect(window.reset_position)
         tray.transcript_toggled.connect(lambda on: self.set_saving("transcript", on))
@@ -177,6 +179,8 @@ class Controller(QObject):
             self.set_saving("transcript" if section == "transcript" else "audio", value)
         elif (section, key) == ("window", "locked"):
             self.set_locked(value)
+        elif (section, key) == ("lines", "one_sentence_per_line"):
+            self.set_one_sentence(value)
         elif section == "hotkeys":
             self.set_hotkey(key, value)
         else:
@@ -235,6 +239,17 @@ class Controller(QObject):
     def _saving_off_task(self, name: str) -> None:
         if self._live is not None:
             self._live.saving_off(name)
+
+    def set_one_sentence(self, on: bool) -> None:
+        """Settings Contract row 17: a running session applies it at the end of each stream's line in progress."""
+        self._remember("lines", "one_sentence_per_line", on)
+        if self.running:
+            self._tasks.submit(self._one_sentence_task, on)
+        self._show_state()
+
+    def _one_sentence_task(self, on: bool) -> None:
+        if self._live is not None:
+            self._live.set_one_sentence(on)
 
     def set_locked(self, on: bool) -> None:
         self._remember("window", "locked", on)
@@ -312,4 +327,5 @@ class Controller(QObject):
 
     def _show_state(self) -> None:
         self.tray.set_state(self.running, self.settings["sources"], self.settings["window"]["locked"],
-                            self.settings["transcript"]["enabled"], self.settings["audio_file"]["enabled"])
+                            self.settings["transcript"]["enabled"], self.settings["audio_file"]["enabled"],
+                            self.settings["lines"]["one_sentence_per_line"])

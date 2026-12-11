@@ -182,6 +182,19 @@ def test_a_line_leaves_the_stream_one_sentence_at_a_time():
     assert lines == [(FINAL, "你好。"), (PARTIAL, "我们")]  # docs/one-sentence-per-line.md
 
 
+@pytest.mark.parametrize("switched_by", ["setting", "switch"])
+def test_switched_off_a_line_leaves_the_stream_whole(switched_by):
+    events = [RecognitionEvent(PARTIAL, "你好。我们", MICROPHONE, 0.0, 0.5, "zh")]
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE, 0.1, np.float32)])
+    worker = StreamWorker(MICROPHONE, Opener(stream), RecordingEngine(events), out, one_sentence=switched_by != "setting")
+    if switched_by == "switch":
+        worker.set_one_sentence(False)  # the user's switch (Settings Contract row 17)
+    run(worker, 0.3)
+    lines = [(item.kind, item.text) for item in drain(out) if isinstance(item, RecognitionEvent)]
+    assert lines == [(PARTIAL, "你好。我们")]
+
+
 @pytest.mark.parametrize("clean_up", [True, False])
 def test_lines_are_cleaned_before_they_leave_the_stream_while_the_setting_is_on(clean_up):
     events = [RecognitionEvent(PARTIAL, "我很很", MICROPHONE, 0.0, 0.5, "zh"),

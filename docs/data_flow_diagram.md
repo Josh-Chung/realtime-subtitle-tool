@@ -127,7 +127,7 @@ What each path carries, and what it never carries:
 |---|---|---|
 | Device to capture thread | Audio, at the device's own format | Any change to the device (CA3) |
 | Capture to recognizer | 16 kHz mono audio; what waits in the queue is the backlog. Past 3 s waiting the stream shows "falling behind" and drops partials until under 1 s waits (RE7). While no device is open, silence keeps the stream on the session clock | -- |
-| Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); each final one sentence, or part of a sentence wider than 40 cut at a comma ([one sentence per line](one-sentence-per-line.md)); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
+| Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); each final one sentence, or part of a sentence wider than 40 cut at a comma, while that setting is on; a switch applies at the end of the line in progress ([one sentence per line](one-sentence-per-line.md)); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped or muted finals, audio |
 | Translator to network | The final's text; for Claude and the OpenAI-compatible services also the last three finals, marked as context, in the user message and never in the instructions (TR5) | Audio, partials, keys in logs (TR9) |
 | Translator to usage file | Characters and tokens per provider per month, the 90% warning flag, the pause date (TR7) | Subtitle text, keys |
@@ -147,6 +147,7 @@ stateDiagram-v2
     Stopped --> Running: Start (tray, window, hotkey); saving switches read now, clocks begin at zero
     Running --> Running: a saving switch turned off, that file closed at once (one turned on waits for the next session)
     Running --> Running: a source switched off (device let go at once, its sentence kept) or on (joins the session clock)
+    Running --> Running: one sentence per line switched (each stream applies it at the end of its line in progress)
     Running --> Stopping: Stop or quit
     Stopping --> Stopped: open sentence made final, translations waited at most 5 s, files closed, devices released
 ```

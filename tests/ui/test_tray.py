@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QSystemTrayIcon
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui.tray import Tray
 
-ITEMS = ["Start session", "Switch translator...", "PC audio", "Microphone", "Lock window", "Reset position", "Save transcript",
+ITEMS = ["Start session", "Switch translator...", "PC audio", "Microphone", "One sentence per line", "Lock window", "Reset position", "Save transcript",
          "Save audio (MP3)", "Open save folder", "Settings...", "Test my PC", "Quit"]
 
 
@@ -21,7 +21,8 @@ def action(tray, text):
 @pytest.fixture
 def tray(qapp):
     made = Tray()
-    made.set_state(running=False, sources={PC_AUDIO: True, MICROPHONE: True}, locked=False, transcript=False, audio=False)
+    made.set_state(running=False, sources={PC_AUDIO: True, MICROPHONE: True}, locked=False, transcript=False, audio=False,
+                   one_sentence=True)
     return made
 
 
@@ -30,18 +31,21 @@ def test_the_menu_holds_every_item_in_order(tray):
 
 
 def test_the_menu_shows_the_current_state(tray):
-    tray.set_state(running=True, sources={PC_AUDIO: True, MICROPHONE: False}, locked=True, transcript=True, audio=False)
+    tray.set_state(running=True, sources={PC_AUDIO: True, MICROPHONE: False}, locked=True, transcript=True, audio=False,
+                   one_sentence=False)
     assert labels(tray)[0] == "Stop session"
     checked = {item.text(): item.isChecked() for item in tray.menu.actions() if item.isCheckable()}
-    assert checked == {"PC audio": True, "Microphone": False, "Lock window": True, "Save transcript": True,
-                       "Save audio (MP3)": False}
+    assert checked == {"PC audio": True, "Microphone": False, "One sentence per line": False, "Lock window": True,
+                       "Save transcript": True, "Save audio (MP3)": False}
 
 
 def test_showing_the_state_tells_the_app_nothing(tray):
     heard = []
-    for signal in (tray.source_toggled, tray.lock_toggled, tray.transcript_toggled, tray.audio_toggled):
+    for signal in (tray.source_toggled, tray.one_sentence_toggled, tray.lock_toggled, tray.transcript_toggled,
+                   tray.audio_toggled):
         signal.connect(lambda *args: heard.append(args))
-    tray.set_state(running=True, sources={PC_AUDIO: False, MICROPHONE: False}, locked=True, transcript=True, audio=True)
+    tray.set_state(running=True, sources={PC_AUDIO: False, MICROPHONE: False}, locked=True, transcript=True, audio=True,
+                   one_sentence=False)
     assert heard == []
 
 
@@ -49,6 +53,7 @@ def test_each_item_tells_the_app(tray):
     heard = []
     tray.start_stop.connect(lambda: heard.append("start_stop"))
     tray.source_toggled.connect(lambda source, on: heard.append((source, on)))
+    tray.one_sentence_toggled.connect(lambda on: heard.append(("one_sentence", on)))
     tray.lock_toggled.connect(lambda on: heard.append(("lock", on)))
     tray.reset_position.connect(lambda: heard.append("reset"))
     tray.transcript_toggled.connect(lambda on: heard.append(("transcript", on)))
@@ -59,8 +64,8 @@ def test_each_item_tells_the_app(tray):
     tray.quit.connect(lambda: heard.append("quit"))
     for text in ITEMS:
         action(tray, text).trigger()
-    assert heard == ["start_stop", (PC_AUDIO, False), (MICROPHONE, False), ("lock", True), "reset", ("transcript", True),
-                     ("audio", True), "folder", "settings", "test", "quit"]
+    assert heard == ["start_stop", (PC_AUDIO, False), (MICROPHONE, False), ("one_sentence", False), ("lock", True), "reset",
+                     ("transcript", True), ("audio", True), "folder", "settings", "test", "quit"]
 
 
 def test_clicking_the_icon_brings_the_window_back(tray):
