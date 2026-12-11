@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 
 from realtime_subtitles.output import audio_file
-from realtime_subtitles.output.audio_file import (CEILING, LAG_SECONDS, MIN_FREE_BYTES, RATE, START_DELAY_SAMPLES,
-                                                  AudioFile, Mixer, limit)
+from realtime_subtitles.output.audio_file import (CEILING, FULL_SCALE, LAG_SECONDS, MIN_FREE_BYTES, RATE,
+                                                  START_DELAY_SAMPLES, AudioFile, Mixer)
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 
@@ -66,20 +66,6 @@ def test_audio_arriving_after_its_time_was_written_is_left_out():
     assert out.size == RATE and np.allclose(out[:RATE // 2], 0.5) and not out[RATE // 2:].any()
 
 
-def test_two_full_scale_sources_never_mix_past_full_scale():
-    mixer = Mixer()
-    mixer.add(0, np.ones(RATE, dtype=np.float32))  # the PC audio
-    mixer.add(0, np.ones(RATE, dtype=np.float32))  # the microphone
-    assert np.abs(mixer.take(RATE)).max() <= CEILING < 1.0
-
-
-def test_ordinary_levels_pass_the_limiter_unchanged():
-    speech = tone(1.0, level=0.6)
-    assert np.array_equal(limit(speech.copy()), speech)
-    loud = limit(np.array([-3.0, -1.0, 0.8, 1.5, 100.0], dtype=np.float32))
-    assert np.all(np.abs(loud) <= CEILING) and np.all(np.diff(limit(np.linspace(0, 5, 50, dtype=np.float32))) >= 0)
-
-
 # --- The file (AF2-AF5, SF3) ---------------------------------------------------------------------
 
 class Clock:
@@ -110,6 +96,86 @@ def feed(audio, clock, seconds, sources=(PC_AUDIO, MICROPHONE), level=0.1, step=
 
 def audio_start(audio):
     return audio.session_start
+
+
+# --- The level (AF2): each source's own, and peaks caught without bending them --------------------
+class EncoderTap:
+    """Stands in for the MP3 encoder: keeps the exact samples the file would encode."""
+
+    def __init__(self):
+        self.pcm = bytearray()
+
+    def encode(self, pcm):
+        self.pcm += pcm
+        return b""
+
+    def flush(self):
+        return b""
+
+
+def encoded(tmp_path, monkeypatch, sources):
+    """The samples the file encodes for these sources, handed over in half-second steps as the app does.
+
+    Sample k is session sample k + START_DELAY_SAMPLES: the encoder's own delay is left out at the start."""
+    tap = EncoderTap()
+    monkeypatch.setattr(audio_file, "_new_encoder", lambda: tap)
+    clock = Clock()
+    audio = open_file(tmp_path, tmp_path / "default", [], clock)
+    step = RATE // 2
+    for at in range(0, max(samples.size for samples in sources.values()), step):
+        for source, samples in sources.items():
+            audio.add(source, at, samples[at:at + step])
+        clock.now += 0.5
+        audio.write_ready()
+    audio.close()
+    return np.frombuffer(bytes(tap.pcm), dtype=np.int16).astype(np.float32) / FULL_SCALE
+
+
+def harmonics_below_the_tone(samples, hertz):
+    """How far the 2nd to 8th harmonics sit below the tone itself, in dB."""
+    power = np.abs(np.fft.rfft(samples * np.hanning(samples.size))) ** 2
+    bins = np.fft.rfftfreq(samples.size, 1 / RATE)
+
+    def near(frequency):
+        return power[np.abs(bins - frequency) < 15].sum()
+
+    return 10 * np.log10(near(hertz) / sum(near(hertz * k) for k in range(2, 9)))
+
+
+def test_the_mix_keeps_each_source_s_own_level_sample_for_sample(tmp_path, monkeypatch):
+    video = tone(2.0, level=0.85)  # about -1.4 dBFS: loud, but below the ceiling
+    out = encoded(tmp_path, monkeypatch, {PC_AUDIO: video})
+    expected = video[START_DELAY_SAMPLES:]
+    assert out.size == expected.size and np.allclose(out, expected, atol=2 / FULL_SCALE)  # and in its exact place
+
+
+def test_peaks_past_the_ceiling_are_turned_down_smoothly_never_bent(tmp_path, monkeypatch):
+    video, voice = tone(2.0, level=0.9), tone(2.0, level=0.4)  # together 1.3: past full scale
+    out = encoded(tmp_path, monkeypatch, {PC_AUDIO: video, MICROPHONE: voice})
+    assert np.abs(out).max() <= CEILING
+    steady = out[RATE // 4:RATE // 4 + RATE]
+    assert harmonics_below_the_tone(steady, 440.0) > 40  # bending a waveform adds harmonics, heard as a harsh buzz
+
+
+def test_deep_bass_past_the_ceiling_is_turned_down_without_shaking_the_level(tmp_path, monkeypatch):
+    # a 60 Hz cycle outlasts the 5 ms look-ahead, so only the slow release keeps the level from following it
+    video, voice = tone(2.0, level=0.9, hertz=60.0), tone(2.0, level=0.4, hertz=60.0)
+    out = encoded(tmp_path, monkeypatch, {PC_AUDIO: video, MICROPHONE: voice})
+    assert harmonics_below_the_tone(out[RATE // 4:RATE // 4 + RATE], 60.0) > 40
+
+
+def test_the_level_never_jumps_when_a_loud_passage_starts(tmp_path, monkeypatch):
+    each = np.concatenate([tone(1.0, level=0.4), tone(1.0, level=1.0)])  # 0.8 together, then 2.0
+    out = encoded(tmp_path, monkeypatch, {PC_AUDIO: each, MICROPHONE: each.copy()})
+    heard = 2 * each[START_DELAY_SAMPLES:]
+    sounding = np.abs(heard) > 0.2
+    assert np.abs(np.diff(out[sounding] / heard[sounding])).max() < 0.05  # a jump in level is a click
+
+
+def test_two_full_scale_sources_never_pass_the_ceiling(tmp_path, monkeypatch):
+    full = np.ones(2 * RATE, dtype=np.float32)
+    out = encoded(tmp_path, monkeypatch, {PC_AUDIO: full, MICROPHONE: full.copy()})
+    assert np.abs(out).max() <= CEILING < 1.0
 
 
 def test_off_by_default_so_no_file_is_made():

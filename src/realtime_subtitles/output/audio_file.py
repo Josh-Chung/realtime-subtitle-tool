@@ -5,9 +5,11 @@ the recognizers hear, each stamped with its place on the session's clock
 (pipeline/stream_worker.py). Its own thread mixes them every half second,
 one second behind the clock, so audio that arrives a little late still lands
 in its place; a stretch no source delivered is silence, so the file keeps the
-session's time and every SRT cue lines up with it (AF3). The sum passes a
-soft limiter that leaves ordinary levels untouched and never reaches full
-scale, keeping headroom for the encoder (AF2). Each half second's MP3 frames
+session's time and every SRT cue lines up with it (AF3). Each source keeps
+its own level, sample for sample; only a peak the sum would carry past
+CEILING is caught, by a limiter that turns the level down smoothly just
+before it and back up slowly after, never bending the waveform (AF2). Each
+half second's MP3 frames
 are written and flushed at once, so a crash loses at most the last 2 seconds
 (AF4). Handing audio over never waits on the disk: the capture threads share
 only the mixer, never the file, so a save folder on a disk that is waking
@@ -34,6 +36,7 @@ from typing import Callable
 
 import lameenc
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 
 from realtime_subtitles.audio.convert import RECOGNIZER_RATE
 from realtime_subtitles.infra.log import log_event
@@ -50,21 +53,56 @@ START_DELAY_SAMPLES = 1105
 WRITE_SECONDS = 0.5  # AF4: written and flushed at least once a second
 LAG_SECONDS = 1.0  # how late a source's audio may arrive and still be mixed in
 MIN_FREE_BYTES = 1024 ** 3  # AF5: 1 GB
-KNEE = 0.7  # the limiter leaves everything up to about -3 dBFS untouched
-CEILING = 0.9  # and bends what is louder toward about -0.9 dBFS, never past it
+CEILING = 0.9  # about -0.9 dBFS: the mix never passes it, leaving MP3's own overshoot its room
+LOOKAHEAD = round(0.005 * RATE)  # the limiter sees a peak 5 ms ahead, and ramps down over that time
+RELEASE_SECONDS = 0.1  # after a peak, the level comes back over about this long
+UNITY = 1.0 - 1e-6  # a gain this close to 1 is 1: 16-bit samples cannot show the difference
 FULL_SCALE = 32767
 LOW_DISK = "Audio saving stopped: less than 1 GB is free on the disk. Subtitles continue."
 NO_FOLDER = "The audio can't be saved: no save folder can be written. Subtitles continue."
 
 
-def limit(mixed: np.ndarray) -> np.ndarray:
-    """A soft limiter, in place: unchanged up to KNEE, then bending smoothly toward CEILING."""
-    over = np.abs(mixed) > KNEE
-    if over.any():
-        room = CEILING - KNEE
-        loud = mixed[over]
-        mixed[over] = np.sign(loud) * (KNEE + room * np.tanh((np.abs(loud) - KNEE) / room))
-    return mixed
+class Limiter:
+    """Catches only a peak that would pass CEILING; everything else keeps its own level, sample for sample.
+
+    It looks LOOKAHEAD samples ahead, so the level is already down when a peak
+    arrives, ramping there over those samples instead of jumping (a jump is a
+    click); after the peak it comes back over about RELEASE_SECONDS. The
+    waveform keeps its shape: bending it, as a clipper does, adds harsh
+    harmonics. The output runs LOOKAHEAD samples behind the input; the file
+    leaves those out at its start, so its time still matches the session's.
+    """
+
+    def __init__(self):
+        self._ahead = np.zeros(LOOKAHEAD, dtype=np.float32)  # input seen, not yet given out
+        self._lows = np.ones(LOOKAHEAD, dtype=np.float32)  # the last LOOKAHEAD look-ahead lows, for the ramp
+        self._gain = 1.0
+        self._recovery = 1.0 - float(np.exp(-1.0 / (RELEASE_SECONDS * RATE)))  # per sample, of the way back to 1
+
+    def process(self, mixed: np.ndarray) -> np.ndarray:
+        """As many samples out as in, LOOKAHEAD behind."""
+        if not mixed.size:  # the first second of a session: the mix waits LAG_SECONDS behind the clock
+            return mixed.astype(np.float32)
+        heard = np.concatenate([self._ahead, mixed.astype(np.float32)])
+        allowed = CEILING / np.maximum(np.abs(heard), CEILING)  # the most gain each sample can take: 1 below CEILING
+        lows = np.concatenate([self._lows, sliding_window_view(allowed, LOOKAHEAD + 1).min(axis=1)])
+        ramp = sliding_window_view(lows, LOOKAHEAD + 1).mean(axis=1)  # never above what any sample allows
+        self._ahead, self._lows = heard[mixed.size:], lows[mixed.size:]
+        out = heard[:mixed.size]
+        if self._gain == 1.0 and ramp.min() == 1.0:
+            return out  # nothing loud: the samples pass as they are
+        gains = np.empty(mixed.size)
+        gain = self._gain
+        for index, target in enumerate(ramp):
+            recovered = gain + (1.0 - gain) * self._recovery
+            gain = min(float(target), 1.0 if recovered > UNITY else recovered)
+            gains[index] = gain
+        self._gain = gain
+        return (out * gains).astype(np.float32)
+
+    def flush(self) -> np.ndarray:
+        """The last LOOKAHEAD samples, at the end."""
+        return self.process(np.zeros(LOOKAHEAD, dtype=np.float32))
 
 
 class Mixer:
@@ -93,7 +131,7 @@ class Mixer:
                 kept.append((max(start, until), samples[max(0, until - start):]))
         self._chunks = kept
         self.position = max(self.position, until)
-        return limit(out)
+        return out
 
 
 def _create(path: Path):
@@ -131,6 +169,7 @@ class AudioFile:
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
         self._mixer = Mixer()
+        self._limiter = Limiter()  # the writer's own: the file's thread or close()
         self._file = self._encoder = None
         self._skip = 0  # samples still to leave out at the start of the open file
         self._fed = False  # whether the open file's encoder has been given audio
@@ -192,6 +231,9 @@ class AudioFile:
             return
         with self._mix_lock:
             mixed = self._mixer.take(until)  # moments; the encoding and the disk come after, outside it
+        mixed = self._limiter.process(mixed)
+        if last:
+            mixed = np.concatenate([mixed, self._limiter.flush()])
         try:
             self._encode(mixed, last)
         except OSError as error:
@@ -241,7 +283,8 @@ class AudioFile:
                 self._file = _create(folder / f"{self._name(folder, at)}.mp3")
             except OSError:
                 continue
-            self.folder, self._encoder, self._skip, self._fed = folder, _new_encoder(), START_DELAY_SAMPLES, False
+            skip = START_DELAY_SAMPLES + LOOKAHEAD  # the encoder's delay and the limiter's
+            self.folder, self._encoder, self._skip, self._fed = folder, _new_encoder(), skip, False
             return True
         self._stop(NO_FOLDER)
         return False

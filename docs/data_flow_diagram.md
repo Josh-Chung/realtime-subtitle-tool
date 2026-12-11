@@ -83,7 +83,7 @@ flowchart LR
     end
 
     subgraph AFT["Audio file thread: every 0.5 s, 1 s behind the session clock"]
-        MIX["Mixer: silence where no source delivered (AF3); a soft limiter, never past about -0.9 dBFS (AF2)"]
+        MIX["Mixer: silence where no source delivered (AF3); each source at its own level, and a look-ahead limiter turns down only a peak that would pass about -0.9 dBFS (AF2)"]
         MP3["Audio file: MP3, 32 kbps mono 16 kHz, flushed every 0.5 s (AF1-AF4); stops below 1 GB free (AF5); same folders as the transcript (SF1, SF3)"]
     end
 
