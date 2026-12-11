@@ -51,23 +51,34 @@ class SherpaTransducerEngine:
     The model is loaded here, or passed in to share one loaded model between
     streams; the decoding state (sherpa-onnx's stream) is always this
     engine's own, and only this engine's thread may use it.
+
+    An endpoint that heard nothing starts a fresh decoding state rather than
+    resetting the old one: after half a minute or more of silence (music
+    paused), a reset state lost the first 2-3 s of speech that followed
+    (measured 2026-12-12). The fresh state is given the latest chunk again,
+    where speech may begin unheard; it was silence to the old state, so no
+    word repeats. Times stay on the stream's own clock.
     """
 
     def __init__(self, spec: ModelSpec, folder: Path, source: str, num_threads: int = DEFAULT_THREADS, recognizer=None):
         self.recognizer = recognizer or load_transducer(spec, folder, num_threads)
         self._stream = self.recognizer.create_stream()
         self._tracker = SentenceTracker(source, spec.language_guess)
+        self._fed = 0  # samples accepted before the latest chunk
+        self._clock = 0.0  # where the current decoding state's time 0 falls on the stream's clock, in seconds
 
     def accept(self, samples: np.ndarray) -> list[RecognitionEvent]:
         self._stream.accept_waveform(RECOGNIZER_RATE, samples)
-        return self._decode()
+        events = self._decode(samples)
+        self._fed += samples.size
+        return events
 
     def finish(self) -> list[RecognitionEvent]:
         self._stream.accept_waveform(RECOGNIZER_RATE, np.zeros(int(TAIL_SILENCE_SECONDS * RECOGNIZER_RATE), np.float32))
         self._stream.input_finished()
-        return self._decode() + self._tracker.close()
+        return self._decode(None) + self._tracker.close()
 
-    def _decode(self) -> list[RecognitionEvent]:
+    def _decode(self, latest: np.ndarray | None) -> list[RecognitionEvent]:
         while self.recognizer.is_ready(self._stream):
             self.recognizer.decode_stream(self._stream)
         result = self.recognizer.get_result_all(self._stream)
@@ -75,11 +86,15 @@ class SherpaTransducerEngine:
         # relative to it, and run a little late (a token is timed when the
         # model emits it).
         times = result.timestamps or [0.0]
+        start = self._clock + result.start_time
         at_endpoint = self.recognizer.is_endpoint(self._stream)
-        events = self._tracker.update(
-            result.text.strip(), result.start_time + times[0], result.start_time + times[-1], at_endpoint
-        )
-        if at_endpoint:
+        text = result.text.strip()
+        events = self._tracker.update(text, start + times[0], start + times[-1], at_endpoint)
+        if at_endpoint and not text and latest is not None:
+            self._stream = self.recognizer.create_stream()  # nothing heard: start afresh (see the class note)
+            self._stream.accept_waveform(RECOGNIZER_RATE, latest)
+            self._clock = self._fed / RECOGNIZER_RATE
+        elif at_endpoint:
             self.recognizer.reset(self._stream)
         return events
 
