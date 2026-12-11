@@ -220,6 +220,14 @@ def test_once_pc_audio_is_switched_off_its_old_partial_is_no_longer_an_echo_sour
     assert coordinator.echoes_dropped == 0 and sent and sent[0].final.source == MICROPHONE
 
 
+def test_once_pc_audio_has_stopped_its_old_partial_is_no_longer_an_echo_source():
+    coordinator, ui, sent, sink = setup()
+    coordinator.handle(event(PARTIAL, PC_AUDIO, PC_LINE, end=9.0))
+    coordinator.handle(StreamNotice(PC_AUDIO, STOPPED, "PC audio stopped: recognition failed"))
+    coordinator.handle(event(FINAL, MICROPHONE, PC_LINE, end=12.0))  # the user says it: PC audio has stopped
+    assert coordinator.echoes_dropped == 0 and sent and sent[0].final.source == MICROPHONE
+
+
 # CA6: "mute microphone while PC audio plays", off by default. PC audio "plays" while PC speech is heard:
 # a PC sentence is open, or a PC line's time overlaps the microphone line's.
 MIC_LINE = "I think we should ship it on Friday"
@@ -260,6 +268,18 @@ def test_with_mute_off_a_microphone_line_over_pc_speech_is_kept():
     mic = event(FINAL, MICROPHONE, MIC_LINE, end=11.0)
     coordinator.handle(mic)
     assert shown(ui)[1:] == [partial, Line(1, mic)]
+
+
+def test_with_mute_on_microphone_lines_show_again_once_pc_audio_has_stopped():
+    coordinator, ui, sent, sink = setup(mute_microphone=True)
+    coordinator.handle(event(PARTIAL, PC_AUDIO, "我们今天", end=10.0))
+    coordinator.handle(StreamNotice(PC_AUDIO, STOPPED, "PC audio stopped: recognition failed"))
+    shown(ui)
+    partial = event(PARTIAL, MICROPHONE, "I think", end=20.5)
+    coordinator.handle(partial)
+    mic = event(FINAL, MICROPHONE, MIC_LINE, end=21.0)
+    coordinator.handle(mic)
+    assert shown(ui) == [partial, Line(1, mic)] and sent == [Line(1, mic)]
 
 
 def test_a_muted_microphone_line_still_closes_its_sentence():

@@ -88,6 +88,8 @@ class Coordinator:
             self._ui.put(item)
             if item.kind == STOPPED:  # its open sentence will never close
                 self._order.sentence_closed(item.source)
+                if item.source == PC_AUDIO:
+                    self._pc_open = ""
                 self._save_ready()
         elif isinstance(item, SentenceClosed):  # a source switched off: its sentence will never close by itself
             self._order.sentence_closed(item.source)
