@@ -110,8 +110,8 @@ class SubtitleWindow(QWidget):
             row.addWidget(button)
         self._settle = QTimer(self, singleShot=True, interval=PLACEMENT_SETTLE_MS)
         self._settle.timeout.connect(self._report_placement)
-        self.set_running(False)
         self.set_look(look)
+        self.set_running(False)
 
     # --- what is shown -------------------------------------------------------------
 
@@ -154,8 +154,9 @@ class SubtitleWindow(QWidget):
         self.update()
 
     def _show_controls(self) -> None:
-        """Unlocked, Start and Stop show; a theme may ask to show them only while the mouse is over the window."""
-        self._controls.setVisible(not self.locked and (self._hovered or not self.look.controls_on_hover))
+        """Unlocked, Start and Stop show; while a session runs, a theme may ask to show them only under the mouse."""
+        waits = self.look.controls_on_hover and self.running  # stopped, they stay, so the user sees it is ready
+        self._controls.setVisible(not self.locked and (self._hovered or not waits))
 
     def enterEvent(self, event) -> None:
         self._hovered = True
@@ -172,6 +173,7 @@ class SubtitleWindow(QWidget):
         self.running = running
         self.start_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
+        self._show_controls()
         self.update()
 
     def refresh(self) -> None:

@@ -123,6 +123,17 @@ def test_outline_only_shows_start_and_stop_only_while_the_mouse_is_over_the_wind
     assert not window.start_button.isVisible()  # locked hides them on every theme
 
 
+def test_outline_only_keeps_start_and_stop_while_stopped_so_the_user_sees_it_is_ready(window):
+    mouse(window, over=False)
+    window.set_look(theme.load_look("outline_only"))
+    window.set_running(False)
+    assert window.start_button.isVisible() and window.stop_button.isVisible()
+    window.set_running(True)  # a session is on: off the video
+    assert not window.start_button.isVisible()
+    window.set_running(False)
+    assert window.start_button.isVisible() and window.stop_button.isVisible()
+
+
 @pytest.mark.parametrize("name", [name for name in theme.THEMES if name != "outline_only"])
 def test_every_other_theme_keeps_start_and_stop_with_the_mouse_away(window, name):
     mouse(window, over=False)
@@ -169,7 +180,6 @@ def test_a_theme_change_reaches_the_screen_not_only_the_window_s_own_picture(win
 def test_a_disabled_button_is_painted_in_its_theme_s_colors_as_see_through_as_its_panel(window, qapp, name):
     window.set_look(theme.load_look(name))
     window.set_running(False)  # Stop is the disabled one
-    mouse(window, over=True)  # Outline only shows its buttons only then
     shot = picture(window, qapp)
     ratio = shot.devicePixelRatio()
     stop = window.stop_button

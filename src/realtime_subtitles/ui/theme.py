@@ -45,7 +45,7 @@ class Look:
     effect_color: str
     disabled_surface: str  # a disabled Start or Stop, drawn at the panel's opacity
     disabled_text: str
-    controls_on_hover: bool  # Start and Stop show only while the mouse is over the window
+    controls_on_hover: bool  # while a session runs, Start and Stop show only while the mouse is over the window
     font_family: str
     size_original: int
     size_translation: int
