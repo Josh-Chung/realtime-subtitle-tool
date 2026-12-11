@@ -19,6 +19,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 APP_NAME = "RealtimeSubtitles"
+GATE_EXE = f"{APP_NAME}-cli.exe"  # the console program: the gate reads its output and its exit code
 SANDBOX_APP = r"C:\App"
 SANDBOX_MODEL = r"C:\Model"
 SANDBOX_RESULTS = r"C:\Results"
@@ -100,7 +101,7 @@ def main() -> int:
 
     root = Path(__file__).resolve().parents[1]
     app_dir = root / "build" / "dist" / APP_NAME
-    exe_name = f"{APP_NAME}.exe"
+    exe_name = GATE_EXE
     if not (app_dir / exe_name).is_file():
         print(f"No build found in {app_dir}; build it first (see packaging/realtime_subtitles.spec)")
         return 1

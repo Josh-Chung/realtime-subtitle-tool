@@ -216,6 +216,11 @@ Windows 10 22H2 or Windows 11, x64.
    .venv/Scripts/python packaging/sandbox_gate.py
    ```
 
+   The folder `build/dist/RealtimeSubtitles` holds two programs:
+   `RealtimeSubtitles.exe` opens the app with no console window, and
+   `RealtimeSubtitles-cli.exe` runs the command-line checks above
+   (`--decode-wav` and the rest) in a console; the Sandbox gate runs that one.
+
 To add a package: record its license in `docs/third-party-licenses.md`
 first, add it to `requirements.in` (or `requirements-dev.in`), and recompile
 with the command at the top of that file.

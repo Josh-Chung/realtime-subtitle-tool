@@ -57,3 +57,28 @@ def test_session_runs_a_live_session_and_no_text_hides_the_lines(monkeypatch, ca
     assert app_main.main(["--session", "5"]) == 0
     assert calls == [(2.0, False), (5.0, True)]
     assert "Session of 2 s" in capsys.readouterr().out
+
+
+def test_with_no_console_output_goes_nowhere_instead_of_failing(monkeypatch):
+    """The windowed app has no console: Python then sets sys.stdout and sys.stderr to None (M6)."""
+    import sys
+
+    from realtime_subtitles.app.main import give_output_a_place
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    give_output_a_place()
+    sys.stdout.write("a report\n")
+    sys.stderr.write("a problem\n")
+    sys.stdout.flush()
+    sys.stderr.flush()
+
+
+def test_with_a_console_output_stays_where_it_is(monkeypatch, capsys):
+    import sys
+
+    from realtime_subtitles.app.main import give_output_a_place
+
+    before = (sys.stdout, sys.stderr)
+    give_output_a_place()
+    assert (sys.stdout, sys.stderr) == before

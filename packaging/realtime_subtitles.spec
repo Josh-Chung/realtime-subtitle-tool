@@ -43,13 +43,25 @@ a = Analysis(
     ],
 )
 pyz = PYZ(a.pure)
-exe = EXE(
+# Two programs share the folder's files: the app people open, with no console
+# window, and a console one for the command-line checks (--decode-wav and the
+# rest), which the clean-sandbox gate runs (M6; a blind second opinion agreed).
+app = EXE(
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
     name="RealtimeSubtitles",
+    console=False,
+    upx=False,
+)
+cli = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="RealtimeSubtitles-cli",
     console=True,
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="RealtimeSubtitles", upx=False)
+coll = COLLECT(app, cli, a.binaries, a.datas, name="RealtimeSubtitles", upx=False)

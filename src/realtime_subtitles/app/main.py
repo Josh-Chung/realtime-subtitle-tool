@@ -4,10 +4,13 @@
 WAV (packaging-and-release.md PK5). --capture-test captures both sources for
 a few seconds and counts their frames (the milestone M1 gate on the PC).
 --record saves both sources as WAV files for the PC test (RE4).
-With no command, the desktop app opens (app/gui.py).
+With no command, the desktop app opens (app/gui.py). In the build,
+RealtimeSubtitles.exe opens the app with no console window, and
+RealtimeSubtitles-cli.exe runs the commands in a console.
 """
 
 import argparse
+import os
 import sys
 import wave
 from pathlib import Path
@@ -67,7 +70,16 @@ def _decode_command(wav_path: Path, model_folder: Path | None, out: Path | None)
     return 0
 
 
+def give_output_a_place() -> None:
+    """In the windowed app there is no console, and Python sets sys.stdout and
+    sys.stderr to None: a write would fail. They then write to nothing."""
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+
+
 def main(argv: list[str] | None = None) -> int:
+    give_output_a_place()
     parser = argparse.ArgumentParser(prog="realtime-subtitles", description="Live bilingual subtitles.")
     mode = parser.add_mutually_exclusive_group()  # no command: the desktop app
     mode.add_argument("--decode-wav", type=Path, metavar="WAV", help="decode a 16-bit PCM WAV file")
