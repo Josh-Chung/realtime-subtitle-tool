@@ -1,0 +1,599 @@
+# License texts for the third-party notices (packaging-and-release.md PK4).
+#
+# The texts no installed package carries. packaging/notices.py downloads them
+# into packaging/licenses/ (git ignores it: some hold their authors' email
+# addresses, MEMORY rule 6), each checked against the size and SHA-256 below,
+# and the build refuses to run without them. Every file was downloaded and
+# pinned on 2026-12-12 (entry file B4, B5): the GNU texts from gnu.org;
+# onnxruntime's at its release tag v1.28.2; PortAudio's at commit 8b6d16f
+# (the one PyAudioWPatch names); Qt's at release tag v6.12.1, the version
+# PySide6 6.12.1 bundles -- each third-party part's attribution file
+# (qt_attribution.json) for the Qt parts the build ships, and the license
+# files those name.
+
+checked = "2026-12-12"
+qt_version = "6.12.1"
+
+# Components that are not pip packages, in the order the notices list them.
+# texts: pinned files above, or "@python" (the Python install's LICENSE.txt),
+# "@pyinstaller" (PyInstaller's own license files), "@font" (the typeface's).
+
+[[components]]
+name = "Python"
+version = "@python"
+license = "PSF-2.0 (Python Software Foundation License)"
+source = "https://www.python.org/"
+inside = "the app's Python runtime"
+texts = ["@python"]
+
+[[components]]
+name = "PyInstaller bootloader and run-time hooks"
+version = "@pyinstaller"
+license = "bootloader: GPL-2.0-or-later with an exception that allows any license for the programs it builds; run-time hooks: Apache-2.0 (both in PyInstaller's COPYING.txt)"
+source = "https://pyinstaller.org/"
+inside = "the bootloader starts RealtimeSubtitles.exe and RealtimeSubtitles-cli.exe; the run-time hooks run inside the app"
+texts = ["@pyinstaller"]
+
+[[components]]
+name = "Qt"
+version = "6.12.1"
+license = "LGPL-3.0-only (Qt is also offered under GPL-2.0, GPL-3.0 and a commercial license; the app uses the LGPL-3.0)"
+source = "https://download.qt.io/official_releases/qt/6.12/6.12.1/ (PySide6 and shiboken6: https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/)"
+inside = "PySide6-Essentials: Qt Core, GUI, Network, Svg and Widgets, with their plugins, unmodified and replaceable; the third-party code inside them is listed in part 3"
+texts = ["lgpl-3.0.txt", "gpl-3.0.txt"]
+
+[[components]]
+name = "ONNX Runtime"
+version = "1.28.2"
+license = "MIT"
+source = "https://github.com/microsoft/onnxruntime/tree/v1.28.2"
+inside = "sherpa-onnx-core (onnxruntime.dll)"
+texts = ["onnxruntime-LICENSE.txt", "onnxruntime-ThirdPartyNotices.txt"]
+
+[[components]]
+name = "PortAudio"
+version = "v19, commit 8b6d16f"
+license = "PortAudio license (MIT-style)"
+source = "https://github.com/PortAudio/portaudio"
+inside = "PyAudioWPatch, built without ASIO"
+texts = ["portaudio-LICENSE.txt"]
+
+[[components]]
+name = "LAME"
+version = "4.0, built into lameenc"
+license = "LGPL, version not stated (LAME's site: \"licensed under the LGPL\"); built without its GPL decoder, mpglib"
+source = "https://lame.sourceforge.io/"
+inside = "lameenc's module, a separate, replaceable file, shipped under lameenc's LGPL-3.0-or-later (part 1)"
+texts = []
+
+[[components]]
+name = "Noto Sans SC"
+version = "Noto Sans CJK subset OTF, commit f8d1575"
+license = "SIL Open Font License 1.1"
+source = "https://github.com/notofonts/noto-cjk"
+inside = "the subtitle typeface, unmodified"
+texts = ["@font"]
+
+[[components]]
+name = "Microsoft Visual C++ runtime (MSVCP140*.dll, VCRUNTIME140*.dll)"
+version = "as shipped with Python 3.12 and PySide6 6.12.1"
+license = "Microsoft's redistribution terms for the Visual C++ runtime files, which allow them unmodified with a program (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution, read 2026-12-12)"
+source = "Microsoft"
+inside = "the app folder, unmodified"
+texts = []
+
+[[components]]
+name = "Test recording (zh_en_librivox.wav)"
+version = "two LibriVox recordings: Lu Xun, Call to Arms, preface, read by Jing Li; Abraham Lincoln, The Gettysburg Address, read by AMB"
+license = "Public Domain Mark 1.0 (archive.org)"
+source = "https://archive.org/details/call_to_arms_jl_librivox and https://archive.org/details/gettysburgaddress_150anniv_1311_librivox"
+inside = "the app folder, for the self-test"
+texts = []
+
+[[components]]
+name = "Inno Setup (setup and uninstall programs)"
+version = "7.1.1"
+license = "Inno Setup License (https://jrsoftware.org/files/is/license.txt)"
+source = "https://jrsoftware.org/isinfo.php"
+inside = "the installer and its uninstaller, unmodified; their About box carries Inno Setup's notices"
+texts = []
+
+# The pinned texts
+
+[[files]]
+name = "gpl-3.0.txt"
+url = "https://www.gnu.org/licenses/gpl-3.0.txt"
+size = 35149
+sha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+
+[[files]]
+name = "lgpl-3.0.txt"
+url = "https://www.gnu.org/licenses/lgpl-3.0.txt"
+size = 7652
+sha256 = "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+
+[[files]]
+name = "onnxruntime-LICENSE.txt"
+url = "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/LICENSE"
+size = 1073
+sha256 = "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+
+[[files]]
+name = "onnxruntime-ThirdPartyNotices.txt"
+url = "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/ThirdPartyNotices.txt"
+size = 325054
+sha256 = "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"
+
+[[files]]
+name = "portaudio-LICENSE.txt"
+url = "https://raw.githubusercontent.com/PortAudio/portaudio/8b6d16f/LICENSE.txt"
+size = 3524
+sha256 = "ec52a1952d701f94e5135719a47376da4ee0b4a0201f1cafb49f61db6480ac3d"
+
+[[files]]
+name = "qt-attribution-qtbase-D3D12MemoryAllocator.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/D3D12MemoryAllocator/qt_attribution.json"
+size = 693
+sha256 = "ad36f74f9d5bb4c2a5d7bce97507711452a2089c1f4f673473bf75d17851f381"
+
+[[files]]
+name = "qt-attribution-qtbase-VulkanMemoryAllocator.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/VulkanMemoryAllocator/qt_attribution.json"
+size = 699
+sha256 = "bdadb296dc4d3aadea5f9eb68f8f4abab2e6a9e135fec084d2914c030af5bab2"
+
+[[files]]
+name = "qt-attribution-qtbase-blake2.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/blake2/qt_attribution.json"
+size = 926
+sha256 = "bab552307bdd03ed9a4cf7f8f1397c3d18d4dbee19ee576033284104785245be"
+
+[[files]]
+name = "qt-attribution-qtbase-corelib-global.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/corelib/global/qt_attribution.json"
+size = 814
+sha256 = "64698063a65a1502b986bd61163b5eb9c6bde87f93feb28e4eab43ff07a4f10a"
+
+[[files]]
+name = "qt-attribution-qtbase-corelib-kernel.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/corelib/kernel/qt_attribution.json"
+size = 564
+sha256 = "27bb1f28d336f1f8f6d44689f28cb650f0844cc82672e36ae168d0716783fad5"
+
+[[files]]
+name = "qt-attribution-qtbase-corelib-mimetypes-3rdparty.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/corelib/mimetypes/3rdparty/qt_attribution.json"
+size = 1383
+sha256 = "329652c93e6b47663115543cfd746cb56b96a98d774d540d58e64614bd9739eb"
+
+[[files]]
+name = "qt-attribution-qtbase-corelib-text.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/corelib/text/qt_attribution.json"
+size = 2170
+sha256 = "4e23736600be956e4214849ad8baaa955441656db7324713fab6353c1163b4f5"
+
+[[files]]
+name = "qt-attribution-qtbase-double-conversion.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/double-conversion/qt_attribution.json"
+size = 771
+sha256 = "4d9c7505a7c12e4e6b57bbee63af926c861abb5515cdf802b8f3491e321146fe"
+
+[[files]]
+name = "qt-attribution-qtbase-easing.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/easing/qt_attribution.json"
+size = 471
+sha256 = "77d67a1db5882bb0b9a1278b014885bee45a4c059d1da9f835b6da5bc4b9c93d"
+
+[[files]]
+name = "qt-attribution-qtbase-emoji-segmenter.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/emoji-segmenter/qt_attribution.json"
+size = 682
+sha256 = "9a980fc0f9e478d2a7e9a571d4cd234c259aaf8e2ea3fb60a0a7cf02cc3c3700"
+
+[[files]]
+name = "qt-attribution-qtbase-forkfd.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/forkfd/qt_attribution.json"
+size = 493
+sha256 = "525fd890017a3966f542da42a9ff0ca2a0d71bc45f80a4871de3e0bd0f612612"
+
+[[files]]
+name = "qt-attribution-qtbase-freetype.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/freetype/qt_attribution.json"
+size = 5748
+sha256 = "d49145be8c43d24a944abfa21ca9d1cc22e1224c02c34e63faa19382d3289bfb"
+
+[[files]]
+name = "qt-attribution-qtbase-gui-opengl.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/opengl/qt_attribution.json"
+size = 1526
+sha256 = "d05626e02386f22186b385b3ce2cd5a6431b84e2fc552c68f7133e38da552fc1"
+
+[[files]]
+name = "qt-attribution-qtbase-gui-painting.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/painting/qt_attribution.json"
+size = 2256
+sha256 = "8cddd6c73a885f697261c4d6d60e5cd814a2544fcd407504b52a5eb9b7cc3600"
+
+[[files]]
+name = "qt-attribution-qtbase-gui-rhi.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/rhi/qt_attribution.json"
+size = 782
+sha256 = "59df3efb041ed346aa797602a76ef8d284e84c3cc6ace30967d6704fc65dbb47"
+
+[[files]]
+name = "qt-attribution-qtbase-gui-text.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/text/qt_attribution.json"
+size = 837
+sha256 = "7960234e4078c69003e4d9de24c1bf36c9370cfae8a1797ceb1501c4eec81e5d"
+
+[[files]]
+name = "qt-attribution-qtbase-gui-util.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/util/qt_attribution.json"
+size = 786
+sha256 = "f22b3f1eea5eb1b4065168ee96e60a45bbdd370373b1a31a67a1d990d9cf29d1"
+
+[[files]]
+name = "qt-attribution-qtbase-gui-vulkan.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/vulkan/qt_attribution.json"
+size = 801
+sha256 = "b4beb6ac27b066a6a71408da116fea60131c06ac9799c9763fe9cef28a76e7b9"
+
+[[files]]
+name = "qt-attribution-qtbase-harfbuzz-ng.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/harfbuzz-ng/qt_attribution.json"
+size = 1646
+sha256 = "7bf2643471b90e4b1b5ad3399331a63c6aca382bf83e39a631b779d738bfa9ff"
+
+[[files]]
+name = "qt-attribution-qtbase-icc.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/icc/qt_attribution.json"
+size = 775
+sha256 = "509da9bd2b3f769c730aa4627b1080d65f39b0ecd4130111c9e1122e13cd35b5"
+
+[[files]]
+name = "qt-attribution-qtbase-libjpeg.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libjpeg/qt_attribution.json"
+size = 859
+sha256 = "f7a0f336666111ec71a6485bf8d467424724205820c02c863df6088037e0e22f"
+
+[[files]]
+name = "qt-attribution-qtbase-libpng.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libpng/qt_attribution.json"
+size = 1763
+sha256 = "d7a1209c297b35d694bf2094dc79fd9f708e2ba741caf8efe8d1bccfc47d513e"
+
+[[files]]
+name = "qt-attribution-qtbase-libpsl.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libpsl/qt_attribution.json"
+size = 2458
+sha256 = "ae227b5f2cf40511fe1a84d4c752f4005917b7eeb44e7c4495b1403c27cc3647"
+
+[[files]]
+name = "qt-attribution-qtbase-md4.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/md4/qt_attribution.json"
+size = 574
+sha256 = "34bda63a2fcc23c83f2e5364ccd394553b4baa505b1f79ded9cc2161c56a9b4c"
+
+[[files]]
+name = "qt-attribution-qtbase-md4c.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/md4c/qt_attribution.json"
+size = 659
+sha256 = "f5e9ca33ff2ca3e1bd7e8540255e1209f82b993bc7a3a57c1b2c8c5231e44d32"
+
+[[files]]
+name = "qt-attribution-qtbase-md5.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/md5/qt_attribution.json"
+size = 446
+sha256 = "20b0f1b17ccd1bd5e8d763b1cdca4b095b8f0c037644b5ee18154536b7d8425e"
+
+[[files]]
+name = "qt-attribution-qtbase-pcre2.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/pcre2/qt_attribution.json"
+size = 1859
+sha256 = "39060d984f780af9aa1a65001da05d516857d7f10265f0b0dffc0d7627450a55"
+
+[[files]]
+name = "qt-attribution-qtbase-pixman.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/pixman/qt_attribution.json"
+size = 597
+sha256 = "f1dc159b63bf84a4c9c367e8ff79aa748b63f5fc622d5080c0a7ddd98ddc7ac7"
+
+[[files]]
+name = "qt-attribution-qtbase-rfc6234.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/rfc6234/qt_attribution.json"
+size = 660
+sha256 = "fa24413bdc5015fc7fc84297fa17d4c8a598f8f7c76b9495a6e6b26a77b4a324"
+
+[[files]]
+name = "qt-attribution-qtbase-sha1.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/sha1/qt_attribution.json"
+size = 618
+sha256 = "53cab2c771f7f7ffbf6a58ff759e5846b746e91d98dfe467d5145edf8cd7d306"
+
+[[files]]
+name = "qt-attribution-qtbase-sha3.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/sha3/qt_attribution.json"
+size = 2322
+sha256 = "d904a6c21c150d9cac693c0806a469480306cb4e5879cc13c994fbadba71a56e"
+
+[[files]]
+name = "qt-attribution-qtbase-siphash.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/siphash/qt_attribution.json"
+size = 793
+sha256 = "8614947dfc0ca1d21aad2f88b4400598262ab8c08aa87c4f7acc0c2de6e5619e"
+
+[[files]]
+name = "qt-attribution-qtbase-tinycbor.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/tinycbor/qt_attribution.json"
+size = 685
+sha256 = "478f9baa379a9294439750f1e30b0f242a3e21b3a22b7794dc64b7f02d8ffd5f"
+
+[[files]]
+name = "qt-attribution-qtbase-wintab.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/wintab/qt_attribution.json"
+size = 602
+sha256 = "b879ea91b719531d45e1cfe33d2241d060a9260200bd91a09ada074b16063f9c"
+
+[[files]]
+name = "qt-attribution-qtbase-zlib.json"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/zlib/qt_attribution.json"
+size = 725
+sha256 = "b3e85ee159e0767e8b2307e54793bbb5958393f1a388fb4571349cc9f6a64d42"
+
+[[files]]
+name = "qt-attribution-qtimageformats-libtiff.json"
+url = "https://raw.githubusercontent.com/qt/qtimageformats/v6.12.1/src/3rdparty/libtiff/qt_attribution.json"
+size = 758
+sha256 = "db4ba26120260df0e74e41e8293af5ceb7c9caedeedaa397fff76c51a2140498"
+
+[[files]]
+name = "qt-attribution-qtimageformats-libwebp.json"
+url = "https://raw.githubusercontent.com/qt/qtimageformats/v6.12.1/src/3rdparty/libwebp/qt_attribution.json"
+size = 880
+sha256 = "f6d3cead2ec8d7741e6c6bbb87599a50ef2f5fac8da432bb68c02d0332cfd1b8"
+
+[[files]]
+name = "qt-license-qtbase-D3D12MemoryAllocator-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/D3D12MemoryAllocator/LICENSE.txt"
+size = 1099
+sha256 = "5478a2f36b736e13dd3250b9c71a4ab521bc327fb9d112a92c647bf3e69ddb68"
+
+[[files]]
+name = "qt-license-qtbase-LICENSES-Apache-2.0.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/LICENSES/Apache-2.0.txt"
+size = 10398
+sha256 = "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb"
+
+[[files]]
+name = "qt-license-qtbase-LICENSES-CC0-1.0.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/LICENSES/CC0-1.0.txt"
+size = 7048
+sha256 = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+
+[[files]]
+name = "qt-license-qtbase-LICENSES-LicenseRef-Lcs-Telegraphics.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/LICENSES/LicenseRef-Lcs-Telegraphics.txt"
+size = 139
+sha256 = "c10225ebbd5191bfdd761b0d7752c785f2453ab665d6c454473fb12d254668aa"
+
+[[files]]
+name = "qt-license-qtbase-LICENSES-LicenseRef-SHA1-Public-Domain.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/LICENSES/LicenseRef-SHA1-Public-Domain.txt"
+size = 144
+sha256 = "65d86b8ec6b1cd8b8f6e64fd8710274ba00d6a3c520e00dfdcd1c3d2071f3305"
+
+[[files]]
+name = "qt-license-qtbase-LICENSES-Unicode-3.0.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/LICENSES/Unicode-3.0.txt"
+size = 1995
+sha256 = "80bb6294022d8764adb36a9d65ebb6bd94efb1865918a71e31e6c247607d7634"
+
+[[files]]
+name = "qt-license-qtbase-VulkanMemoryAllocator-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/VulkanMemoryAllocator/LICENSE.txt"
+size = 1099
+sha256 = "846d97c8b74ccaa92b9ad031140a04363b3b3985f318094552f297b8bda1c68e"
+
+[[files]]
+name = "qt-license-qtbase-blake2-COPYING"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/blake2/COPYING"
+size = 17914
+sha256 = "4103f471877ed0bae500752c5fcd7ecca409d4a4a8dc2ad40437daba60f1a2bc"
+
+[[files]]
+name = "qt-license-qtbase-corelib-kernel-LICENSE.QEVENTDISPATCHER_CF.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/corelib/kernel/LICENSE.QEVENTDISPATCHER_CF.txt"
+size = 1501
+sha256 = "e9e5b9f66d21c0e88a4179525ab39cd8d7eac9af78a8404f322c32b0874783d5"
+
+[[files]]
+name = "qt-license-qtbase-double-conversion-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/double-conversion/LICENSE"
+size = 1527
+sha256 = "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
+
+[[files]]
+name = "qt-license-qtbase-easing-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/easing/LICENSE"
+size = 1505
+sha256 = "92fac99458f1754b73edf50f9c9983e0efaa06ad96e2afd5e538c79f45b4b191"
+
+[[files]]
+name = "qt-license-qtbase-forkfd-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/forkfd/LICENSE"
+size = 1148
+sha256 = "d0d683ae18e78fbef90eb41168fb781920da2d12bf80704490f0882915c18ae0"
+
+[[files]]
+name = "qt-license-qtbase-freetype-BDF-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/freetype/BDF-LICENSE.txt"
+size = 2305
+sha256 = "e4e792f29e66750f2e410fd7b50a567652c180f6ee15e1a4dfa0bb5cde524537"
+
+[[files]]
+name = "qt-license-qtbase-freetype-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/freetype/LICENSE.txt"
+size = 26234
+sha256 = "bf543cdda11864477b8d2ca2aa9afc2aaa8f9133461b4d962ed6ec73646256a1"
+
+[[files]]
+name = "qt-license-qtbase-freetype-PCF-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/freetype/PCF-LICENSE.txt"
+size = 2218
+sha256 = "6938597bfdeca0db191a8f9ede52eaf2482c2c71a0094c084747a1235f9958fe"
+
+[[files]]
+name = "qt-license-qtbase-freetype-ZLIB-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/freetype/ZLIB-LICENSE.txt"
+size = 962
+sha256 = "2b1f5d615382a151af3eb71462ad17d89e2efee8fa7664058d35d3d9237ebb19"
+
+[[files]]
+name = "qt-license-qtbase-gui-opengl-LICENSE.KHRONOS.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/opengl/LICENSE.KHRONOS.txt"
+size = 1084
+sha256 = "2e484f3c26ff5008c704a3ca9dd809d43f24a004a1abb6c202660fbff0d19715"
+
+[[files]]
+name = "qt-license-qtbase-gui-painting-LICENSE.QIMAGETRANSFORM.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/painting/LICENSE.QIMAGETRANSFORM.txt"
+size = 3004
+sha256 = "46b3cbfa2f2946b93291506351e9be1dd0a28d2a53260f5aa488abd36fbeca9d"
+
+[[files]]
+name = "qt-license-qtbase-gui-painting-LICENSE.XCONSORTIUM.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/painting/LICENSE.XCONSORTIUM.txt"
+size = 2294
+sha256 = "a216b01291eb38fc1af93cfccf1fc67b48d9923612e517c2a695e95b3f03c22c"
+
+[[files]]
+name = "qt-license-qtbase-gui-rhi-LICENSE.MiniEngine.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/rhi/LICENSE.MiniEngine.txt"
+size = 1077
+sha256 = "cf248820bf1178370bb4f1670a59f8748d46bc96d0f64080cd631511c6046409"
+
+[[files]]
+name = "qt-license-qtbase-gui-text-LICENSE.AGLFN.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/text/LICENSE.AGLFN.txt"
+size = 1425
+sha256 = "40818155548ff41c67d3a40edf355e9658992b292c227f4c1147425cedc746c6"
+
+[[files]]
+name = "qt-license-qtbase-gui-util-LICENSE.XSVG.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/util/LICENSE.XSVG.txt"
+size = 1185
+sha256 = "3a946598a9f674d44df764279ca0b85b5d6faba08f3bc75d8e0fcf6cd729a9bd"
+
+[[files]]
+name = "qt-license-qtbase-gui-vulkan-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/gui/vulkan/LICENSE.txt"
+size = 11473
+sha256 = "5f618873b0cdd1e84c611c5529212c2524bfc887bdfd7d1f3b568bad3c649612"
+
+[[files]]
+name = "qt-license-qtbase-harfbuzz-ng-COPYING"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/harfbuzz-ng/COPYING"
+size = 1971
+sha256 = "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+
+[[files]]
+name = "qt-license-qtbase-icc-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/icc/LICENSE.txt"
+size = 463
+sha256 = "9e34ff47b3a44814e183342e7e198d127a6740e29d20e8381fba7688dafc79dd"
+
+[[files]]
+name = "qt-license-qtbase-libjpeg-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libjpeg/LICENSE"
+size = 6077
+sha256 = "ba6bceebcba0fdd35488477c2cca8c4632ce82c74dbfbc87d886ce6fc4433579"
+
+[[files]]
+name = "qt-license-qtbase-libjpeg-ijg-license.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libjpeg/ijg-license.txt"
+size = 1815
+sha256 = "1cb448f5e2e6d3aca60943f4eee1a04675628dc0266a074a42bc1560ebc28d61"
+
+[[files]]
+name = "qt-license-qtbase-libpng-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libpng/LICENSE"
+size = 5345
+sha256 = "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526"
+
+[[files]]
+name = "qt-license-qtbase-libpsl-LICENSE.chromium"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libpsl/src/LICENSE.chromium"
+size = 1664
+sha256 = "1d7f52747a9169751cdf2641a8299c0098e9ecdf9429296ffd55bdb14c9ed5b3"
+
+[[files]]
+name = "qt-license-qtbase-libpsl-PSL-LICENSE.txt"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/libpsl/PSL-LICENSE.txt"
+size = 16726
+sha256 = "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
+
+[[files]]
+name = "qt-license-qtbase-md4c-LICENSE.md"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/md4c/LICENSE.md"
+size = 1096
+sha256 = "e547c9a66c120b19f9838a1f7c2f51137f5c71ba27b70c3611b673f2cdb4e02e"
+
+[[files]]
+name = "qt-license-qtbase-pcre2-LICENCE.md"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/pcre2/LICENCE.md"
+size = 4011
+sha256 = "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811"
+
+[[files]]
+name = "qt-license-qtbase-pcre2-LICENSE-SLJIT"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/pcre2/LICENSE-SLJIT"
+size = 1444
+sha256 = "5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb"
+
+[[files]]
+name = "qt-license-qtbase-pixman-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/pixman/LICENSE"
+size = 1092
+sha256 = "942c4f2a80394d3f53599b8382e9f27349b95c45d92b69b84f26d404f4dd74a5"
+
+[[files]]
+name = "qt-license-qtbase-rfc6234-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/rfc6234/LICENSE"
+size = 1568
+sha256 = "7ccebd514aaabc86192f957d773cebf06577c12fe9f25ecd419c6cac5da7a14c"
+
+[[files]]
+name = "qt-license-qtbase-sha3-BRG_ENDIAN_LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/sha3/BRG_ENDIAN_LICENSE"
+size = 645
+sha256 = "2fed6f252ca4a7e813811de3cd3cd08183edd4138bdee909410ef6eee394e82c"
+
+[[files]]
+name = "qt-license-qtbase-sha3-CC0_LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/sha3/CC0_LICENSE"
+size = 7013
+sha256 = "1f2786e2c5befeb4dcba6638db6528bf96ef5d2cf24bc85ab5a81ef00abef59d"
+
+[[files]]
+name = "qt-license-qtbase-tinycbor-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/tinycbor/LICENSE"
+size = 1074
+sha256 = "3c6ba0b5bfa7830505301ffb336a17b0748e0d61c4d34216e9dc98f10e40395e"
+
+[[files]]
+name = "qt-license-qtbase-zlib-LICENSE"
+url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/src/3rdparty/zlib/LICENSE"
+size = 1465
+sha256 = "d7e3139972874dc8abdbbfce27ec1e6f942b28279dd7d27453630a8b4610e080"
+
+[[files]]
+name = "qt-license-qtimageformats-libtiff-COPYRIGHT"
+url = "https://raw.githubusercontent.com/qt/qtimageformats/v6.12.1/src/3rdparty/libtiff/COPYRIGHT"
+size = 1146
+sha256 = "fbd6fed7938541d2c809c0826225fc85e551fdbfa8732b10f0c87e0847acafd7"
+
+[[files]]
+name = "qt-license-qtimageformats-libwebp-COPYING"
+url = "https://raw.githubusercontent.com/qt/qtimageformats/v6.12.1/src/3rdparty/libwebp/COPYING"
+size = 1496
+sha256 = "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"

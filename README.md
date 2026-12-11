@@ -111,14 +111,17 @@ Windows 10 22H2 or Windows 11, x64.
 2. Create the virtual environment, install the locked, hash-checked
    requirements, and fetch the subtitle typeface (Noto Sans SC, about 17 MB,
    checked against its pins in
-   [`fonts.toml`](src/realtime_subtitles/ui/fonts.toml); the build ships it,
-   but git never holds it):
+   [`fonts.toml`](src/realtime_subtitles/ui/fonts.toml)) and the license
+   texts no installed package carries (about 0.6 MB, pinned in
+   [`licenses.toml`](packaging/licenses.toml)). The build ships both, but
+   git never holds them:
 
    ```sh
    uv venv -p 3.12 --seed .venv
    uv pip install --python .venv --require-hashes -r requirements.txt -r requirements-dev.txt
    uv pip install --python .venv --no-deps --no-build-isolation -e .
    .venv/Scripts/python packaging/fetch_fonts.py
+   .venv/Scripts/python packaging/notices.py
    ```
 
 3. Run the tests and the start-up self-check:
@@ -220,6 +223,9 @@ Windows 10 22H2 or Windows 11, x64.
    `RealtimeSubtitles.exe` opens the app with no console window, and
    `RealtimeSubtitles-cli.exe` runs the command-line checks above
    (`--decode-wav` and the rest) in a console; the Sandbox gate runs that one.
+   Beside them, `THIRD-PARTY-NOTICES.txt` lists every bundled component and
+   downloadable model with its license texts; the build stops if any is
+   missing.
 
 To add a package: record its license in `docs/third-party-licenses.md`
 first, add it to `requirements.in` (or `requirements-dev.in`), and recompile
@@ -232,4 +238,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 [MIT](LICENSE). Third-party libraries and models keep their own licenses;
-each release will list them in the third-party notices shipped with the app.
+each build lists them in `THIRD-PARTY-NOTICES.txt`, beside the app's
+programs, made by [`packaging/notices.py`](packaging/notices.py) from
+[the license record](docs/third-party-licenses.md).

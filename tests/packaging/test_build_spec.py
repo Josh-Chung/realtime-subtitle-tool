@@ -38,3 +38,25 @@ def test_both_programs_land_in_one_folder_and_share_its_files():
 def test_the_sandbox_gate_runs_the_console_program_so_it_can_read_the_output_and_the_exit_code():
     console = [keywords(call)["name"] for call in calls("EXE") if keywords(call)["console"]]
     assert sandbox_gate.GATE_EXE == f"{console[0]}.exe"
+
+
+def assigned(name: str):
+    tree = ast.parse(SPEC.read_text(encoding="utf-8"))
+    (value,) = [node.value for node in ast.walk(tree) if isinstance(node, ast.Assign)
+                and any(getattr(target, "id", "") == name for target in node.targets)]
+    return value
+
+
+def test_the_software_opengl_renderer_is_left_out_because_the_app_never_draws_with_opengl():
+    # Josh, 2026-12-12: opengl32sw.dll (Mesa llvmpipe, 20 MB) is Qt's fallback for OpenGL drawing
+    assert "opengl32sw.dll" in ast.literal_eval(assigned("LEFT_OUT"))
+    (collect,) = calls("COLLECT")
+    assert "a.binaries" not in [ast.unparse(arg) for arg in collect.args]
+
+
+def test_the_build_makes_the_notices_first_and_writes_them_beside_the_two_programs():
+    source = SPEC.read_text(encoding="utf-8")
+    made, analysed, written = (source.find(text) for text in
+                               ("notices.notices_text()", "a = Analysis(", "write_bytes(notice_text.encode"))
+    assert -1 < made < analysed < written  # a gap stops the build before the slow part
+    assert "Path(DISTPATH) / \"RealtimeSubtitles\" / notices.NAME" in source

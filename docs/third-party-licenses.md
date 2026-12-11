@@ -3,8 +3,13 @@
 Every library, model, test set and tool this project uses, with its license,
 recorded **before** it is added (entry file B5). Nothing here forbids
 redistribution, and no AGPL code is used. This file feeds the third-party
-notices shipped with each release (`packaging-and-release.md` PK4); the M6
-gate checks those notices against the lock file and the model manifest.
+notices shipped with each release (`packaging-and-release.md` PK4):
+`packaging/notices.py` builds `THIRD-PARTY-NOTICES.txt` from this file's
+tables, the license files inside the installed packages, Qt's own
+attribution files and the license texts pinned in `packaging/licenses.toml`,
+and the build stops while any locked package, component or model lacks an
+entry or a text (tested in `tests/packaging/test_notices.py`). Dated research
+notes in brackets stay here and are left out of the notices.
 
 Licenses were read on 2026-12-09 from each package's PyPI page for the exact
 version (`https://pypi.org/pypi/<name>/<version>/json`) unless a row names
@@ -53,8 +58,11 @@ pin the exact versions; when a version changes, re-check its row.
 |---|---|---|---|
 | Python | 3.12.10 | PSF-2.0 | winget package `Python.Python.3.12`, publisher Python Software Foundation; https://docs.python.org/3/license.html |
 | Inno Setup's setup and uninstall programs, inside every installer built with it | 7.1.1 | Inno Setup License (see Tools, below); unmodified, so its About box keeps the copyright notices and web site address the license asks for | Inno Setup 7.1.1 |
-| PyInstaller bootloader | 6.22.3 | GPL-2.0-or-later with an exception that allows any license for the programs it builds | PyPI |
-| PortAudio | v19, commit `8b6d16f` (inside PyAudioWPatch 0.2.12.9) | MIT-style PortAudio license (Copyright (c) 1999-2006 Ross Bencina and Phil Burk) | https://raw.githubusercontent.com/PortAudio/portaudio/master/LICENSE.txt; the commit is named in PyAudioWPatch's README. Built without ASIO |
+| PyInstaller bootloader and run-time hooks | 6.22.3 | Bootloader: GPL-2.0-or-later with an exception that allows any license for the programs it builds; run-time hooks: Apache-2.0 (PyInstaller's `COPYING.txt`, read 2026-12-12) | PyPI. The build's run-time hooks (`pyi_rth_inspect`, `pkgutil`, `multiprocessing`, `pyside6`, `setuptools`) all come from PyInstaller itself |
+| Qt | 6.12.1 (inside PySide6-Essentials) | LGPL-3.0-only (see PySide6-Essentials) | https://download.qt.io/official_releases/qt/6.12/6.12.1/. The build carries Qt Core, GUI, Widgets, Network and Svg, with the plugins PyInstaller collects for them (platforms, styles, image formats, icon engines, TLS, network information), unmodified. The third-party code inside those parts (47 entries) comes from Qt's own `qt_attribution.json` files in `qtbase` and `qtimageformats` at tag `v6.12.1`, with the license files they name, all pinned in `packaging/licenses.toml` (read 2026-12-12; cross-checked against https://doc.qt.io/qt-6/licenses-used-in-qt.html, "Qt 6.12"). Qt's software OpenGL renderer, `opengl32sw.dll` (Mesa llvmpipe, 20 MB), is left out of the build: the app draws with Qt's painter only and never loads it (Josh, 2026-12-12) |
+| ONNX Runtime | 1.28.2 (inside sherpa-onnx-core, `onnxruntime.dll`) | MIT | https://github.com/microsoft/onnxruntime at tag `v1.28.2`: its `LICENSE` and `ThirdPartyNotices.txt`, pinned in `packaging/licenses.toml` (read 2026-12-12); the version is read from the DLL |
+| Microsoft Visual C++ runtime (`MSVCP140*.dll`, `VCRUNTIME140*.dll`) | as shipped with Python 3.12.10 and PySide6 6.12.1 | Microsoft's redistribution terms: the files in Visual Studio's `VC\redist` folder may be copied and distributed with a program, unmodified (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution, read 2026-12-12; the page does not name the DLLs one by one) | Copied by the build from Python and PySide6, unmodified |
+| PortAudio | v19, commit `8b6d16f` (inside PyAudioWPatch 0.2.12.9) | MIT-style PortAudio license (Copyright (c) 1999-2006 Ross Bencina and Phil Burk) | https://raw.githubusercontent.com/PortAudio/portaudio/master/LICENSE.txt; the commit is named in PyAudioWPatch's README, and the notices quote `LICENSE.txt` at that commit (pinned 2026-12-12). Built without ASIO |
 | Noto Sans SC: `NotoSansSC-Regular.otf`, `NotoSansSC-Bold.otf`, unmodified | Noto Sans CJK subset OTF at commit `f8d1575` (2024-09-19); the files last changed on 2021-04-30 | SIL Open Font License 1.1 (`Sans/LICENSE` at that commit, shipped beside the fonts) | https://github.com/notofonts/noto-cjk, folder `Sans/SubsetOTF/SC`; sizes and git blob ids read from the GitHub API on 2026-12-10 and matched by the download; pins in `src/realtime_subtitles/ui/fonts.toml`. Fetched by a build step and shipped inside the app, never committed (Josh, 2026-12-10). The OFL allows bundling with any software; the fonts may not be sold on their own |
 
 ## Checked now, added at a later milestone
@@ -71,7 +79,7 @@ Their own dependencies are recorded here when they enter a lock file.
 | pyarrow | 26.0.1 | Apache-2.0 (PyPI, read 2026-12-09); reads the ASCEND test file to cut the public test slice |
 | srt | 3.5.3 | MIT (PyPI, read 2026-12-10); parses the SRT transcript file in the M5 gate tests (TF4) |
 | pyinstaller | 6.22.3 | GPL-2.0-or-later with the bootloader exception (see above) |
-| pyinstaller-hooks-contrib | 2026.11 | Apache-2.0 and GPL-2.0 (PyPI classifiers); which parts end up in the build is checked at M6 |
+| pyinstaller-hooks-contrib | 2026.11 | Apache-2.0 and GPL-2.0 (PyPI classifiers); none of its files end up in the build: checked at M6 (2026-12-12), its folders appear only as hook search paths, never in the bundled modules or files |
 | altgraph | 0.17.5 | MIT |
 | colorama | 0.4.6 | BSD (PyPI classifier) |
 | iniconfig | 2.3.1 | MIT |

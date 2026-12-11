@@ -36,6 +36,11 @@ models/
 # the build, never committed (M5 decision) ---
 src/realtime_subtitles/ui/fonts/
 
+# --- Third-party license texts: fetched by packaging/notices.py from their
+# pins (packaging/licenses.toml), shipped in the notices file, never committed
+# (they hold their authors' email addresses; MEMORY rule 6) ---
+packaging/licenses/
+
 # --- Logs and crash reports ---
 *.log
 logs/
