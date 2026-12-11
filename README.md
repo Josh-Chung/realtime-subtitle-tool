@@ -191,7 +191,20 @@ Windows 10 22H2 or Windows 11, x64.
 
    Results are summed up in [docs/pc-test-report.md](docs/pc-test-report.md).
 
-7. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
+7. Run the desktop app (milestone M5): with no command, the subtitle window
+   opens with its tray icon. If your data folder is not the default, set
+   `RTS_DATA_DIR` first, as in step 5.
+
+   ```sh
+   .venv/Scripts/python -m realtime_subtitles.app.main
+   ```
+
+   Press **Start** in the window (or Ctrl+Alt+S) to begin a session and
+   **Stop** to end it; Ctrl+Alt+H shows or hides the window. Right-click the
+   tray icon for the rest: the two sources, **Lock window** (click-through),
+   saving a transcript or MP3, **Settings...** and **Quit**.
+
+8. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
    the Windows Sandbox feature first; it needs Windows Pro or Enterprise):
 
    ```sh
