@@ -13,6 +13,12 @@ import pyaudiowpatch as pyaudio
 from realtime_subtitles.audio.devices import AudioDevice
 
 POLL_SECONDS = 0.01  # wait before reading again when nothing is ready
+# Sound PortAudio keeps for a reader that comes back late. A 10 ms wait takes
+# 15-24 ms on Windows and longer on a busy PC; PortAudio's own choice held
+# only 22 ms, and what a late reader missed was lost: a tick in the file
+# (MEMORY.md Error Memory). Sound still arrives in 10 ms packets (measured
+# 2026-12-11), so holding more adds no delay. The device is not touched (B3).
+HOLD_SECONDS = 0.2
 
 
 class CaptureStream:
@@ -30,6 +36,7 @@ class CaptureStream:
             rate=device.sample_rate,
             input=True,
             input_device_index=device.index,
+            frames_per_buffer=round(device.sample_rate * HOLD_SECONDS),
         )
 
     def read_ready(self) -> np.ndarray:
