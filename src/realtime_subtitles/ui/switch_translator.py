@@ -25,7 +25,7 @@ from realtime_subtitles.ui.tray import APP_NAME, app_icon
 INTRO = ("Translation is paused until next month; the original subtitles continue. You can switch to a paid "
          "provider now: it translates from the next line, and costs only what it translates.")
 NO_KEY = "No key kept: add one in Settings, Translation."
-CLAUDE_SIGN_IN = "No key kept: Claude uses the Claude SDK's own sign-in."
+CLAUDE_SIGN_IN = "No key kept: add one in Settings, Translation, or Claude uses the Claude SDK's own sign-in."
 
 
 class SwitchTranslatorWindow(Page):

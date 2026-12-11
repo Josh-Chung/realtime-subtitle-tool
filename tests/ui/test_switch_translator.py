@@ -52,6 +52,11 @@ def test_only_a_provider_with_a_key_kept_can_be_switched_to_and_one_without_says
     assert not window.switches["openai"].isEnabled() and "Settings, Translation" in window.key_notes["openai"].text()
 
 
+def test_claude_without_a_key_names_both_ways_it_can_be_used(make):
+    note = make().key_notes["claude"].text()
+    assert "Settings, Translation" in note and "sign-in" in note  # a key kept in the app, or the Claude SDK's own
+
+
 def test_switch_says_which_provider_and_closes_and_nothing_is_chosen_before_the_click(make):
     window = make(kept=("deepseek",))
     assert window.picked == []
