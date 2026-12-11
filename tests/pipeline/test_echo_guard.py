@@ -33,6 +33,8 @@ CASES = [
     ("a short final that is only part of the open sentence", mic("ship the build"), [], "so the next step is to ship the build", False),
     ("a short final matching the whole open sentence", mic("对对对"), [], "对对对", True),
     ("no PC text at all", mic(LONG_PC_LINE), [], "", False),
+    ("a sentence the PC lines cut at a comma", mic("我们今天讨论一下这个项目的进度，然后决定下一步怎么做"),
+     [pc("我们今天讨论一下这个项目的进度，", 9.0), pc("然后决定下一步怎么做。", 10.0)], "", True),
 ]
 
 

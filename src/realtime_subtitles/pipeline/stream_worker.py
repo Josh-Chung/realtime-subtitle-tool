@@ -36,6 +36,7 @@ from realtime_subtitles.audio.devices import LOOPBACK, DeviceMissing
 from realtime_subtitles.audio.host import DevicesChanged
 from realtime_subtitles.audio.watchdog import silence_frames_needed
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.pipeline.sentence_lines import SentenceLines
 from realtime_subtitles.pipeline.stumbles import remove_stumbles
 from realtime_subtitles.recognition.backlog import AudioBacklog
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PARTIAL, PC_AUDIO, Engine, RecognitionEvent
@@ -87,7 +88,7 @@ class StreamWorker:
                  input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS, tap=None):
         self._source = source
         self._open_device = open_device  # () -> an open CaptureStream; raises DeviceMissing or OSError
-        self._engine = engine
+        self._engine = SentenceLines(engine)  # one sentence per line (docs/one-sentence-per-line.md)
         self._out = out
         self._input_channel = input_channel
         self._clean_up = clean_up

@@ -173,6 +173,15 @@ def test_a_loopback_stream_that_stops_sending_still_closes_its_sentence():
     assert took < speech_seconds + 0.1 + ENDPOINT_SECONDS + 0.48 + 1.0
 
 
+def test_a_line_leaves_the_stream_one_sentence_at_a_time():
+    events = [RecognitionEvent(PARTIAL, "你好。我们", MICROPHONE, 0.0, 0.5, "zh")]
+    out = queue.Queue()
+    stream = FakeStream(device(INPUT, 1), [np.full(RATE, 0.1, np.float32)])
+    run(StreamWorker(MICROPHONE, Opener(stream), RecordingEngine(events), out), 0.3)
+    lines = [(item.kind, item.text) for item in drain(out) if isinstance(item, RecognitionEvent)]
+    assert lines == [(FINAL, "你好。"), (PARTIAL, "我们")]  # docs/one-sentence-per-line.md
+
+
 @pytest.mark.parametrize("clean_up", [True, False])
 def test_lines_are_cleaned_before_they_leave_the_stream_while_the_setting_is_on(clean_up):
     events = [RecognitionEvent(PARTIAL, "我很很", MICROPHONE, 0.0, 0.5, "zh"),
