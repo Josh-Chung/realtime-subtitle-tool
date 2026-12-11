@@ -6,7 +6,9 @@ stays chosen and says so, never swapped for another (CA5). The input channel
 is offered for a multi-channel device only (CA2). The device list is read
 when the page is first shown and on Refresh -- never at launch (SE1).
 The device, the channel and the recognition options are read at Start, so a
-change made during a session says it applies from the next session.
+change made during a session says it applies from the next session -- all
+but one sentence per line, which a running session takes at the end of the
+line in progress (Settings Contract row 17).
 The level meter reads the chosen microphone while the page shows and no
 session runs (ui/level_meter.py says why), so the gain knob can be set (CA2).
 """
@@ -36,6 +38,8 @@ LEVEL_PROMPT = "Speak to see your level."
 METER_RESTS = "The level meter rests during a session and returns when it stops."
 MUTE_NOTE = "Off by default: it would also hide you talking over a video."
 CLEANUP_NOTE = "From both sources, before a line is shown, translated or saved."
+ONE_SENTENCE_NOTE = ("Each line holds one sentence, and a long one is cut at a comma, so its translation comes sooner. "
+                     "Better off for music: song lyrics get cut mid-phrase. A change applies at the end of the line in progress.")
 OPTIONS = (("microphone", "device"), ("microphone", "input_channel"),
            ("echo_guard", "mute_microphone_while_pc_plays"), ("cleanup", "repeats_and_fillers"))
 
@@ -45,7 +49,7 @@ class SourcesPage(Page):
 
     def __init__(self, settings: dict, list_devices: Callable[[], list[AudioDevice]] = list_wasapi_devices, meter=None):
         super().__init__()
-        self._values = {section: dict(settings[section]) for section in ("sources", "microphone", "echo_guard", "cleanup")}
+        self._values = {section: dict(settings[section]) for section in ("sources", "microphone", "echo_guard", "cleanup", "lines")}
         self._list_devices = list_devices
         self._devices: list[AudioDevice] | None = None  # None until the page is first shown
         self._running = False
@@ -81,6 +85,10 @@ class SourcesPage(Page):
         self.full_row(self.headphones_note)
 
         self.group("Recognition")
+        self.one_sentence_box = QCheckBox("One sentence per line")
+        self.full_row(self.one_sentence_box)
+        self.one_sentence_note = HelpText(ONE_SENTENCE_NOTE)
+        self.full_row(self.one_sentence_note)
         self.mute_box = QCheckBox("Mute the microphone while PC audio plays")
         self.full_row(self.mute_box)
         self.full_row(HelpText(MUTE_NOTE))
@@ -99,6 +107,7 @@ class SourcesPage(Page):
         self.refresh_button.clicked.connect(self.refresh_devices)
         self.mute_box.toggled.connect(lambda on: self._set("echo_guard", "mute_microphone_while_pc_plays", on))
         self.cleanup_box.toggled.connect(lambda on: self._set("cleanup", "repeats_and_fillers", on))
+        self.one_sentence_box.toggled.connect(lambda on: self._set("lines", "one_sentence_per_line", on))
         self.meter.reading.connect(self._reading)
         self.meter.problem.connect(lambda text: self.meter_problem.say([text]))
 
@@ -161,7 +170,8 @@ class SourcesPage(Page):
 
     def _show(self) -> None:
         """Every control shows the settings as they are now, without saying anything back."""
-        controls = (*self.source_boxes.values(), self.device_box, self.channel_box, self.mute_box, self.cleanup_box)
+        controls = (*self.source_boxes.values(), self.device_box, self.channel_box, self.mute_box, self.cleanup_box,
+                    self.one_sentence_box)
         for control in controls:
             control.blockSignals(True)
         for source, box in self.source_boxes.items():
@@ -173,6 +183,7 @@ class SourcesPage(Page):
         self.channel_box.setEnabled(device is None or device.channels > 1)
         self.mute_box.setChecked(bool(self._values["echo_guard"]["mute_microphone_while_pc_plays"]))
         self.cleanup_box.setChecked(bool(self._values["cleanup"]["repeats_and_fillers"]))
+        self.one_sentence_box.setChecked(bool(self._values["lines"]["one_sentence_per_line"]))
         for control in controls:
             control.blockSignals(False)
         now, started = self._options(), self._started

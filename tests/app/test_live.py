@@ -201,6 +201,28 @@ def test_a_live_session_takes_its_echo_and_cleanup_options_from_the_settings(mon
     assert options["mute_microphone"] is True and options["clean_up"] is False
 
 
+@pytest.mark.parametrize("on", [True, False])
+def test_a_live_session_reads_one_sentence_per_line_at_start_and_passes_on_the_user_s_switch(monkeypatch, on):
+    import queue
+
+    options, switched = {}, []
+
+    class Recorder:
+        def __init__(self, plans, ui, open_sinks, translate=None, **given):
+            options.update(given)
+
+        def set_one_sentence(self, value):
+            switched.append(value)
+
+    for name, stand_in in (("Session", Recorder), ("AudioHost", Idle), ("DeviceMonitor", Idle)):
+        monkeypatch.setattr(live, name, stand_in)
+    settings = copy.deepcopy(load_defaults())
+    settings["lines"]["one_sentence_per_line"] = on
+    session = live.LiveSession(settings, lambda source: None, queue.Queue())
+    session.set_one_sentence(not on)
+    assert options["one_sentence"] is on and switched == [not on]
+
+
 class PaidProvider(EchoProvider):
     name, label = "paid", "Paid"
 

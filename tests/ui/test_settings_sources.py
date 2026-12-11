@@ -133,6 +133,27 @@ def test_the_echo_advice_and_options_are_on_the_page(make):
     assert page.changes == [("echo_guard", "mute_microphone_while_pc_plays", True), ("cleanup", "repeats_and_fillers", False)]
 
 
+def test_one_sentence_per_line_is_on_the_page_with_its_music_note(make):
+    page = make()
+    assert page.one_sentence_box.isChecked()  # the Settings Contract's default (row 17)
+    assert "music" in page.one_sentence_note.text()
+    page.one_sentence_box.setChecked(False)
+    assert page.changes == [("lines", "one_sentence_per_line", False)]
+
+
+def test_one_sentence_per_line_switched_mid_session_applies_at_once_not_from_the_next_session(make):
+    page = make()
+    page.set_running(True)
+    page.one_sentence_box.setChecked(False)
+    assert page.options_note.isHidden()
+
+
+def test_one_sentence_per_line_switched_in_the_tray_shows_here_without_being_sent_back(make):
+    page = make()
+    page.reflect("lines", "one_sentence_per_line", False)
+    assert not page.one_sentence_box.isChecked() and page.changes == []
+
+
 def test_a_source_switched_in_the_tray_shows_here_without_being_sent_back(make):
     page = make()
     page.reflect("sources", PC_AUDIO, False)

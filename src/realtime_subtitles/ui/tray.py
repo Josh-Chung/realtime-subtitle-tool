@@ -1,8 +1,8 @@
 """The tray icon and its menu (DI4).
 
 The app lives in the tray: the subtitle window can be hidden, and the menu
-holds every control -- start or stop the session, each source, lock, reset
-position, the two saving switches, the save folder, settings, Test my PC
+holds every control -- start or stop the session, each source, one sentence
+per line, lock, reset position, the two saving switches, the save folder, settings, Test my PC
 and Quit. Each item only tells the app what the user asked; the app answers
 with set_state(), so the menu always shows what is true, and showing it
 never asks for anything. Clicking the icon brings the window back.
@@ -57,6 +57,7 @@ class Tray(QObject):
     test_my_pc = Signal()
     quit = Signal()
     show_window = Signal()
+    one_sentence_toggled = Signal(bool)  # Settings Contract row 17
     switch_asked = Signal()  # B2: offered only while free translation is paused; opens the switch window
     message_clicked = Signal()  # the user clicked the notice the tray showed last
 
@@ -71,6 +72,7 @@ class Tray(QObject):
             PC_AUDIO: self._switch("PC audio", partial(self.source_toggled.emit, PC_AUDIO)),
             MICROPHONE: self._switch("Microphone", partial(self.source_toggled.emit, MICROPHONE)),
         }
+        self._one_sentence = self._switch("One sentence per line", self.one_sentence_toggled.emit)
         self.menu.addSeparator()
         self._lock = self._switch("Lock window", self.lock_toggled.emit)
         self._item("Reset position", self.reset_position.emit)
@@ -110,11 +112,13 @@ class Tray(QObject):
         """While free translation is paused, the menu offers the switch window (B2)."""
         self._switch_item.setVisible(paused)
 
-    def set_state(self, running: bool, sources: dict, locked: bool, transcript: bool, audio: bool) -> None:
+    def set_state(self, running: bool, sources: dict, locked: bool, transcript: bool, audio: bool,
+                  one_sentence: bool) -> None:
         """Show what is true now; tells the app nothing."""
         self._session.setText("Stop session" if running else "Start session")
         for source, action in self._sources.items():
             action.setChecked(bool(sources.get(source)))
+        self._one_sentence.setChecked(one_sentence)
         self._lock.setChecked(locked)
         self._transcript.setChecked(transcript)
         self._audio.setChecked(audio)

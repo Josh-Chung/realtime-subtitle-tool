@@ -11,7 +11,9 @@ devices change (audio/host.py) the device is opened again at once, and a
 missing one is looked for every quarter second, so it resumes within about
 a second of returning. Every notice is logged, without text (B1).
 
-Recognition: 480 ms chunks go to the engine (RE2). Each line is cleaned of
+Recognition: 480 ms chunks go to the engine (RE2). Lines are one sentence
+each while that setting is on, and a switch applies at the end of the line in
+progress (docs/one-sentence-per-line.md). Each line is cleaned of
 stumble repeats and fillers while that setting is on, and a final left empty
 is dropped (docs/repeated-word-cleanup.md). Past 3 seconds of backlog the
 stream shows a falling-behind mark and drops partials until it catches up
@@ -85,10 +87,11 @@ class StreamWorker:
     """Listens to one source from start() to stop()."""
 
     def __init__(self, source: str, open_device, engine: Engine, out: queue.Queue,
-                 input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS, tap=None):
+                 input_channel: str = INPUT_1, clean_up: bool = True, retry_seconds: float = RETRY_SECONDS, tap=None,
+                 one_sentence: bool = True):
         self._source = source
         self._open_device = open_device  # () -> an open CaptureStream; raises DeviceMissing or OSError
-        self._engine = SentenceLines(engine)  # one sentence per line (docs/one-sentence-per-line.md)
+        self._engine = SentenceLines(engine, one_sentence)  # one sentence per line (docs/one-sentence-per-line.md)
         self._out = out
         self._input_channel = input_channel
         self._clean_up = clean_up
@@ -115,6 +118,10 @@ class StreamWorker:
         ]
         for thread in self._threads:
             thread.start()
+
+    def set_one_sentence(self, on: bool) -> None:
+        """The user's switch, from any thread: it applies at the end of the line in progress."""
+        self._engine.choose(on)
 
     def stop(self) -> None:
         """Release the device, recognize what is left, close the open sentence (SE3)."""

@@ -29,7 +29,7 @@ one sentence.
 - **A floating subtitle window.** Always on top: the original line with its
   translation line beneath, scrolling up. Movable, resizable, themed. Each
   line holds one sentence, and a long one is cut at a comma, so its
-  translation comes sooner.
+  translation comes sooner; switch that off for music.
 - **Sessions and saved files.** A session runs from Start to Stop. A
   transcript file (plain text or SRT) and an audio file (MP3) are optional,
   off by default, and go to a save folder you pick.
@@ -203,7 +203,7 @@ Windows 10 22H2 or Windows 11, x64.
    **Stop** to end it; with the Outline only theme, while a session runs, the
    two buttons show while the mouse is over the window. Ctrl+Alt+H shows or
    hides the window. Right-click the
-   tray icon for the rest: the two sources, **Lock window** (click-through),
+   tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
    saving a transcript or MP3, **Settings...** and **Quit**.
 
 8. Build the one-folder app, then run it in a clean Windows Sandbox (turn on

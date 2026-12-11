@@ -302,6 +302,42 @@ def test_switching_on_a_source_already_on_changes_nothing():
     assert len(devices.opened) == 1
 
 
+class TwoSentenceEngine(ClockEngine):
+    """Its one line, closed at Stop, holds two sentences."""
+
+    def finish(self):
+        return [RecognitionEvent(FINAL, "第一句。第二句。", self.source, 0.0, self.seen / RATE, "zh")]
+
+
+@pytest.mark.parametrize("at_start, switched, expected", [
+    (True, None, ["第一句。", "第二句。"]),
+    (False, None, ["第一句。第二句。"]),
+    (True, False, ["第一句。第二句。"]),  # switched during the session, before its line began
+    (False, True, ["第一句。", "第二句。"]),
+])
+def test_one_sentence_per_line_is_read_at_start_and_a_switch_reaches_the_running_session(at_start, switched, expected):
+    switches = Switches(transcript=True)
+    session = pc_session(switches, engine=TwoSentenceEngine(), one_sentence=at_start)
+    session.start()
+    if switched is not None:
+        session.set_one_sentence(switched)
+    time.sleep(0.3)
+    session.stop()
+    assert [line.final.text for line in switches.opened[0]["transcript"].lines] == expected
+
+
+def test_a_source_switched_on_mid_session_follows_the_switch_as_it_is_now():
+    switches = Switches(transcript=True)
+    session = pc_session(switches, echo_guard=None, one_sentence=True)
+    session.start()
+    session.set_one_sentence(False)
+    session.start_source(StreamPlan(MICROPHONE, Devices(), lambda: TwoSentenceEngine(MICROPHONE)))
+    time.sleep(0.3)
+    session.stop()
+    lines = [line.final.text for line in switches.opened[0]["transcript"].lines if line.final.source == MICROPHONE]
+    assert lines == ["第一句。第二句。"]
+
+
 def items_of(ui: queue.Queue) -> list:
     items = []
     while not ui.empty():

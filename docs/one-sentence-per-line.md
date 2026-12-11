@@ -229,3 +229,25 @@ Every value below is stated before the code exists.
   and the three PC-test recordings give no line with two sentences, none
   wider than 40 unless it has no comma, and joined text equal to today's
   finals -- asserted, never printed (B1).
+
+## The on/off switch (Settings Contract row 17)
+
+**Status: confirmed by Josh, 2026-12-12**, after their live use: with music,
+the cuts fall inside song phrases. The switch is on by default.
+
+- **Off:** the engine's own lines pass unchanged. A line ends at the
+  recognizer's pause, after 1.2 s of silence or at 20 s at most
+  (sherpa-onnx 2.0.4 defaults, read from the installed library).
+- **Where:** Settings, Sources, Recognition, with a note that it is better
+  off for music; and the tray menu. Both always show the same state.
+- **When (Josh's choice):** at once, at the end of the line in progress.
+  Inside a line, the engine's text still holds the sentences already sent
+  as finals, so switching there would double or drop words. The
+  alternative, from the next session, was simpler but needs Stop and Start
+  when music begins.
+- **Tests:** off, each line is the engine's own, words and times; switched
+  either way mid-line, that line ends as it began and the next follows the
+  new choice; switched between lines, the very next line follows it; a
+  session reads it at Start, a switch reaches its running streams, and a
+  source joining later follows the switch as it is then; the tray and the
+  settings window take one path and show the same state.

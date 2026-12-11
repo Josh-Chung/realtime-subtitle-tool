@@ -10,6 +10,12 @@ The recognizer and its pause rules are untouched, so the PC test still
 holds. Pieces close early only while the engine's text keeps what was
 already closed (X-ASR only ever adds to its text, measured 2026-12-11), so
 no text that may still change is translated (TR1).
+
+The user can switch it off, for music, whose lyrics it cuts mid-phrase
+(Settings Contract row 17); off, the engine's own lines pass unchanged. A
+switch applies once the engine has no line in progress: inside one, the
+engine's text still holds the sentences already sent, so switching there
+would double or drop words.
 """
 
 import re
@@ -78,9 +84,15 @@ def cut_points(text: str) -> list[int]:
 class SentenceLines:
     """Wraps an engine; its running text comes out one sentence per line. Used from one stream's thread."""
 
-    def __init__(self, engine: Engine):
+    def __init__(self, engine: Engine, one_sentence: bool = True):
         self._engine = engine
+        self._one_sentence = self._chosen = one_sentence  # cutting now; what the user chose
+        self._in_line = False  # the engine's line in progress: its text has shown, its final has not
         self._reset()
+
+    def choose(self, one_sentence: bool) -> None:
+        """The user's switch, from any thread; it applies at the end of the line in progress."""
+        self._chosen = one_sentence
 
     def _reset(self) -> None:
         self._closed = ""  # the utterance's text that has gone out as finals
@@ -97,7 +109,13 @@ class SentenceLines:
     def _lines(self, events: list[RecognitionEvent]) -> list[RecognitionEvent]:
         out = []
         for event in events:
-            out += self._final(event) if event.kind == FINAL else self._partial(event)
+            if not self._in_line:
+                self._one_sentence = self._chosen
+            if self._one_sentence:
+                out += self._final(event) if event.kind == FINAL else self._partial(event)
+            else:
+                out.append(event)
+            self._in_line = event.kind != FINAL and bool(event.text.strip())
         return out
 
     def _open_piece(self, event: RecognitionEvent, rest: str) -> None:

@@ -165,6 +165,49 @@ def test_source_and_language_pass_through_and_times_never_go_back():
     assert "".join(e.text for e in finals) == "好。你好。我们走。他来。"
 
 
+# The user's switch (Settings Contract row 17): it applies at the end of the line in progress, never inside it
+
+
+def test_switched_off_each_line_is_the_engines_own_with_its_words_and_times():
+    steps, closing = [[p("你好。我们", 0.0, 1.5)], [p("你好。我们走。他们", 0.0, 2.5)]], [f("你好。我们走。他们来。", 0.0, 3.0)]
+    lines = SentenceLines(ScriptedEngine(steps, closing), one_sentence=False)
+    assert [lines.accept(None) for _ in steps] + [lines.finish()] == [*steps, closing]
+
+
+TWO_LINES = [[p("你好。我们", 0.0, 1.5)], [f("你好。我们走。", 0.0, 2.0)], [p("他们来。你们", 3.0, 4.0)]], [f("他们来。你们去。", 3.0, 5.0)]
+
+
+def switched_after_the_first_step(one_sentence: bool) -> list:
+    lines = SentenceLines(ScriptedEngine(*TWO_LINES), one_sentence=one_sentence)
+    first = lines.accept(None)
+    lines.choose(not one_sentence)  # while the first line is in progress
+    return [shape(step) for step in [first, lines.accept(None), lines.accept(None), lines.finish()]]
+
+
+def test_switched_off_mid_line_that_line_ends_one_sentence_per_line_and_the_next_comes_whole():
+    assert switched_after_the_first_step(one_sentence=True) == [
+        [(FINAL, "你好。", 0.0, 1.5), (PARTIAL, "我们", 1.5, 1.5)],
+        [(FINAL, "我们走。", 1.5, 2.0)],  # no word lost or doubled
+        [(PARTIAL, "他们来。你们", 3.0, 4.0)],
+        [(FINAL, "他们来。你们去。", 3.0, 5.0)],
+    ]
+
+
+def test_switched_on_mid_line_that_line_ends_whole_and_the_next_is_cut():
+    assert switched_after_the_first_step(one_sentence=False) == [
+        [(PARTIAL, "你好。我们", 0.0, 1.5)],
+        [(FINAL, "你好。我们走。", 0.0, 2.0)],
+        [(FINAL, "他们来。", 3.0, 4.0), (PARTIAL, "你们", 4.0, 4.0)],
+        [(FINAL, "你们去。", 4.0, 5.0)],
+    ]
+
+
+def test_switched_between_lines_the_choice_applies_to_the_very_next_line():
+    lines = SentenceLines(ScriptedEngine([[p("你好。我们", 0.0, 1.5)]]))
+    lines.choose(False)
+    assert shape(lines.accept(None)) == [(PARTIAL, "你好。我们", 0.0, 1.5)]
+
+
 # On recorded speech, with the chosen model. Failures show counts, never the text (B1).
 
 INNER_END = re.compile(r"[。？！?!]+(?=.*\w)|\.\s+(?=\S)")
