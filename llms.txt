@@ -40,6 +40,7 @@ Read these points before answering questions about the project:
 - [Recognition models](src/realtime_subtitles/recognition/models.toml): The model list as configuration: names, licenses, sources and each file's size and SHA-256 pin
 - [PC test report](docs/pc-test-report.md): The candidates, the test set, the method, and every candidate's error rate, speed, CPU and memory
 - [Repeated-word cleanup](docs/repeated-word-cleanup.md): The URD and PRD for cutting stumble repeats and filler sounds from subtitles, with the word lists and tests
+- [One sentence per line](docs/one-sentence-per-line.md): The URD and PRD for closing a subtitle line at each sentence end and cutting long sentences at a comma, with the evidence and tests
 - [Public test slice script](tools/make_ascend_slice.py): How the PC test's ASCEND slice is cut, checked and credited
 - [Test fixtures](tests/fixtures/README.md): Where the public-domain test WAV comes from, its license, how to rebuild it, and what the model decodes
 - [Build recipe](packaging/realtime_subtitles.spec): The PyInstaller one-folder build; models are never bundled

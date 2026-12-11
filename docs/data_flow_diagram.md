@@ -47,11 +47,13 @@ flowchart LR
 
     subgraph REC_PC["Recognizer thread: PC audio"]
         E1["Engine interface (RE1)"]
+        SL1["One sentence per line: cut at each sentence end, a long one at a comma"]
         CL1["Cleanup: repeats and fillers (on by default)"]
     end
 
     subgraph REC_MIC["Recognizer thread: microphone"]
         E2["Engine interface (RE1)"]
+        SL2["One sentence per line: cut at each sentence end, a long one at a comma"]
         CL2["Cleanup: repeats and fillers (on by default)"]
     end
 
@@ -97,8 +99,8 @@ flowchart LR
     HOST -. "reopen at once" .-> RD
     OUT --> LB --> WD --> CV1 --> Q1 --> E1
     MIC --> RD --> CH --> CV2 --> Q2 --> E2
-    E1 --> CL1 -- "partials and finals" --> STORE
-    E2 --> CL2 -- "partials and finals" --> EG
+    E1 --> SL1 --> CL1 -- "partials and finals" --> STORE
+    E2 --> SL2 --> CL2 -- "partials and finals" --> EG
     STORE -. "PC finals and the open PC partial, last 5 s" .-> EG
     EG -- "kept" --> STORE
     EG -. "dropped: never shown, translated or saved" .-> X(("discarded"))
@@ -125,7 +127,7 @@ What each path carries, and what it never carries:
 |---|---|---|
 | Device to capture thread | Audio, at the device's own format | Any change to the device (CA3) |
 | Capture to recognizer | 16 kHz mono audio; what waits in the queue is the backlog. Past 3 s waiting the stream shows "falling behind" and drops partials until under 1 s waits (RE7). While no device is open, silence keeps the stream on the session clock | -- |
-| Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
+| Recognizer to coordinator | Partial and final events: text, source, start and end time, language guess (RE1); each final one sentence, or part of a sentence wider than 40 cut at a comma ([one sentence per line](one-sentence-per-line.md)); the text already cleaned of stumble repeats and fillers while that setting is on, and a final left empty is dropped | -- |
 | Coordinator to translator | Finals that passed the echo guard (TR1, CA6) | Partials, echo-dropped or muted finals, audio |
 | Translator to network | The final's text; for Claude and the OpenAI-compatible services also the last three finals, marked as context, in the user message and never in the instructions (TR5) | Audio, partials, keys in logs (TR9) |
 | Translator to usage file | Characters and tokens per provider per month, the 90% warning flag, the pause date (TR7) | Subtitle text, keys |

@@ -174,6 +174,29 @@ and as echo otherwise. Counts only.
 - One recording, one room, one video: re-tune if echoes slip through with
   other speakers or a louder room.
 
+### Re-tuned for one sentence per line (2026-12-11)
+
+[One sentence per line](one-sentence-per-line.md) closes shorter lines on
+both sources, so the evaluation was run again on the same recording,
+through the real coordinator, with each source's lines cut as the app now
+cuts them (counts only). Here each microphone line is counted, so the counts
+differ from the table above; the PC audio gave 45 lines instead of 15.
+
+| Similarity | Echoes dropped | Josh's lines kept | Wrong drops | Replies kept |
+|---|---|---|---|---|
+| 0.8 | 30 of 32 | 18 of 18 | 0 | yes |
+| 0.7 | 31 of 32 | 18 of 18 | 0 | yes |
+| 0.5-0.6 | 32 of 32 | 18 of 18 | 0 | yes |
+
+- The two echoes missed at 0.8 are short lines in which the recognizer
+  heard a few words differently (similarity 0.69 and 0.78): in a short line
+  each wrong word weighs more. A wider window (8 or 10 s) changed nothing.
+- Josh's lines now score up to 0.38 against nearby PC text (0.12 before),
+  as a short line matches a few PC words by chance more easily.
+- Josh chose 0.6: it drops every echo here and keeps a clear gap above
+  Josh's lines. The window (5 s) and the short-line rule (4 units) are
+  unchanged (Settings Contract row 9).
+
 ## Earlier runs (superseded by the gate run)
 
 ### Preliminary (2026-12-10, fast, public slice only)

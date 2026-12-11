@@ -27,7 +27,9 @@ one sentence.
   translation -- Claude, or any OpenAI-compatible service (GPT, Grok, DeepSeek,
   a custom one) -- only as a switch you turn on.
 - **A floating subtitle window.** Always on top: the original line with its
-  translation line beneath, scrolling up. Movable, resizable, themed.
+  translation line beneath, scrolling up. Movable, resizable, themed. Each
+  line holds one sentence, and a long one is cut at a comma, so its
+  translation comes sooner.
 - **Sessions and saved files.** A session runs from Start to Stop. A
   transcript file (plain text or SRT) and an audio file (MP3) are optional,
   off by default, and go to a save folder you pick.

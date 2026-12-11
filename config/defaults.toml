@@ -47,10 +47,10 @@ input_channel = "input1"
 start_at_launch = false
 
 [echo_guard]
-# CA6: tuned 2026-12-10 on a speakers-on recording, starting values kept
-# (docs/pc-test-report.md)
+# CA6: tuned 2026-12-10 on a speakers-on recording; similarity lowered from
+# 0.8 on 2026-12-11 for one sentence per line (docs/pc-test-report.md)
 enabled = true
-min_similarity = 0.8
+min_similarity = 0.6
 window_seconds = 5.0
 # A microphone final under this many units (English words, Chinese
 # characters) is dropped only on a whole-line match

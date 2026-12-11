@@ -12,9 +12,9 @@ CHOSEN = "x-asr-zh-en-480ms"  # the PC test's choice (docs/pc-test-report.md)
 
 
 @pytest.fixture(scope="session")
-def chosen_model_on_slice():
-    """The public ASCEND slice's transcript lines and the chosen model's finals
-    for it, decoded once per test run in the app's 480 ms chunks."""
+def chosen_model_events_on_slice():
+    """The public ASCEND slice's transcript lines and every event the chosen
+    model gives for it, decoded once per test run in the app's 480 ms chunks."""
     folder = data_root() / SLICE
     spec = models.load_model_spec(CHOSEN)
     if models.check_files(spec, models.model_dir(spec)) or not (folder / "ascend-slice.wav").exists():
@@ -24,8 +24,14 @@ def chosen_model_on_slice():
     step = int(16000 * CHUNK_SECONDS)
     for offset in range(0, len(audio), step):
         events += engine.accept(audio[offset : offset + step])
-    finals = [e.text for e in events + engine.finish() if e.kind == FINAL]
-    return [line.split("\t", 3)[3] for line in lines], finals
+    return [line.split("\t", 3)[3] for line in lines], events + engine.finish()
+
+
+@pytest.fixture(scope="session")
+def chosen_model_on_slice(chosen_model_events_on_slice):
+    """The public ASCEND slice's transcript lines and the chosen model's finals for it."""
+    lines, events = chosen_model_events_on_slice
+    return lines, [e.text for e in events if e.kind == FINAL]
 
 
 @pytest.fixture(scope="session")

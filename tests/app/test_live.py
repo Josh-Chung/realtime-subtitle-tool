@@ -34,7 +34,7 @@ def test_the_settings_choose_the_streams_and_the_microphone():
 
 def test_the_echo_guard_takes_the_contracts_values_or_is_off():
     settings = copy.deepcopy(load_defaults())
-    assert echo_guard_from(settings) == EchoGuardSettings(0.8, 5.0, 4)
+    assert echo_guard_from(settings) == EchoGuardSettings(0.6, 5.0, 4) == EchoGuardSettings()
     settings["echo_guard"]["enabled"] = False
     assert echo_guard_from(settings) is None
 
