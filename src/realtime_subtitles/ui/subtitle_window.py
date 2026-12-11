@@ -94,6 +94,10 @@ class SubtitleWindow(QWidget):
         self.running = False
         self._space = theme.layout()
         self._text = _TextLayer(self)
+        self._shadow = QGraphicsDropShadowEffect(self._text)  # one for the window's life: a replaced one never reached the screen
+        self._shadow.setBlurRadius(tokens.SHADOW_TEXT_BLUR)
+        self._shadow.setOffset(0, 0)
+        self._text.setGraphicsEffect(self._shadow)
         self._controls = QWidget(self)
         row = QHBoxLayout(self._controls)
         row.setContentsMargins(0, 0, 0, 0)
@@ -120,14 +124,8 @@ class SubtitleWindow(QWidget):
             "mark": subtitle_font(look, look.size_mark),
             "tag": subtitle_font(look, look.size_mark, bold=True),
         }
-        if look.effect == theme.OUTLINE:
-            self._text.setGraphicsEffect(None)
-        else:
-            shadow = QGraphicsDropShadowEffect(self._text)
-            shadow.setBlurRadius(tokens.SHADOW_TEXT_BLUR)
-            shadow.setOffset(0, 0)
-            shadow.setColor(QColor(look.effect_color))
-            self._text.setGraphicsEffect(shadow)
+        self._shadow.setEnabled(look.effect != theme.OUTLINE)  # Outline only strokes each glyph instead
+        self._shadow.setColor(QColor(look.effect_color))
         colors = theme.settings_colors()
         radius, space = tokens.RADII["radius_small"], self._space
         self._controls.setStyleSheet(

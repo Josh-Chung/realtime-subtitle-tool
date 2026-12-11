@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from PySide6.QtCore import QPoint
 from PySide6.QtTest import QTest
 
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
@@ -115,6 +116,18 @@ def test_a_theme_change_reaches_the_live_window_without_a_restart(window, qapp):
     assert close_to(panel_pixel(picture(window, qapp)), "#231A1B", alpha=round(0.85 * 255))  # Dark glass: plum_12 at 0.85
     window.set_look(theme.load_look("high_contrast"))
     assert close_to(panel_pixel(picture(window, qapp)), "#000000", alpha=255)
+
+
+@pytest.mark.parametrize("start", [name for name in theme.THEMES if name != "high_contrast"])
+def test_a_theme_change_reaches_the_screen_not_only_the_window_s_own_picture(window, qapp, start):
+    """grab() paints the window afresh, so only the screen shows what the user sees."""
+    window.set_look(theme.load_look(start))
+    QTest.qWait(300)
+    window.set_look(theme.load_look("high_contrast"))  # opaque black: nothing behind the window shows through
+    QTest.qWait(300)
+    screen = qapp.primaryScreen()
+    spot = window.mapToGlobal(QPoint(window.width() // 100, window.height() // 2)) - screen.geometry().topLeft()
+    assert close_to(screen.grabWindow(0, spot.x(), spot.y(), 1, 1).toImage().pixelColor(0, 0), "#000000")
 
 
 def test_a_background_opacity_change_reaches_the_live_window(window, qapp):
