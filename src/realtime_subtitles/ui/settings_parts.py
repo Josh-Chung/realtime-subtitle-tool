@@ -145,7 +145,8 @@ class HelpText(QLabel):
     def say(self, text: str) -> None:
         """Shown with text; hidden when there is nothing to say."""
         self.setText(_rich(text) if text else "")
-        self.setMinimumHeight(self.heightForWidth(self.width()))  # a layout short of room scrolls; it never clips
+        # a layout short of room scrolls; it never clips. Empty, Qt's answer is -1, which it refuses (and says so)
+        self.setMinimumHeight(self.heightForWidth(self.width()) if text else 0)
         self.setHidden(not text)
 
 
@@ -164,7 +165,7 @@ class WarningText(QLabel):
 
     def say(self, problems: list[str]) -> None:
         self.setText("".join(_rich(problem, self.LEAD) for problem in problems))
-        self.setMinimumHeight(self.heightForWidth(self.width()))
+        self.setMinimumHeight(self.heightForWidth(self.width()) if problems else 0)
         self.setHidden(not problems)
 
 

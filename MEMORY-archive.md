@@ -15,6 +15,7 @@
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
+| The exe's console filled with Qt's "Negative sizes (432,-1) are not possible", about 30 at each start | Josh opened the exe | An empty help or warning line asked for its wrapped height, which Qt gives as -1 for empty text; run without a console, Qt prints nowhere we read, so it went unseen | No height when there is nothing to say; tests catch Qt's messages with `qInstallMessageHandler` | 2026-12-12 | Claude | Promoted (test_settings_window) |
 | Speech after a long silence lost its first 2-3 s (music paused) | Josh's live check | After 30 s+ of silence, a reset sherpa-onnx decoding state missed the next speech | An endpoint that heard nothing starts a fresh state, fed the latest chunk again (`fix/long-pause-drops-first-words`) | 2026-12-12 | Claude | Promoted (test_engine, test_candidates) |
 | A theme change reached the screen only after a drag, while `grab()` tests passed | M5 review | `grab()` repaints fresh, missing on-screen bugs; a replaced shadow effect on a translucent window's child stopped repaints | One effect for the window's life; tests read screen pixels (`grabWindow`) | 2026-12-12 | Claude | Promoted (test_subtitle_window) |
 | A stopped PC stream kept muting or echo-dropping microphone lines | Review | STOPPED left `_pc_open` set | Cleared like `SentenceClosed` (`fix/stopped-pc-sentence`) | 2026-12-11 | Claude | Promoted (test_coordinator) |

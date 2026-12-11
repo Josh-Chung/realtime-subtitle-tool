@@ -40,6 +40,29 @@ def make(qapp):
     return window, changes
 
 
+def test_help_and_warnings_with_nothing_to_say_ask_qt_for_no_impossible_size(qapp):
+    """The exe's console filled with "Negative sizes (432,-1) are not possible": an empty label asked for height -1."""
+    from PySide6.QtCore import qInstallMessageHandler
+
+    from realtime_subtitles.ui.settings_parts import HelpText, WarningText
+
+    messages = []
+    previous = qInstallMessageHandler(lambda kind, context, text: messages.append(text))
+    try:
+        window, _ = make(qapp)
+        helps, warnings = window.findChildren(HelpText), window.findChildren(WarningText)
+        for label in helps:
+            label.say("Some help.")
+            label.say("")
+        for label in warnings:
+            label.say(["A problem."])
+            label.say([])
+    finally:
+        qInstallMessageHandler(previous)
+    assert helps and warnings and [text for text in messages if "QWidget::" in text] == []
+    assert all(label.minimumHeight() == 0 for label in helps + warnings)  # hidden, they hold no room
+
+
 def test_a_change_on_any_page_leaves_the_window_as_one_signal(qapp):
     window, changes = make(qapp)
     assert [page.title for page in window.pages][0] == "Subtitles"
