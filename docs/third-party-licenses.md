@@ -52,6 +52,7 @@ pin the exact versions; when a version changes, re-check its row.
 | Component | Version | License | Source |
 |---|---|---|---|
 | Python | 3.12.10 | PSF-2.0 | winget package `Python.Python.3.12`, publisher Python Software Foundation; https://docs.python.org/3/license.html |
+| Inno Setup's setup and uninstall programs, inside every installer built with it | 7.1.1 | Inno Setup License (see Tools, below); unmodified, so its About box keeps the copyright notices and web site address the license asks for | Inno Setup 7.1.1 |
 | PyInstaller bootloader | 6.22.3 | GPL-2.0-or-later with an exception that allows any license for the programs it builds | PyPI |
 | PortAudio | v19, commit `8b6d16f` (inside PyAudioWPatch 0.2.12.9) | MIT-style PortAudio license (Copyright (c) 1999-2006 Ross Bencina and Phil Burk) | https://raw.githubusercontent.com/PortAudio/portaudio/master/LICENSE.txt; the commit is named in PyAudioWPatch's README. Built without ASIO |
 | Noto Sans SC: `NotoSansSC-Regular.otf`, `NotoSansSC-Bold.otf`, unmodified | Noto Sans CJK subset OTF at commit `f8d1575` (2024-09-19); the files last changed on 2021-04-30 | SIL Open Font License 1.1 (`Sans/LICENSE` at that commit, shipped beside the fonts) | https://github.com/notofonts/noto-cjk, folder `Sans/SubsetOTF/SC`; sizes and git blob ids read from the GitHub API on 2026-12-10 and matched by the download; pins in `src/realtime_subtitles/ui/fonts.toml`. Fetched by a build step and shipped inside the app, never committed (Josh, 2026-12-10). The OFL allows bundling with any software; the fonts may not be sold on their own |
@@ -86,7 +87,7 @@ Their own dependencies are recorded here when they enter a lock file.
 | Tool | Version | License | Source |
 |---|---|---|---|
 | uv | 0.13.13 | Apache-2.0 OR MIT | winget package `astral-sh.uv`, publisher Astral Software Inc. |
-| Inno Setup | -- | recorded at M6, before installing | |
+| Inno Setup (the compiler, `ISCC.exe`) | 7.1.1 | Inno Setup License: use for any purpose, commercial included, and redistribution are allowed; binary copies keep the copyright notices and web site addresses; the origin is not misrepresented (https://jrsoftware.org/files/is/license.txt, read 2026-12-12) | https://jrsoftware.org/isdl.php, "Recommended" (read 2026-12-12); also winget package `JRSoftware.InnoSetup.7`; installed per-user. Builds the installer (PK2) |
 | ffmpeg | 8.0.1 (gyan.dev full build) | GPL-3.0-or-later (read from `ffmpeg -L`; built with `--enable-gpl --enable-version3`) | Used once to cut and join the public-domain test WAV; its output is not covered by its license, and ffmpeg is never shipped |
 
 ## Models and test sets
