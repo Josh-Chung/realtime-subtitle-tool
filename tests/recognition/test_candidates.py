@@ -22,11 +22,15 @@ def downloaded(*keys):
     return pytest.mark.skipif(bool(missing), reason=f"not downloaded or not intact: {missing}")
 
 
-def decode_fixture(engine):
+def fixture_audio() -> np.ndarray:
     with wave.open(str(FIXTURE), "rb") as wav:
         samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").astype(np.float32) / 32768
         resampler = Resampler(wav.getframerate())
-    audio = np.concatenate([resampler.process(samples), resampler.flush()])
+    return np.concatenate([resampler.process(samples), resampler.flush()])
+
+
+def decode_fixture(engine, audio=None):
+    audio = fixture_audio() if audio is None else audio
     events = []
     for offset in range(0, len(audio), 7680):
         events += engine.accept(audio[offset : offset + 7680])
@@ -55,6 +59,32 @@ def test_candidate_3_decodes_phrase_by_phrase_with_a_language_per_phrase():
     assert "梦" in " ".join(e.text for e in finals) and "seven years" in " ".join(e.text for e in finals).lower()
     assert {"zh", "en"} <= {event.language for event in finals}
     assert all(0 <= event.start < event.end <= 12.5 for event in finals)
+
+
+@downloaded("x-asr-zh-en-480ms")
+def test_after_a_minute_without_speech_the_first_words_are_still_heard_on_both_streams_at_once():
+    """Josh's music, paused a minute: the first 2.5 s of speech after it were lost (fixed 2026-12-12)."""
+    speech = fixture_audio()
+    pause = np.zeros(60 * 16000, np.float32)
+    engines = create_engines("x-asr-zh-en-480ms", [PC_AUDIO, MICROPHONE], shared=True)
+    finals = {}
+
+    def decode(source):
+        events = decode_fixture(engines[source], np.concatenate([speech, pause, speech]))
+        finals[source] = [e for e in events if e.kind == FINAL]
+
+    threads = [threading.Thread(target=decode, args=(source,)) for source in engines]  # a fresh state made on each at once
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    again = (speech.size + pause.size) / 16000  # where the speech starts again
+    for lines in finals.values():
+        first = [e for e in lines if e.start < speech.size / 16000]
+        second = [e for e in lines if e.start >= again - 0.5]
+        text = lambda events: "".join("".join(e.text.split()) for e in events)
+        assert text(second) == text(first) != ""  # every word again
+        assert second[0].start - again == pytest.approx(first[0].start, abs=0.3)  # on time, on the stream's clock
 
 
 @downloaded("x-asr-zh-en-480ms")
