@@ -3,8 +3,9 @@
 > **Scope:** Persistent per-project memory for the agent building and
 > maintaining the realtime subtitle tool. Read at session start, written per
 > the Write Rules below. Ships with empty tables, except five starter
-> Operational Rules. The **only** workflow file agents modify on their own
-> initiative -- all others are read-only.
+> Operational Rules. With its archive, `MEMORY-archive.md`, the **only**
+> workflow files agents modify on their own initiative -- all others are
+> read-only.
 
 > **Encoding:** structure in English; entries in the project's working
 > language. UTF-8-safe edits only (BD-5), prefer targeted edits, inspect the
@@ -20,7 +21,8 @@ Rules
 **Anti-duplication:** `MEMORY.md` = facts, decisions, lessons, rules. Git
 history = file-level changes. `docs/` = requirements, PRD, data flow diagram,
 PC test report, test report. `config/defaults.toml` = the Settings Contract
-values. One home per item -- link, do not copy.
+values. `MEMORY-archive.md` = Error rows once fixed, and older Cleanup Log
+lines. One home per item -- link, do not copy.
 
 ---
 
@@ -83,14 +85,12 @@ corrected in place.*
 
 *Failures, dead ends, invalidated information (a model name that changed, a
 preset URL that moved, a device that refused shared mode). Permanent while
-active; condensable once prevented.*
+active; once `Promoted` or `Resolved`, moved verbatim to
+[`MEMORY-archive.md`](MEMORY-archive.md) -- search it before work where a past
+failure may matter.*
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
-| Speech after a long silence lost its first 2-3 s (music paused) | Josh's live check | After 30 s+ of silence, a reset sherpa-onnx decoding state missed the next speech | An endpoint that heard nothing starts a fresh state, fed the latest chunk again (`fix/long-pause-drops-first-words`) | 2026-12-12 | Claude | Promoted (test_engine, test_candidates) |
-| A theme change reached the screen only after a drag, while `grab()` tests passed | M5 review | `grab()` repaints fresh, missing on-screen bugs; a replaced shadow effect on a translucent window's child stopped repaints | One effect for the window's life; tests read screen pixels (`grabWindow`) | 2026-12-12 | Claude | Promoted (test_subtitle_window) |
-| Nine earlier slips (condensed) | M1-M5 | (1) MP3 noise: a soft-clipping limiter, silence filled while loopback lagged, a 22 ms PortAudio buffer; (2) `--record` on a sleeping USB disk blocked the reading thread; (3) a stopped PC stream left `_pc_open` set; (4) `set_provider` written before its tests; (5) lameenc `flush()` before any `encode()`; (6) anthropic 2.19 raised `TypeError` with no credentials; (7) piped cp1252 stdout and a Chinese device name; (8) `echo %ERRORLEVEL%> file` (cmd reads the digit as a handle); (9) closing Sandbox from the host asked Josh to confirm | (1) a look-ahead limiter, silence only after 0.1 s without packets, a 200 ms buffer; (2) disk writes on their own thread; (3) cleared like `SentenceClosed`; (4) test added; (5) flush only a fed encoder; (6) no credentials = a rejected key; (7) `write_report` prints "?"; (8) `> file echo %ERRORLEVEL%`; (9) Sandbox shuts itself down | 2026-12-09..11 | Claude | Promoted (audio_file, stream_worker, record, watchdog, capture, coordinator, live, claude, selfcheck, sandbox_gate tests) |
-| Four one-off dead ends (condensed) | M1-M4 | (1) web-fetch was refused OpenAI's docs; (2) resampling a whole recording in one call peaked at 5,672 MB; (3) Josh's recording stopped 4 script lines short (`--record 330`); (4) test-WAV cuts at token times clipped words (tokens are timed up to 0.5 s late) | (1) read them in Chrome; (2) 32,768-sample steps (tracemalloc test); (3) unrecorded lines struck, a minute to spare; (4) cut inside pauses found by loudness (`tests/fixtures/README.md`) | 2026-12-09..10 | Claude | Resolved |
 
 ## Operational Specification Rules
 
@@ -154,8 +154,10 @@ Cleanup = condensing or marking, almost never deleting.
 
 **Per-category:** Project -- merge duplicates, keep newest, never delete.
 Decision -- reversed = `Superseded`, chains of 3+ condensed to final. Error --
-prevented = `Promoted (<where>)`, condensable. Rules -- update in place,
-remove only on user instruction.
+prevented = `Promoted (<where>)`; it and `Resolved` rows move verbatim to
+`MEMORY-archive.md`, on top of its table. Rules -- update in place, remove
+only on user instruction. Cleanup Log -- at each pass, the earlier lines move
+to the archive's log, at its bottom.
 
 **Protected (never touch):** `Active` decisions, `Open` errors, non-retired
 rules, rows referenced by open tasks, the PRD or the Settings Contract.
@@ -168,11 +170,4 @@ rules, rows referenced by open tasks, the PRD or the Settings Contract.
 
 | Date | Action |
 |---|---|
-| 2026-12-10 | Size trigger: the Milestone status cell passed 2 KB; condensed to each gate's result and merge commit (details live in `docs/pc-test-report.md` and git history) |
-| 2026-12-11 | Size trigger: new rows would have passed 32 KB; five promoted Error rows condensed to cause and fix |
-| 2026-12-11 | Size trigger: the PC-audio gaps row would have passed 32 KB; three resolved Error rows condensed, then the MP3 noise's three causes merged into one row; for the waiting-features row, two promoted Error rows condensed; for the one-sentence decision, two more |
-| 2026-12-11 | Size trigger: the echo-guard decision would have passed 32 KB; four promoted or resolved Error rows condensed to cause and fix |
-| 2026-12-11 | Size trigger: the slow-replies waiting item would have passed 32 KB; five more promoted or resolved Error rows condensed |
-| 2026-12-11 | Size trigger: for two review fixes, the MP3-noise and OpenAI-docs rows condensed |
-| 2026-12-12 | Size trigger: Milestone status reworded for the sentence-line switch, all facts kept |
-| 2026-12-12 | Size trigger: nine promoted Error rows merged into one, four resolved into another |
+| 2026-12-12 | Archive (Josh's request): `MEMORY-archive.md` created; 15 Error rows moved there, the 13 merged earlier today restored to their full text from before that merge (`86cef9f`), with every earlier Cleanup Log line |
