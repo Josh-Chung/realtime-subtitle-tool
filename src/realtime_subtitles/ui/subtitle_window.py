@@ -197,11 +197,11 @@ class SubtitleWindow(QWidget):
         self.place({})
 
     def natural_height(self) -> int:
-        """Tall enough for the visible pairs, one line each, and the marks above them."""
+        """Tall enough for the visible pairs, one line each, with the band's space above them and the same below."""
         space = self._space
         pair = self._advance(self._fonts["original"]) + space["space_line_gap"] + self._advance(self._fonts["translation"])
         pairs = max(1, self.model.pairs)
-        return round(2 * space["space_panel_padding"] + self._band_height(True) + space["space_pair_gap"]
+        return round(2 * (space["space_panel_padding"] + self._band_height(True))
                      + pairs * pair + (pairs - 1) * space["space_pair_gap"])
 
     def moveEvent(self, event) -> None:
@@ -293,10 +293,9 @@ class SubtitleWindow(QWidget):
         marks = self.model.marks()
         if marks:
             self._paint_marks(painter, marks, area)
-        band = self._band_height(bool(marks))
-        rows_top = area.top() + (band + space["space_pair_gap"] if band else 0.0)
+        rows_top = area.top() + self._band_height(bool(marks))  # the lines start right under the band
         painter.setClipRect(QRectF(bounds.left(), rows_top, bounds.width(), bounds.bottom() - rows_top))
-        bottom = area.bottom()
+        bottom = area.bottom() - self._band_height(True)  # the band's space again below, so top and bottom match
         for row in reversed(self.model.rows()):
             bottom = self._paint_row(painter, row, area, bottom) - space["space_pair_gap"]
             if bottom < rows_top:

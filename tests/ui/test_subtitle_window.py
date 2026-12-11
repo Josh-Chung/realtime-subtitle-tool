@@ -203,6 +203,43 @@ def test_a_disabled_button_is_painted_in_its_theme_s_colors_as_see_through_as_it
         assert any(close_to(pixel, word.name(), slack=6) for pixel in pixels), (name, backdrop)  # the word is drawn in it
 
 
+def full_model():
+    """Three finished pairs, one line each: a running session's full window."""
+    model = SubtitleModel(pairs=3)
+    model.handle(line(1, "这个 PR 我等下 review", MICROPHONE, translation="I'll review this PR in a moment.", status=TRANSLATED))
+    model.handle(line(2, "So the main idea is to start small.", translation="所以主要的想法是从小处开始。", status=TRANSLATED))
+    model.handle(line(3, "is to write one test.", translation="第一步是写一个测试。", status=TRANSLATED))
+    return model
+
+
+@pytest.mark.parametrize("state", ["stopped", "running, mouse away", "locked"])
+@pytest.mark.parametrize("name", theme.THEMES)
+def test_a_full_window_has_as_much_space_above_its_first_line_as_below_its_last(qapp, name, state):
+    """Josh's review: the lines start right under the button band, and the bottom keeps the same space."""
+    load_bundled_fonts()
+    shown = SubtitleWindow(full_model(), theme.load_look(name))
+    shown.set_running(state != "stopped")
+    shown.set_locked(state == "locked")
+    mouse(shown, over=False)
+    shown.setGeometry(120, 120, 900, shown.natural_height())
+    blocks = []
+    painted = shown._paint_block
+
+    def spy(painter, text, font, color, area, bottom, tag=None):
+        top = painted(painter, text, font, color, area, bottom, tag)
+        blocks.append((top, bottom))
+        return top
+
+    shown._paint_block = spy
+    shown.show()
+    picture(shown, qapp)
+    shown.close()
+    above = min(top for top, _ in blocks)
+    below = shown.height() - max(bottom for _, bottom in blocks)
+    space = shown._space["space_panel_padding"] + shown._band_height(True)
+    assert above == pytest.approx(space, abs=1) and below == pytest.approx(space, abs=1), (above, below)
+
+
 def test_a_background_opacity_change_reaches_the_live_window(window, qapp):
     window.set_look(theme.load_look("dark_glass", {"background_opacity": 0.5}))
     assert close_to(panel_pixel(picture(window, qapp)), "#231A1B", alpha=round(0.5 * 255))
