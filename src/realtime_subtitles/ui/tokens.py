@@ -27,6 +27,8 @@ COLORS = {
     "plum_22": "#412F32",
     "plum_24": "#473437",
     "plum_30": "#594045",
+    "plum_70": "#BFA6AB",
+    "plum_90": "#EAE1E3",
     "plum_94": "#F2EDEE",
     # the ink ramp
     "parchment_72": "#E4BC8C",

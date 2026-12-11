@@ -3,13 +3,14 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, QRect
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtTest import QTest
 
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
-from realtime_subtitles.ui import theme
+from realtime_subtitles.ui import theme, tokens
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.placement import setup_key
 from realtime_subtitles.ui.subtitle_window import PLACEMENT_SETTLE_MS, SubtitleWindow, screens_now
@@ -128,6 +129,33 @@ def test_a_theme_change_reaches_the_screen_not_only_the_window_s_own_picture(win
     screen = qapp.primaryScreen()
     spot = window.mapToGlobal(QPoint(window.width() // 100, window.height() // 2)) - screen.geometry().topLeft()
     assert close_to(screen.grabWindow(0, spot.x(), spot.y(), 1, 1).toImage().pixelColor(0, 0), "#000000")
+
+
+@pytest.mark.parametrize("name", theme.THEMES)
+def test_a_disabled_button_is_painted_in_its_theme_s_colors_as_see_through_as_its_panel(window, qapp, name):
+    window.set_look(theme.load_look(name))
+    window.set_running(False)  # Stop is the disabled one
+    shot = picture(window, qapp)
+    ratio = shot.devicePixelRatio()
+    stop = window.stop_button
+    edge = stop.mapTo(window, QPoint(2, stop.height() // 2))  # inside the button, clear of its word
+    box = QRect(stop.mapTo(window, QPoint(0, 0)), stop.size())
+    opacity = max(window.look.background_opacity, tokens.OPACITY_BACKGROUND_RANGE[0])
+    for backdrop in ("#000000", "#FFFFFF"):
+        image = QImage(shot.size(), QImage.Format.Format_RGB32)
+        image.setDevicePixelRatio(ratio)  # the window's own scale, so the picture lands pixel for pixel
+        image.fill(QColor(backdrop))
+        painter = QPainter(image)
+        painter.drawImage(0, 0, shot)
+        painter.end()
+        panel = panel_pixel(image)
+        fill = QColor(window.look.disabled_surface)
+        expected = QColor(*(round(opacity * a + (1 - opacity) * b) for a, b in zip(fill.getRgb()[:3], panel.getRgb()[:3])))
+        assert close_to(image.pixelColor(round(edge.x() * ratio), round(edge.y() * ratio)), expected.name()), (name, backdrop)
+        word = QColor(window.look.disabled_text)
+        pixels = [image.pixelColor(x, y) for x in range(round(box.left() * ratio), round(box.right() * ratio))
+                  for y in range(round(box.top() * ratio), round(box.bottom() * ratio))]
+        assert any(close_to(pixel, word.name(), slack=6) for pixel in pixels), (name, backdrop)  # the word is drawn in it
 
 
 def test_a_background_opacity_change_reaches_the_live_window(window, qapp):

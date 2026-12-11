@@ -128,10 +128,12 @@ class SubtitleWindow(QWidget):
         self._shadow.setColor(QColor(look.effect_color))
         colors = theme.settings_colors()
         radius, space = tokens.RADII["radius_small"], self._space
+        disabled = QColor(look.disabled_surface)
+        disabled.setAlphaF(max(look.background_opacity, tokens.OPACITY_BACKGROUND_RANGE[0]))  # as see-through as its panel
         self._controls.setStyleSheet(
             f"QPushButton {{ background: {colors['accent_control']}; color: {colors['text_on_accent']}; border: none;"
             f" border-radius: {radius}px; padding: {space['space_icon_gap']}px {space['space_pair_gap']}px; }}"
-            f" QPushButton:disabled {{ background: {colors['surface_control']}; color: {colors['text_help']}; }}")
+            f" QPushButton:disabled {{ background: {disabled.name(QColor.NameFormat.HexArgb)}; color: {look.disabled_text}; }}")
         for button in (self.start_button, self.stop_button):
             button.setFont(self._fonts["tag"])
         self._controls.adjustSize()

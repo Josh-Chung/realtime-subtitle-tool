@@ -108,6 +108,18 @@ def hls(color: str) -> tuple:
     return colorsys.rgb_to_hls(*rgb(color))
 
 
+@pytest.mark.parametrize("name", theme.THEMES)
+def test_a_disabled_button_sits_close_to_its_panel_and_its_word_is_quiet_but_still_there(name):
+    """Josh's review: a disabled Start or Stop must not stand out from the panel it sits on, over any video."""
+    look = theme.load_look(name)
+    opacity = max(look.background_opacity, tokens.OPACITY_BACKGROUND_RANGE[0])  # the buttons show only while unlocked
+    for under in (BLACK, WHITE):
+        panel = over(rgb(look.surface), opacity, under)
+        fill = over(rgb(look.disabled_surface), opacity, panel)  # as see-through as its panel
+        assert ratio(fill, panel) <= 2.0, (name, under)
+        assert 1.5 <= ratio(rgb(look.disabled_text), fill) <= 3.0, (name, under)
+
+
 def test_there_are_three_base_colors_all_morandi_swatches():
     rules = (ROOT / ".workflow-references" / "visual-presentation.md").read_text(encoding="utf-8")
     palette_section = rules.split("## The Morandi palette", 1)[1].split("\n## ", 1)[0]

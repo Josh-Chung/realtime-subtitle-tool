@@ -43,6 +43,8 @@ class Look:
     recording: str
     effect: str  # "shadow" or "outline"
     effect_color: str
+    disabled_surface: str  # a disabled Start or Stop, drawn at the panel's opacity
+    disabled_text: str
     font_family: str
     size_original: int
     size_translation: int
@@ -81,6 +83,8 @@ def load_look(theme: str, overrides: dict | None = None) -> Look:
         recording=tokens.COLORS[roles["state_recording"]],
         effect=roles["text_effect"],
         effect_color=tokens.COLORS[roles["effect_color"]],
+        disabled_surface=tokens.COLORS[roles["surface_disabled"]],
+        disabled_text=tokens.COLORS[roles["text_disabled"]],
         font_family=family if isinstance(family, str) and family.strip() else tokens.FONT_FAMILY,
         size_original=sizes["size_original"],
         size_translation=sizes["size_translation"],

@@ -10,3 +10,6 @@ mark_source = "parchment_78"
 state_recording = "red_recording"
 text_effect = "outline"
 effect_color = "plum_08"
+# a disabled Start or Stop: a fill one step from the panel, drawn at the panel's opacity, and a quiet word
+surface_disabled = "plum_12"
+text_disabled = "plum_30"
