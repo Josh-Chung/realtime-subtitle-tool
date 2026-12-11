@@ -19,9 +19,9 @@ from realtime_subtitles.recognition.engine import RecognitionEvent
 
 @dataclass(frozen=True)
 class EchoGuardSettings:
-    """The Settings Contract's starting values (row 9), to be tuned."""
+    """The Settings Contract's values (row 9), tuned on a speakers-on recording (docs/pc-test-report.md)."""
 
-    min_similarity: float = 0.8
+    min_similarity: float = 0.6
     window_seconds: float = 5.0
     short_final_units: int = 4
 

@@ -189,7 +189,9 @@ and 20 s rules, which requirement 6 keeps.
   reply now meets more short PC lines it could match whole, and earlier
   sentences of a long passage leave the 5 s window sooner. Re-run the
   echo-guard evaluation on the speakers-on recording it was tuned on (M3);
-  Josh decides any change to its values.
+  Josh decides any change to its values. *Result (2026-12-11):* at 0.8 it
+  missed 2 of 32 echoes; Josh lowered the similarity to 0.6, which drops
+  all 32 and no line of Josh's ([pc-test-report.md](pc-test-report.md)).
 - **Glossary:** a final "closed when the speaker pauses" now also closes at a
   sentence end; recorded in `MEMORY.md` Decision Memory (instruction files
   are read-only).
