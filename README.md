@@ -12,8 +12,7 @@ one sentence.
 > (translation) and milestone M5 (the subtitle window, tray, settings and
 > saved files) are done; the app is built through six milestones (see
 > [Roadmap](#roadmap)). Everything below describes what version 1 will do;
-> the installer, the first-run model download and Test my PC are still to
-> come.
+> the installer and Test my PC are still to come.
 
 ## What it will do
 
@@ -70,7 +69,7 @@ tested rule during the build:
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
 | M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
-| M6 | Release: installer, first-run model download, Test my PC | Not started |
+| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices and the first-run model download are built |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
 English and Chinese, auto-update, code signing, macOS and Linux, telling
@@ -135,17 +134,18 @@ Windows 10 22H2 or Windows 11, x64.
 5. Download the default recognition model (about 615 MB) into the data
    folder's `models/`. The data folder holds models, PC-test recordings and
    test sets: `%LOCALAPPDATA%\RealtimeSubtitles` by default, or the folder in
-   the environment variable `RTS_DATA_DIR` (for a larger drive). The app
-   downloads models by itself from milestone M6; the file names, sizes and
-   SHA-256 pins are in
-   [`models.toml`](src/realtime_subtitles/recognition/models.toml). In Git Bash:
+   the environment variable `RTS_DATA_DIR` (for a larger drive). The file
+   names, sizes and SHA-256 pins are in
+   [`models.toml`](src/realtime_subtitles/recognition/models.toml); every
+   file is checked against its pin, and a cut-off download continues where it
+   stopped when run again:
 
    ```sh
-   M="${RTS_DATA_DIR:-$LOCALAPPDATA/RealtimeSubtitles}/models/x-asr-zh-en-480ms" && mkdir -p "$M"
-   for f in encoder-480ms.onnx decoder-480ms.onnx joiner-480ms.onnx tokens.txt; do
-     curl -fL -o "$M/$f" "https://huggingface.co/GilgameshWind/X-ASR-zh-en/resolve/689ff18c584d29910da37b6fe904db0c1489c9d1/deployment/models/chunk-480ms-model/$f"
-   done
+   .venv/Scripts/python -m realtime_subtitles.app.main --download-model
    ```
+
+   The desktop app does the same by itself: opened without its model, it
+   shows the download size and fetches the model once you click Download.
 
 6. Decode the test WAV, and capture PC audio and the microphone for 10
    seconds (play something while it runs, or PC audio counts no frames):

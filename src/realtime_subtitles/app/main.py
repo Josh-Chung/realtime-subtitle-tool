@@ -4,6 +4,7 @@
 WAV (packaging-and-release.md PK5). --capture-test captures both sources for
 a few seconds and counts their frames (the milestone M1 gate on the PC).
 --record saves both sources as WAV files for the PC test (RE4).
+--download-model downloads the speech model, checking every file (PK3).
 With no command, the desktop app opens (app/gui.py). In the build,
 RealtimeSubtitles.exe opens the app with no console window, and
 RealtimeSubtitles-cli.exe runs the commands in a console.
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from realtime_subtitles.app import model_download
 from realtime_subtitles.app.capture_test import capture_command
 from realtime_subtitles.app.live import live_command
 from realtime_subtitles.app.record import default_folder, record_command
@@ -86,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--capture-test", type=float, metavar="SECONDS", help="capture PC audio and the microphone")
     mode.add_argument("--record", type=float, metavar="SECONDS", help="record both sources to WAV files for the PC test")
     mode.add_argument("--session", type=float, metavar="SECONDS", help="run a live session: both sources, subtitles printed")
+    mode.add_argument("--download-model", action="store_true",
+                      help="download the speech model into your models folder (or --model-dir), checking every file")
     mode.add_argument("--set-key", choices=sorted(PROVIDERS), metavar="PROVIDER",
                       help=f"keep a translation key in Windows Credential Manager ({', '.join(sorted(PROVIDERS))})")
     mode.add_argument("--translate-test", choices=sorted(PROVIDERS), metavar="PROVIDER",
@@ -133,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         return code
     if args.decode_wav is not None:
         return _decode_command(args.decode_wav, args.model_dir, args.out)
+    if args.download_model:
+        return model_download.download_command(folder=args.model_dir)
     from realtime_subtitles.app import gui
 
     return gui.run_app()

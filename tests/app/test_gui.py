@@ -7,6 +7,7 @@ import pytest
 
 from realtime_subtitles.app import gui, main
 from realtime_subtitles.app.gui import SpeechModel, open_sinks
+from realtime_subtitles.app.model_download import ModelNotReady
 from realtime_subtitles.infra.settings import load_defaults
 
 
@@ -60,9 +61,10 @@ def test_audio_saving_on_with_transcript_saving_off_opens_only_the_audio_file(se
 def test_a_missing_speech_model_is_named_and_nothing_is_loaded(monkeypatch, tmp_path):
     monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path))
     told = []
-    with pytest.raises(FileNotFoundError, match="speech model"):
+    with pytest.raises(ModelNotReady, match="speech model") as raised:
         SpeechModel().ready(told.append)
-    assert told == []
+    assert told == [] and isinstance(raised.value, FileNotFoundError)
+    assert raised.value.failing == {"encoder-480ms.onnx", "decoder-480ms.onnx", "joiner-480ms.onnx", "tokens.txt"}
 
 
 def test_the_program_with_no_command_opens_the_app(monkeypatch):

@@ -77,3 +77,22 @@ def test_a_missing_or_cut_short_file_is_named(tmp_path):
     (tmp_path / "decoder.bin").unlink()
     (tmp_path / "joiner.bin").write_bytes(b"jo")
     assert models.check_files(spec, tmp_path) == ["decoder.bin: missing", "joiner.bin: 2 bytes, expected 3"]
+
+
+def test_the_default_model_downloads_from_hugging_face_at_its_pinned_revision():
+    spec = models.load_model_spec()
+    files = models.download_files(spec)
+    assert [file.name for file in files] == [file.local_name for file in spec.files]
+    assert files[0].url == ("https://huggingface.co/GilgameshWind/X-ASR-zh-en/resolve/"
+                            "689ff18c584d29910da37b6fe904db0c1489c9d1/deployment/models/chunk-480ms-model/encoder-480ms.onnx")
+    assert [(file.size, file.sha256) for file in files] == [(file.size, file.sha256) for file in spec.files]
+
+
+def test_a_model_published_as_a_single_release_file_downloads_from_that_file():
+    (file,) = models.download_files(models.load_model_spec("silero-vad"))
+    assert file.url == "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+
+
+def test_a_model_inside_an_archive_is_refused_by_name_rather_than_fetched_wrongly():
+    with pytest.raises(ValueError, match="archive"):
+        models.download_files(models.load_model_spec("ct-transformer-punct-zh-en-int8"))

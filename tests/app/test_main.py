@@ -82,3 +82,10 @@ def test_with_a_console_output_stays_where_it_is(monkeypatch, capsys):
     before = (sys.stdout, sys.stderr)
     give_output_a_place()
     assert (sys.stdout, sys.stderr) == before
+
+
+def test_download_model_runs_the_first_run_download_into_the_chosen_folder(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(main.model_download, "download_command", lambda folder=None: calls.append(folder) or 7)
+    assert main.main(["--download-model"]) == 7 and calls == [None]
+    assert main.main(["--download-model", "--model-dir", str(tmp_path)]) == 7 and calls[-1] == tmp_path

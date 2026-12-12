@@ -18,6 +18,9 @@ switched off lets go of its device at once; switched on, it joins the
 session (DI4). One sentence per line reaches a running session at once, and
 each stream applies it at the end of its line in progress.
 
+A Start that finds the speech model missing or wrong asks for the download
+window (PK3), naming the files to fetch.
+
 When the free limit pauses translation, its notice and a tray item offer
 the switch window; nothing switches provider but the user's click there
 (B2), and a switch reaches a running session at once.
@@ -30,6 +33,7 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Signal
 
+from realtime_subtitles.app.model_download import ModelNotReady
 from realtime_subtitles.app.translate import provider_for as settings_provider
 from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.output.save_folder import SavingNotice, resolve
@@ -56,6 +60,7 @@ class Controller(QObject):
     hotkey_problem = Signal(str, str)  # a hotkey's name and why it was refused; empty once it is taken
     running_changed = Signal(bool)  # a session started or stopped: settings that wait for the next Start say so
     offer_switch = Signal()  # B2: the user asked to see the paid providers; only their click in it switches
+    model_needed = Signal(object)  # PK3: the names of the speech model's files a Start found missing or wrong
     _start_failed = Signal(int, str)
 
     def __init__(self, settings: dict, new_session: Callable, save: Callable, window, tray, hotkeys,
@@ -140,6 +145,8 @@ class Controller(QObject):
             live.start()
         except Exception as error:  # the model, the audio system: never a crash, always a word
             log_event("session_failed", error=type(error).__name__)
+            if isinstance(error, ModelNotReady):
+                self.model_needed.emit(error.failing)
             if live is not None:
                 try:
                     live.stop()

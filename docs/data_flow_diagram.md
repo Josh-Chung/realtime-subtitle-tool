@@ -60,6 +60,8 @@ flowchart LR
     MODEL[("X-ASR model, loaded once (M2 decision); each stream keeps its own state")]
     MODEL -.-> E1
     MODEL -.-> E2
+    HF[("Hugging Face: the speech model's files at the pinned revision, downloaded once (PK3)")]
+    HF -. "download thread: each file SHA-256 checked before it is used (RE5)" .-> MODEL
 
     subgraph COORD["Coordinator thread"]
         EG{"Echo guard (CA6): microphone finals only; with mute on, also a microphone line spoken over PC speech"}
@@ -135,6 +137,7 @@ What each path carries, and what it never carries:
 | Capture to mixer | The 16 kHz copies the recognizers hear, silence included, each at its place on the session clock; a stretch no source delivered is silence (AF3); audio more than 1 s late is left out | -- |
 | Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
 | Device monitor to PortAudio | "Something changed": the defaults or the set of active devices differ from a second ago | Any change to a device (B3): Core Audio is only read |
+| Hugging Face to the models folder | The speech model's files, once, inbound; each request carries only the file's public address and the byte to continue from | Audio, text, keys, anything about the user (B1) |
 | Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |
 
 ## State machines

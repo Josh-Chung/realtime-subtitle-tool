@@ -3,8 +3,9 @@
 Running the program with no command opens it. It starts stopped, holding no
 device (SE1). The speech model loads on the first Start, on the session
 thread, while the tray says so; every later session reuses it with fresh
-decoders. Settings are the user's own file over the defaults, and every
-change is saved at once. Files open at Start only while their saving switch
+decoders. Without its speech model, the app opens the first-run download
+window at launch, and again at any Start (PK3). Settings are the user's own
+file over the defaults, and every change is saved at once. Files open at Start only while their saving switch
 is on (TF1, AF1, SE2), and one session's files share one name (SF1).
 """
 
@@ -16,6 +17,7 @@ from functools import cache, partial
 from pathlib import Path
 
 from realtime_subtitles.app.live import LiveSession
+from realtime_subtitles.app.model_download import ModelNotReady, plan_download
 from realtime_subtitles.app.translate import provider_for, usage_file
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.output.audio_file import AUDIO, AudioFile
@@ -54,7 +56,7 @@ class SpeechModel:
             spec = models.load_model_spec()
             problems = models.check_files(spec, models.model_dir(spec))
             if problems:
-                raise FileNotFoundError(f"the speech model in {models.model_dir(spec)} is not usable: {'; '.join(problems)}")
+                raise ModelNotReady(models.model_dir(spec), problems)
             tell(LOADING)
             self._engines = EngineMaker(spec.key)
         return self._engines
@@ -84,6 +86,7 @@ def run_app(argv: list[str] | None = None) -> int:
     from realtime_subtitles.infra.settings import load_settings, save_setting
     from realtime_subtitles.ui import theme
     from realtime_subtitles.ui.hotkeys import HotkeyHost
+    from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
     from realtime_subtitles.ui.qt_bridge import UiPump
     from realtime_subtitles.ui.settings_window import SettingsWindow
     from realtime_subtitles.ui.subtitle_model import SubtitleModel
@@ -118,9 +121,14 @@ def run_app(argv: list[str] | None = None) -> int:
     controller.finished.connect(switch_window.close)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
     controller.finished.connect(settings_window.close)  # its level meter lets go of the microphone
+    download_window = ModelDownloadWindow()
+    controller.model_needed.connect(download_window.open)
+    controller.finished.connect(download_window.close)  # a download in progress stops; what arrived is kept
     controller.finished.connect(app.quit)
     pump.start()
     controller.launch()
+    if plan_download().needed:  # a quick look by size; a Start checks every byte
+        download_window.open()
     code = app.exec()
     pump.stop()
     return code

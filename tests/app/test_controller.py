@@ -8,6 +8,7 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 
 from realtime_subtitles.app.controller import Controller
+from realtime_subtitles.app.model_download import ModelNotReady
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SavingNotice
 from realtime_subtitles.pipeline.stream_worker import LISTENING, STOPPED, StreamNotice
@@ -157,6 +158,15 @@ def test_a_session_that_cannot_start_is_reported_and_the_app_is_stopped_again(ap
     settle(app, qapp)
     assert not app.running and not app.window.running and tray_label(app) == "Start session"
     assert any("could not start" in text and "speech model is missing" in text for text in app.messages)
+
+
+def test_a_start_without_a_usable_speech_model_asks_for_the_download_window_with_the_files_to_fetch(app, qapp, tmp_path):
+    asked = []
+    app.model_needed.connect(asked.append)
+    app.sessions.fail_with = ModelNotReady(tmp_path, ["joiner.bin: SHA-256 does not match its pin", "tokens.txt: missing"])
+    app.start()
+    settle(app, qapp)
+    assert asked == [{"joiner.bin", "tokens.txt"}] and not app.running
 
 
 def test_a_source_switched_off_mid_session_lets_go_at_once_and_is_remembered(app, qapp):
