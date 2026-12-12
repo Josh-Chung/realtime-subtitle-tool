@@ -1,4 +1,4 @@
-"""Where the app keeps its files.
+r"""Where the app keeps its files.
 
 Large data -- models, PC-test files and test sets -- goes to the user's own
 profile, %LOCALAPPDATA%\RealtimeSubtitles, outside the app's install folder
