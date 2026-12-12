@@ -6,15 +6,20 @@ translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
 > **Status: works from source; the installer is built and tested, not yet
-> released.** The specification, the
-> default settings, the project setup, milestone M1 (capture, recognition and
-> a packaged app that decodes a test recording), milestone M2 (the PC test
-> chose the recognition model), milestone M3 (the live pipeline), milestone M4
-> (translation) and milestone M5 (the subtitle window, tray, settings and
-> saved files) are done; the app is built through six milestones (see
-> [Roadmap](#roadmap)). Everything below describes what version 1 will do;
-> the installer, the first-run download and Test my PC pass the release test
-> in a clean Windows Sandbox.
+> released.** The specification, the default settings, the project setup,
+> milestone M1 (capture, recognition and a packaged app that decodes a test
+> recording), milestone M2 (the PC test chose the recognition model),
+> milestone M3 (the live pipeline), milestone M4 (translation), milestone M5
+> (the subtitle window, tray, settings and saved files) and milestone M6 (the
+> installer, the first-run download, Test my PC and the guide for friends)
+> are done (see [Roadmap](#roadmap)). Everything below describes what version
+> 1 will do; the installer, the first-run download and Test my PC pass the
+> release test in a clean Windows Sandbox.
+
+**Installing it on your PC?** The [guide for friends](docs/friends-readme.md)
+covers the install (the installer is unsigned, so Windows warns first), the
+first start, the microphone, translation keys, Test my PC and saved files,
+one screen per task.
 
 ## What it will do
 
@@ -71,7 +76,7 @@ tested rule during the build:
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
 | M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
-| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices, the first-run model download, the installer and Test my PC (its public test slice published as the release `test-slice-1`) are built and pass the clean-Sandbox release test; the README for friends and the notes on unsigned builds are next |
+| M6 | Release: installer, first-run model download, Test my PC | Done (2026-12-13): the third-party notices, the first-run model download, the installer (no admin rights) and Test my PC (its public test slice published as the release `test-slice-1`) pass the clean-Sandbox release test; the [guide for friends](docs/friends-readme.md) covers the unsigned installer. Not yet released |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
 English and Chinese, auto-update, code signing, macOS and Linux, telling
