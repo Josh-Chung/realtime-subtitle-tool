@@ -5,15 +5,15 @@ your microphone hears: each line in the language it was spoken, with its
 translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
-> **Status: works from source; no installer yet.** The specification, the
+> **Status: works from source; the installer is built and tested, not yet
+> released.** The specification, the
 > default settings, the project setup, milestone M1 (capture, recognition and
 > a packaged app that decodes a test recording), milestone M2 (the PC test
 > chose the recognition model), milestone M3 (the live pipeline), milestone M4
 > (translation) and milestone M5 (the subtitle window, tray, settings and
 > saved files) are done; the app is built through six milestones (see
 > [Roadmap](#roadmap)). Everything below describes what version 1 will do;
-> Test my PC is still to come, and the installer awaits its clean-sandbox
-> test.
+> Test my PC is still to come.
 
 ## What it will do
 
@@ -70,7 +70,7 @@ tested rule during the build:
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
 | M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
-| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices, the first-run model download and the installer are built |
+| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices, the first-run model download and the installer are built, and pass the clean-Sandbox release test |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
 English and Chinese, auto-update, code signing, macOS and Linux, telling
@@ -239,6 +239,20 @@ Windows 10 22H2 or Windows 11, x64.
    installs into the user's own Programs folder with no admin rights and adds
    a Start menu entry. Its uninstaller removes the program and the
    downloaded models, and keeps the save folder and the settings.
+
+   Then test the installer in a clean Windows Sandbox:
+
+   ```sh
+   .venv/Scripts/python packaging/sandbox_gate.py --release
+   ```
+
+   It installs silently, downloads the speech model (615 MB; the Sandbox
+   gets the network for this run only) and checks every file, decodes the
+   test recording with the installed app, uninstalls, and checks that the
+   program and the models are gone while a file in the save folder and one
+   in the settings folder are still there. The Sandbox's own account is an
+   administrator, so the report shows the per-user install by where the
+   installer registered itself: under the current user only.
 
 To add a package: record its license in `docs/third-party-licenses.md`
 first, add it to `requirements.in` (or `requirements-dev.in`), and recompile
