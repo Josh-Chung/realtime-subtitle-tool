@@ -235,7 +235,7 @@ def wait_for(path: Path, seconds: int) -> bool:
 
 
 def main_release() -> int:
-    """--release: install, first-run download, decode, uninstall, in a clean sandbox (M6)."""
+    """--release: install, first-run download, decode, Test my PC, uninstall, in a clean sandbox (M6)."""
     import make_installer
     from realtime_subtitles.app.selfcheck import write_report
 
@@ -251,7 +251,7 @@ def main_release() -> int:
     config = results / "release.wsb"
     config.write_text(release_config(installer.parent, results), encoding="utf-8")
     subprocess.Popen(["WindowsSandbox.exe", str(config)])
-    print("Windows Sandbox started: install, download (615 MB), decode, uninstall ...", flush=True)
+    print("Windows Sandbox started: install, download (615 MB), decode, Test my PC, uninstall ...", flush=True)
     if not wait_for(results / "done.txt", RELEASE_TIMEOUT_SECONDS):
         print(f"Timed out after {RELEASE_TIMEOUT_SECONDS} s; see {results}")
         return 1
