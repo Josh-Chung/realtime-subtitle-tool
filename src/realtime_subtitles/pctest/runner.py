@@ -47,8 +47,14 @@ def reference_from_script(text: str) -> str:
     return "\n".join(STRUCK_OUT.sub("", line).replace("==", "").strip() for line in lines)
 
 
+def stream_seconds(items: list[TestItem], seconds: float) -> float:
+    """How long a stream of these items plays: the seconds asked, never less than one whole pass (each item is scored)."""
+    one_pass = sum(len(item.samples) for item in items) + len(items) * int(ITEM_GAP_SECONDS * RECOGNIZER_RATE)
+    return max(one_pass, int(seconds * RECOGNIZER_RATE)) / RECOGNIZER_RATE
+
+
 def build_stream(items: list[TestItem], seconds: float) -> tuple[np.ndarray, list[tuple[str, float, float]]]:
-    """The items in order with gaps, repeated to `seconds`; spans of the first pass."""
+    """The items in order with gaps, repeated and cut to stream_seconds(); spans of the first pass."""
     gap = np.zeros(int(ITEM_GAP_SECONDS * RECOGNIZER_RATE), dtype=np.float32)
     one_pass, spans, offset = [], [], 0
     for item in items:
@@ -56,8 +62,8 @@ def build_stream(items: list[TestItem], seconds: float) -> tuple[np.ndarray, lis
         one_pass += [item.samples.astype(np.float32), gap]
         offset += len(item.samples) + len(gap)
     pass_audio = np.concatenate(one_pass)
-    repeats = max(1, int(np.ceil(seconds * RECOGNIZER_RATE / len(pass_audio))))
-    return np.tile(pass_audio, repeats), spans
+    length = round(stream_seconds(items, seconds) * RECOGNIZER_RATE)
+    return np.tile(pass_audio, int(np.ceil(length / len(pass_audio))))[:length], spans
 
 
 def score_items(events: list[RecognitionEvent], items: list[TestItem], spans: list[tuple[str, float, float]]) -> dict[str, Score]:
