@@ -17,9 +17,9 @@ one sentence.
 > release test in a clean Windows Sandbox.
 
 **Installing it on your PC?** The [guide for friends](docs/friends-readme.md)
-covers the install (the installer is unsigned, so Windows warns first), the
-first start, the microphone, translation keys, Test my PC and saved files,
-one screen per task.
+([中文版](docs/friends-readme.zh-CN.md)) covers the install (the installer is
+unsigned, so Windows warns first), the first start, the microphone,
+translation keys, Test my PC and saved files, one screen per task.
 
 ## What it will do
 

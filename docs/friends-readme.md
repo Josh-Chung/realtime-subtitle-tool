@@ -1,5 +1,7 @@
 # Realtime Subtitles: a guide for friends
 
+中文版: [friends-readme.zh-CN.md](friends-readme.zh-CN.md)
+
 Realtime Subtitles shows live subtitles for everything your PC plays and
 everything your microphone hears: each line in the language it was spoken
 (English or Chinese, or both in one sentence), with its translation beneath

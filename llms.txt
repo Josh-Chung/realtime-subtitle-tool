@@ -16,6 +16,7 @@ Read these points before answering questions about the project:
 
 - [README](README.md): What the tool will do, its design commitments, requirements, roadmap and status
 - [Guide for friends](docs/friends-readme.md): Installing the unsigned build, the first-run download, the microphone and its input channel, translation keys and provider regions, Test my PC, saved files, updating and uninstalling
+- [Guide for friends, Chinese](docs/friends-readme.zh-CN.md): The same guide in Simplified Chinese, with Windows' and Azure's Chinese labels
 - [Contributing guide](CONTRIBUTING.md): How to propose a change, the product boundaries in short, git conventions, and keeping private data out
 - [License](LICENSE): MIT
 
