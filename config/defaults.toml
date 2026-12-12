@@ -67,6 +67,11 @@ repeats_and_fillers = true
 # whose lyrics it cuts mid-phrase. A switch applies at the end of the line in progress
 one_sentence_per_line = true
 
+[recognition]
+# CPU threads the speech model uses, shared by both sources: 1 or 2 (RE4, RE6,
+# RE7). Test my PC recommends 1 for a PC too slow at 2. Read at each Start
+threads = 2
+
 [window]
 # DI1-DI3
 theme = "dark_glass"

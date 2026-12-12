@@ -83,6 +83,7 @@ corrected in place.*
 | Two programs in the one-folder build: `RealtimeSubtitles.exe`, windowed (no console window), the one people open, and `RealtimeSubtitles-cli.exe`, a console one for the command-line checks, which the sandbox gate runs; `main()` points a missing stdout or stderr at nothing | Josh saw a console window open beside the app and made its removal M6's first task; Claude's pick, and a blind second opinion's (clear): it keeps the gate's proven output capture and `--set-key`'s hidden input | Hide or free the console at start (it still flashes); one windowed exe attaching to its parent's console (breaks `--set-key` and the gate's capture) | 2026-12-12 | Josh | Active |
 | Third-party notices (PK4): `packaging/notices.py` writes `THIRD-PARTY-NOTICES.txt` beside the programs and stops the build on any gap; texts no package carries are pinned in `packaging/licenses.toml` and fetched into git-ignored `packaging/licenses/` (the fonts pattern); Qt's third-party code listed in full from its attribution files at `v6.12.1`; `opengl32sw.dll` (20 MB) left out of the build | Josh chose Full depth and leaving the DLL out (the app never draws with OpenGL); onnxruntime's notices hold authors' emails (rule 6) | Committing the texts; a short Qt list; keeping the DLL with Mesa and LLVM notices | 2026-12-12 | Josh | Active |
 | Test my PC (RE6) measures accuracy too: the ASCEND slice (CC BY-SA 4.0) is hosted as a release asset on the public repo, with its attribution and license beside it, and downloaded like a model (pinned, checked) | Josh chose option A on 2026-12-12 | Speed only, as RE6 allows | 2026-12-12 | Josh | Active |
+| Settings Contract row 18, Recognition threads: 2 by default, 1 or 2, in Settings (Sources, Recognition), read at each Start. Test my PC measures 2 threads with both sources, then 1 thread, then one source only, 10 min each, stops at the first that passes and offers it in one click | Josh chose it 2026-12-12, so a slow PC's fix is measured and can be applied, not just advised; this version has no other setting a recommendation could change | One-source-only measured, no threads setting; advice only, one run | 2026-12-12 | Josh | Active |
 
 ## Error Memory
 
@@ -94,7 +95,6 @@ failure may matter.*
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
-| Model download in a clean Sandbox: CERTIFICATE_VERIFY_FAILED on all 4 files | First `--release` gate run | Python's own TLS check reads only roots already on the PC; a fresh Windows lacks Amazon Root CA 1 until Windows itself checks a site | `infra/pinned.py` checks through truststore (already bundled via httpx2); gate re-run passed | 2026-12-12 | Claude | Promoted (`tests/infra/test_pinned.py`) |
 
 ## Operational Specification Rules
 
@@ -174,4 +174,4 @@ rules, rows referenced by open tasks, the PRD or the Settings Contract.
 
 | Date | Action |
 |---|---|
-| 2026-12-12 | Archive (Josh's request): `MEMORY-archive.md` created; 15 Error rows moved there, the 13 merged earlier today restored to their full text from before that merge (`86cef9f`), with every earlier Cleanup Log line |
+| 2026-12-12 | Size trigger: the threads-setting decision would have passed 32 KB; the promoted certificate Error row moved to the archive |

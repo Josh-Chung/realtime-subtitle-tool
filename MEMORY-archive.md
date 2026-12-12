@@ -15,6 +15,7 @@
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
+| Model download in a clean Sandbox: CERTIFICATE_VERIFY_FAILED on all 4 files | First `--release` gate run | Python's own TLS check reads only roots already on the PC; a fresh Windows lacks Amazon Root CA 1 until Windows itself checks a site | `infra/pinned.py` checks through truststore (already bundled via httpx2); gate re-run passed | 2026-12-12 | Claude | Promoted (`tests/infra/test_pinned.py`) |
 | The exe's console filled with Qt's "Negative sizes (432,-1) are not possible", about 30 at each start | Josh opened the exe | An empty help or warning line asked for its wrapped height, which Qt gives as -1 for empty text; run without a console, Qt prints nowhere we read, so it went unseen | No height when there is nothing to say; tests catch Qt's messages with `qInstallMessageHandler` | 2026-12-12 | Claude | Promoted (test_settings_window) |
 | Speech after a long silence lost its first 2-3 s (music paused) | Josh's live check | After 30 s+ of silence, a reset sherpa-onnx decoding state missed the next speech | An endpoint that heard nothing starts a fresh state, fed the latest chunk again (`fix/long-pause-drops-first-words`) | 2026-12-12 | Claude | Promoted (test_engine, test_candidates) |
 | A theme change reached the screen only after a drag, while `grab()` tests passed | M5 review | `grab()` repaints fresh, missing on-screen bugs; a replaced shadow effect on a translucent window's child stopped repaints | One effect for the window's life; tests read screen pixels (`grabWindow`) | 2026-12-12 | Claude | Promoted (test_subtitle_window) |
@@ -46,3 +47,4 @@
 | 2026-12-11 | Size trigger: for two review fixes, the MP3-noise and OpenAI-docs rows condensed |
 | 2026-12-12 | Size trigger: Milestone status reworded for the sentence-line switch, all facts kept |
 | 2026-12-12 | Size trigger: nine promoted Error rows merged into one, four resolved into another |
+| 2026-12-12 | Archive (Josh's request): `MEMORY-archive.md` created; 15 Error rows moved there, the 13 merged earlier today restored to their full text from before that merge (`86cef9f`), with every earlier Cleanup Log line |
