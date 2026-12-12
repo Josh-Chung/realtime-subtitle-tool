@@ -74,10 +74,11 @@ def test_the_release_sandbox_has_the_network_for_the_download_but_no_microphone(
 
 def test_the_release_script_installs_downloads_decodes_then_uninstalls_in_that_order():
     script = sandbox_gate.release_script(SETUP)
-    steps = [f"{sandbox_gate.SANDBOX_INSTALLER}\\{SETUP}\" /VERYSILENT", "--download-model", "--decode-wav", "unins000.exe\" /VERYSILENT"]
+    steps = [f"{sandbox_gate.SANDBOX_INSTALLER}\\{SETUP}\" /VERYSILENT", "--download-model", "--decode-wav", "--test-my-pc",
+             "unins000.exe\" /VERYSILENT"]
     places = [script.index(step) for step in steps]
     assert places == sorted(places)
-    for step in ("install", "download", "decode", "uninstall"):
+    for step in ("install", "download", "decode", "test_my_pc", "uninstall"):
         assert sandbox_gate.record_exit_code(rf"%R%\{step}_code.txt") in script
 
 
@@ -92,10 +93,15 @@ def test_the_release_script_plants_the_user_s_files_before_uninstalling_and_chec
 
 def write_results(folder, **files):
     folder.mkdir(exist_ok=True)
-    defaults = {"install_code.txt": "0", "download_code.txt": "0", "decode_code.txt": "0", "uninstall_code.txt": "0",
-                "elevated.txt": "0", "models_before.txt": "present",
+    defaults = {"install_code.txt": "0", "download_code.txt": "0", "decode_code.txt": "0", "test_my_pc_code.txt": "0",
+                "uninstall_code.txt": "0", "elevated.txt": "0", "models_before.txt": "present", "notices.txt": "present",
+                "test_my_pc.txt": "Run 1 of up to 3: 2 threads, both sources, 1 minutes ...\n  0:10 of 1:00\n\n"
+                                  "Model: X-ASR\nRun 1, 2 threads, both sources: real-time factor 0.31 PC audio, "
+                                  "0.32 microphone -- keeps up\nAccuracy on the public test slice: 10.2% mixed error rate\n\n"
+                                  "Recommendation: This PC keeps up with the default settings: 2 threads, both sources.",
                 "uninstall_key.txt": r"InstallLocation    REG_SZ    C:\Users\WDAGUtilityAccount\AppData\Local\Programs\Realtime Subtitles\\",
-                "checks.txt": "program: removed\nmodels: removed\nsave folder: kept\nsettings: kept",
+                "checks.txt": "program: removed\nmodels: removed\ntest slice: removed\ntest results: kept\n"
+                              "save folder: kept\nsettings: kept",
                 "decoded.txt": "Four score and seven years ago", "download.txt": "Done: every file matches its SHA-256 pin."}
     for name, text in {**defaults, **files}.items():
         (folder / name).write_text(text, encoding="utf-8")
@@ -105,11 +111,16 @@ def test_a_release_run_that_did_every_step_passes(tmp_path):
     write_results(tmp_path)
     report, passed = sandbox_gate.release_verdict(tmp_path)
     assert passed
+    assert "Run 1, 2 threads, both sources: real-time factor 0.31" in report  # the O-check quotes the real-time factor
+    assert "Recommendation: This PC keeps up" in report and "notices: present" in report
     assert "decoded: Four score and seven years ago" in report and "save folder: kept" in report
 
 
 @pytest.mark.parametrize("files", [
     {"download_code.txt": "1"},
+    {"test_my_pc_code.txt": "1"},
+    {"notices.txt": "missing"},
+    {"checks.txt": "program: removed\nmodels: removed\ntest slice: still there\ntest results: kept\nsave folder: kept\nsettings: kept"},
     {"uninstall_code.txt": "1"},
     {"models_before.txt": "missing"},
     {"checks.txt": "program: removed\nmodels: still there\nsave folder: kept\nsettings: kept"},

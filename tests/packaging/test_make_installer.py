@@ -38,9 +38,11 @@ def test_the_whole_build_folder_is_installed():
                      SCRIPT, re.MULTILINE)
 
 
-def test_uninstalling_deletes_the_models_and_nothing_else_of_the_user_s():
+def test_uninstalling_deletes_the_models_and_the_test_slice_and_nothing_else_of_the_user_s():
     code = SCRIPT.split("[Code]", 1)[1]
-    assert re.findall(r"DelTree\(([^;]+)\);", code) == ["AddBackslash(DataRoot) + 'models', True, True, True"]
+    assert re.findall(r"DelTree\(([^;]+)\);", code) == ["AddBackslash(DataRoot) + 'models', True, True, True",
+                                                       "AddBackslash(DataRoot) + 'test-sets\\ascend-slice', True, True, True"]
+    assert re.findall(r"RemoveDir\(([^;]+)\);", code) == ["AddBackslash(DataRoot) + 'test-sets'"]  # only when empty
     # the data folder found as infra/paths.py finds it: RTS_DATA_DIR, or the user's local app data
     assert "Trim(GetEnv('RTS_DATA_DIR'))" in code and "ExpandConstant('{localappdata}\\RealtimeSubtitles')" in code
     assert "[UninstallDelete]" not in SCRIPT and "[InstallDelete]" not in SCRIPT

@@ -253,8 +253,9 @@ Windows 10 22H2 or Windows 11, x64.
 
    It writes `build/installer/RealtimeSubtitles-Setup-<version>.exe`, which
    installs into the user's own Programs folder with no admin rights and adds
-   a Start menu entry. Its uninstaller removes the program and the
-   downloaded models, and keeps the save folder and the settings.
+   a Start menu entry. Its uninstaller removes the program, the downloaded
+   models and Test my PC's test slice, and keeps the save folder, the
+   settings and Test my PC's results.
 
    Then test the installer in a clean Windows Sandbox:
 
@@ -262,11 +263,14 @@ Windows 10 22H2 or Windows 11, x64.
    .venv/Scripts/python packaging/sandbox_gate.py --release
    ```
 
-   It installs silently, downloads the speech model (615 MB; the Sandbox
-   gets the network for this run only) and checks every file, decodes the
-   test recording with the installed app, uninstalls, and checks that the
-   program and the models are gone while a file in the save folder and one
-   in the settings folder are still there. The Sandbox's own account is an
+   It installs silently, downloads the speech model (615 MB; the Sandbox gets
+   the network for this run only) and checks every file, decodes the test
+   recording with the installed app, runs Test my PC with its shortest runs
+   (one pass of the test slice, about 6 minutes each, to keep the gate short)
+   and quotes its report, checks that the notices sit beside the programs,
+   uninstalls, and checks that the program, the models and the test slice are
+   gone while Test my PC's results, a file in the save folder and one in the
+   settings folder are still there. The Sandbox's own account is an
    administrator, so the report shows the per-user install by where the
    installer registered itself: under the current user only.
 

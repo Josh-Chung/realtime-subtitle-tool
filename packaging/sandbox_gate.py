@@ -13,10 +13,14 @@ read-only, and the model is never copied into the build (RE5).
 
 The release gate (M6), with --release: the installer installs silently, the
 first-run download fetches the model and checks every file (the sandbox has
-the network for it), the installed app decodes the test WAV, and the
-uninstaller runs. Then it checks that the program and the models are gone,
-and that a file in the save folder and one in the settings folder are still
-there. The sandbox's account may itself be an administrator, so the report
+the network for it), the installed app decodes the test WAV, Test my PC
+fetches the test slice from the project's release and prints its report
+(its shortest runs here: one pass of the slice, about 6 minutes, instead of
+10 minutes -- the same steps, in a gate of practical length), the notices
+are found beside the programs, and the uninstaller runs. Then it
+checks that the program, the models and the test slice are gone, and that
+Test my PC's results, a file in the save folder and one in the settings
+folder are still there. The sandbox's account may itself be an administrator, so the report
 says whether it was elevated, and the per-user install is shown by the
 uninstall entry the installer registered for the current user only.
 
@@ -39,10 +43,12 @@ SANDBOX_INSTALLER = r"C:\Installer"
 RUN_SCRIPT = "run_gate.cmd"
 TEST_WAV = r"_internal\test_audio\zh_en_librivox.wav"
 TIMEOUT_SECONDS = 600
-RELEASE_TIMEOUT_SECONDS = 1800  # the first-run download fetches 615 MB
+RELEASE_TIMEOUT_SECONDS = 3000  # the first-run download fetches 615 MB; Test my PC may take 3 runs of about 6 minutes
 UNINSTALL_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\RealtimeSubtitles-c22f767b-eb27-43df-ae92-05e4c2becd3b_is1"
-STEPS = ("install", "download", "decode", "uninstall")
-KEPT = ("program: removed", "models: removed", "save folder: kept", "settings: kept")
+STEPS = ("install", "download", "decode", "test_my_pc", "uninstall")
+KEPT = ("program: removed", "models: removed", "test slice: removed", "test results: kept", "save folder: kept",
+        "settings: kept")
+GATE_MINUTES = 1  # Test my PC's run length asked in the gate; a run still plays the whole slice once (about 6 minutes)
 
 
 def _mapped(host: Path, inside: str, read_only: bool) -> str:
@@ -146,6 +152,9 @@ def release_script(installer_name: str) -> str:
         '"%APP%\\RealtimeSubtitles-cli.exe" --decode-wav "%APP%\\' + TEST_WAV + '"'
         " --out %R%\\decoded.txt > %R%\\stdout.txt 2> %R%\\stderr.txt\n"
         + record_exit_code(r"%R%\decode_code.txt") + "\n"
+        + f'"%APP%\\RealtimeSubtitles-cli.exe" --test-my-pc --minutes {GATE_MINUTES} > %R%\\test_my_pc.txt 2>&1\n'
+        + record_exit_code(r"%R%\test_my_pc_code.txt") + "\n"
+        + 'if exist "%APP%\\THIRD-PARTY-NOTICES.txt" (> %R%\\notices.txt echo present) else (> %R%\\notices.txt echo missing)\n'
         + f'if exist "{models}\\x-asr-zh-en-480ms\\encoder-480ms.onnx" (> %R%\\models_before.txt echo present)'
         " else (> %R%\\models_before.txt echo missing)\n"
         + '"%APP%\\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="%R%\\uninstall.log"\n'
@@ -161,6 +170,8 @@ def release_script(installer_name: str) -> str:
         ":checks\n"
         + check("%APP%", "program", "still there", "removed")
         + check(models, "models", "still there", "removed")
+        + check(r"%LOCALAPPDATA%\RealtimeSubtitles\test-sets", "test slice", "still there", "removed")
+        + check(r"%LOCALAPPDATA%\RealtimeSubtitles\pc-test", "test results", "kept", "gone")
         + check(save_marker, "save folder", "kept", "gone")
         + check(settings_marker, "settings", "kept", "gone")
         + "> %R%\\done.txt echo done\n"
@@ -180,13 +191,17 @@ def release_verdict(results: Path) -> tuple[str, bool]:
     key = read("uninstall_key.txt")
     per_user = "InstallLocation" in key and "\\AppData\\Local\\Programs\\" in key
     passed = (all(code == "0" for code in codes.values()) and read("models_before.txt") == "present"
-              and sorted(checks) == sorted(KEPT) and per_user)
+              and read("notices.txt") == "present" and sorted(checks) == sorted(KEPT) and per_user)
+    printed = read("test_my_pc.txt").splitlines()
+    report = [line for line in printed if line.startswith(("Run 1,", "Run 2,", "Run 3,", "Accuracy", "Recommendation"))]
+    report = report or printed[-1:]  # a test that failed: what it said last
     lines = [f"{step}: exit code {codes[step]}" for step in STEPS]
     lines += [f"sandbox account elevated: {'yes' if read('elevated.txt') == '0' else 'no'}",
               f"registered for the current user only (HKCU): {'yes' if per_user else 'no'} -- {key}",
               f"models after the download: {read('models_before.txt')}",
               "download: " + (read("download.txt").splitlines() or [""])[-1],
-              "decoded: " + read("decoded.txt"), *checks]
+              "decoded: " + read("decoded.txt"), *[f"test my pc: {line}" for line in report],
+              f"notices: {read('notices.txt')}", *checks]
     errors = read("stderr.txt")
     if errors not in ("", "(none)"):
         lines.append("stderr: " + errors)

@@ -45,7 +45,7 @@ Read these points before answering questions about the project:
 - [Public test slice script](tools/make_ascend_slice.py): How the PC test's ASCEND slice is cut, checked and credited
 - [Test fixtures](tests/fixtures/README.md): Where the public-domain test WAV comes from, its license, how to rebuild it, and what the model decodes
 - [Build recipe](packaging/realtime_subtitles.spec): The PyInstaller one-folder build: the app with no console window, and a console program for the command-line checks; models are never bundled
-- [Installer](packaging/realtime_subtitles.iss): The per-user Inno Setup installer, built by `packaging/make_installer.py`: no admin rights, a Start menu entry, and an uninstaller that removes the program and models and keeps the save folder and settings
+- [Installer](packaging/realtime_subtitles.iss): The per-user Inno Setup installer, built by `packaging/make_installer.py`: no admin rights, a Start menu entry, and an uninstaller that removes the program, models and test slice and keeps the save folder, settings and Test my PC's results
 - [Third-party notices](packaging/notices.py): Builds `THIRD-PARTY-NOTICES.txt` for every build from the license record, the installed packages, Qt's attribution files and the license texts pinned in [`licenses.toml`](packaging/licenses.toml)
 - [Project memory](MEMORY.md): Facts, confirmed decisions with the alternatives considered, errors, and operational rules
 - [Project memory archive](MEMORY-archive.md): Error rows already fixed or guarded, and earlier cleanup log lines, moved out of the project memory

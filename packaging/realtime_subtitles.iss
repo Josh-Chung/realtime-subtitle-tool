@@ -6,8 +6,9 @@
 ;
 ; It installs into the user's own Programs folder with no admin rights, adds
 ; a Start menu entry for the app (the windowed RealtimeSubtitles.exe), and
-; ships an uninstaller. Uninstalling removes the program and its downloaded
-; models; the save folder and the user's settings stay: they are the user's.
+; ships an uninstaller. Uninstalling removes the program, its downloaded
+; models and the test slice Test my PC downloaded; the save folder, the
+; user's settings and PC-test recordings stay: they are the user's.
 ; The installer is unsigned (PK6): the friends' README shows the SmartScreen
 ; steps.
 
@@ -58,5 +59,10 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
+  begin
     DelTree(AddBackslash(DataRoot) + 'models', True, True, True);
+    // only the slice Test my PC fetched; test-sets goes too, but only if nothing else is in it
+    DelTree(AddBackslash(DataRoot) + 'test-sets\ascend-slice', True, True, True);
+    RemoveDir(AddBackslash(DataRoot) + 'test-sets');
+  end;
 end;
