@@ -41,6 +41,19 @@ Each task below fits on one screen:
 4. At the end, leave **Launch Realtime Subtitles** ticked and click
    **Finish**.
 
+**If Windows blocks it and shows no Run anyway:** that is Smart App Control,
+found on some newly installed Windows 11 PCs. It blocks unsigned apps unless
+Microsoft's service already trusts them, and it has no way to allow a single
+app (Microsoft's [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003) and
+[App & browser control](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app)
+pages, read 2026-12-13). To see whether it is on, open **Windows Security**,
+then **App & browser control**, then **Smart App Control settings**. It
+shows **On**, **Evaluation mode** (which blocks nothing) or **Off**. While it
+is on, the app cannot be installed on that PC. Turning it off is your choice,
+and it lowers your PC's protection. Microsoft's pages disagree on whether it
+can be turned back on without resetting Windows, so be ready for it to stay
+off.
+
 ---
 
 ## 2. First start: the speech model

@@ -31,6 +31,8 @@ Realtime Subtitles 为电脑播放的所有声音和麦克风听到的声音显�
 3. 安装不需要管理员权限：它只为你一个人安装，装在你自己的文件夹（`%LOCALAPPDATA%\Programs\Realtime Subtitles`）里，并在开始菜单里添加 **Realtime Subtitles**。
 4. 最后一步，保持勾选 **Launch Realtime Subtitles**（启动软件），然后点击 **Finish**（完成）。
 
+**如果 Windows 直接阻止，而且没有"仍要运行"：** 这是智能应用控制（Smart App Control），出现在一些新安装的 Windows 11 电脑上。它会阻止未签名的应用，除非微软的服务已经信任这个应用，而且没有办法单独放行某一个应用（微软的[智能应用控制常见问题](https://support.microsoft.com/en-us/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003)和[应用和浏览器控制](https://support.microsoft.com/zh-cn/windows/security/windows-security/app-browser-control-in-the-windows-security-app)页面，2026-12-13 查阅）。查看它是否开启：打开 **Windows 安全中心**，进入 **应用和浏览器控制**，再点击 **智能应用控制设置**。状态会显示为 **开**、**评估模式**（评估期间不阻止任何应用）或 **关**。它开启时，这台电脑无法安装本软件。是否关闭它由你决定，关闭会降低电脑的防护。关闭之后能否不重置 Windows 就重新开启，微软的两个页面说法不一，所以请做好它可能一直保持关闭的准备。
+
 ---
 
 ## 2. 首次启动与语音模型
