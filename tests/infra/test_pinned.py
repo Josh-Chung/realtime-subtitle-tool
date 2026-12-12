@@ -119,3 +119,36 @@ def test_failing_names_every_file_that_does_not_match_its_pin(tmp_path):
     files = [pin("a"), pin("b"), pin("c")]
     assert [file.name for file in pinned.failing(files, tmp_path)] == ["b", "c"]
     assert pinned.problems(files, tmp_path) == ["b: SHA-256 does not match its pin", "c: missing"]
+
+
+class Answer:
+    status = 200
+
+
+def capture_urlopen(monkeypatch):
+    seen = {}
+
+    def urlopen(request, timeout, context=None):
+        seen.update(url=request.full_url, context=context)
+        return Answer()
+
+    monkeypatch.setattr(pinned.urllib.request, "urlopen", urlopen)
+    return seen
+
+
+def test_downloads_check_certificates_the_way_windows_does(monkeypatch):
+    # Python's own check reads only the root certificates already on the PC, and
+    # a fresh Windows fetches a missing root only for its own check: the clean
+    # Sandbox failed the model download until it went through Windows (M6 gate).
+    import truststore
+
+    seen = capture_urlopen(monkeypatch)
+    pinned.open_url("https://example.test/model.onnx")
+    assert isinstance(seen["context"], truststore.SSLContext)
+
+
+def test_without_truststore_the_build_steps_still_download(monkeypatch):
+    monkeypatch.setitem(__import__("sys").modules, "truststore", None)  # the import now fails, as on a fresh clone
+    seen = capture_urlopen(monkeypatch)
+    assert pinned.open_url("https://example.test/font.otf")[1] == 0
+    assert seen["context"] is None  # Python's own check

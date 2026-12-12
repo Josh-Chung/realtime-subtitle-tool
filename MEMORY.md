@@ -94,6 +94,7 @@ failure may matter.*
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
+| Model download in a clean Sandbox: CERTIFICATE_VERIFY_FAILED on all 4 files | First `--release` gate run | Python's own TLS check reads only roots already on the PC; a fresh Windows lacks Amazon Root CA 1 until Windows itself checks a site | `infra/pinned.py` checks through truststore (already bundled via httpx2); gate re-run passed | 2026-12-12 | Claude | Promoted (`tests/infra/test_pinned.py`) |
 
 ## Operational Specification Rules
 

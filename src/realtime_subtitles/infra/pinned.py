@@ -12,9 +12,17 @@ the check is deleted, never kept. With resume on (the model files, up to
 asks the server for the rest; a server that ignores the request sends the
 whole file again. The size is compared first, since it is free; the SHA-256
 then catches a file whose bytes changed but whose length did not.
+
+Certificates are checked the way Windows checks them, through truststore
+(which the app bundles for its translators): Python's own check reads only
+the root certificates already on the PC, and a fresh Windows fetches a
+missing root only when it checks a site itself, so on a clean PC the model
+download failed where a browser would not. The build steps run without the
+app's packages; there, Python's own check serves.
 """
 
 import hashlib
+import ssl
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,10 +74,20 @@ def part_bytes(file: PinnedFile, folder: Path) -> int:
     return part.stat().st_size if part.is_file() else 0
 
 
+def _windows_check() -> ssl.SSLContext | None:
+    """Windows' own certificate check, or None (Python's own) where truststore is not installed."""
+    try:
+        import truststore
+    except ImportError:
+        return None
+    return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
+
 def open_url(url: str, offset: int = 0):
     """The server's answer from offset on, and where it really starts: 0 when it ignored the range."""
     headers = {"Range": f"bytes={offset}-"} if offset else {}
-    response = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=READ_SECONDS)
+    response = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=READ_SECONDS,
+                                      context=_windows_check())
     return response, (offset if offset and response.status == 206 else 0)
 
 

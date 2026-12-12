@@ -47,7 +47,7 @@ pin the exact versions; when a version changes, re-check its row.
 | sherpa-onnx-core | 2.0.4 | Apache-2.0 | Native core of sherpa-onnx |
 | shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (used under LGPL-3.0) (PyPI, re-read 2026-12-10) | Required by PySide6-Essentials |
 | sniffio | 1.3.1 | MIT OR Apache-2.0 (PyPI, read 2026-12-10) | Needed by anthropic and openai |
-| truststore | 0.10.5 | MIT (PyPI, read 2026-12-10) | Needed by httpx2: TLS checks use the Windows certificate store |
+| truststore | 0.10.5 | MIT (PyPI, read 2026-12-10) | Needed by httpx2, and used by the model download (`infra/pinned.py`): TLS checks go through Windows' own verifier, which fetches a missing root certificate on a fresh PC |
 | typing-extensions | 4.16.0 | PSF-2.0 (PyPI, read 2026-12-10) | Needed by pydantic, anthropic and openai |
 | typing-inspection | 0.4.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
 | lameenc | 1.9.0 | LGPL-3.0-or-later (PyPI and the repository's LICENSE, read 2026-12-10) | The MP3 encoder (AF2, PK4), Josh's choice on 2026-12-10. It builds LAME into its one `.pyd` module, which stays a separate, replaceable file in the one-folder build. LAME is "licensed under the LGPL" (https://lame.sourceforge.io/, no version number given; read 2026-12-10); lameenc's `CMakeLists.txt` on main fetches LAME 4.0 (SHA-256 pinned there). LAME's own decoder, mpglib, is GPL (https://lame.sourceforge.io/license.txt): lameenc builds without it (`--disable-decoder`; on Windows `patch-lame.cmake` removes the mpglib sources and `HAVE_MPGLIB`, and LAME 4.0 no longer ships them), read 2026-12-10; the M6 notices check confirms it in the shipped module |
