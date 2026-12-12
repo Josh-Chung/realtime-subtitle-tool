@@ -56,6 +56,12 @@ def test_every_model_the_app_may_download_is_in_the_notices(shipped):
         assert f"License: {model['license']}\nSource: {model['source']} ({model['revision']})" in shipped, model["name"]
 
 
+def test_the_test_slice_test_my_pc_downloads_is_in_the_notices_with_its_license(shipped):
+    test_slice = tomllib.loads(notices.TEST_SLICE.read_text(encoding="utf-8"))
+    assert test_slice["name"] in entry_headings(shipped)
+    assert f"License: {test_slice['license']}\nSource: {test_slice['source']}\nWhere: downloaded by Test my PC" in shipped
+
+
 def test_every_pinned_license_text_ends_up_in_the_notices(shipped):
     for pin in notices.load_pins():
         if not pin.name.startswith("qt-attribution-"):  # those are read, not quoted

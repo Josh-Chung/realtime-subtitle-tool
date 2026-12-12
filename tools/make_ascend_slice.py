@@ -7,7 +7,8 @@ SHA-256 does not match, and writes to test-sets/ascend-slice/:
 - ascend-slice.wav: the chosen clips, 16 kHz mono 16-bit, a second of silence
   after each (realtime_subtitles.pctest.test_set);
 - references.tsv: clip id, start and end in seconds, transcript;
-- CREDIT.md: the dataset's credit and license (CC BY-SA 4.0).
+- CREDIT.md: the dataset's credit and license (CC BY-SA 4.0), which the slice
+  is shared under too: it travels with the slice wherever it goes (RE6).
 
 Run from the repository root:
     .venv/Scripts/python tools/make_ascend_slice.py
@@ -43,6 +44,10 @@ License: Creative Commons Attribution-ShareAlike 4.0 International
 (https://creativecommons.org/licenses/by-sa/4.0/). Changes: only clips
 labelled "mixed" were kept, every {step}-th in clip-id order, joined into one
 recording with one second of silence after each clip.
+
+The slice is shared under the same license. Realtime Subtitles downloads it
+for Test my PC, to measure speech recognition on the user's own PC; that use
+implies no endorsement by the dataset's authors.
 """
 
 

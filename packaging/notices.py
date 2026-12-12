@@ -35,6 +35,7 @@ FOLDER = ROOT / "packaging" / "licenses"
 LOCK = ROOT / "requirements.txt"
 RECORD = ROOT / "docs" / "third-party-licenses.md"
 MODELS = ROOT / "src" / "realtime_subtitles" / "recognition" / "models.toml"
+TEST_SLICE = ROOT / "src" / "realtime_subtitles" / "pctest" / "test_slice.toml"
 FONT_LICENSE = ROOT / "src" / "realtime_subtitles" / "ui" / "fonts" / "LICENSE-NotoSansSC.txt"
 NAME = "THIRD-PARTY-NOTICES.txt"
 
@@ -203,6 +204,12 @@ def model_entries(models_path: Path) -> list[Entry]:
             for model in models.values()]
 
 
+def test_data_entries(test_slice_path: Path) -> list[Entry]:
+    test_slice = tomllib.loads(test_slice_path.read_text(encoding="utf-8"))
+    return [Entry(test_slice["name"], "", test_slice["license"], test_slice["source"], [],
+                  "downloaded by Test my PC into your data folder, with its CREDIT.md; never part of the app")]
+
+
 def _render(entry: Entry) -> str:
     lines = [RULE, f"{entry.name} {entry.version}".rstrip(), f"License: {entry.license}", f"Source: {entry.source}"]
     if entry.inside:
@@ -213,7 +220,7 @@ def _render(entry: Entry) -> str:
 
 
 def notices_text(lock: Path = LOCK, record: Path = RECORD, models: Path = MODELS, pins: Path = PINS,
-                 folder: Path = FOLDER, texts_of=installed_texts) -> str:
+                 folder: Path = FOLDER, texts_of=installed_texts, test_slice: Path = TEST_SLICE) -> str:
     """The whole notices file, or a NoticesProblem naming every gap."""
     parts = [
         ("1. Python packages (the lock file, requirements.txt)",
@@ -221,6 +228,7 @@ def notices_text(lock: Path = LOCK, record: Path = RECORD, models: Path = MODELS
         ("2. Other components inside the app", component_entries(pins, folder)),
         ("3. Third-party code inside Qt", qt_entries(pins, folder)),
         ("4. Models the app downloads (not bundled)", model_entries(models)),
+        ("5. Test data the app downloads (not bundled)", test_data_entries(test_slice)),
     ]
     head = [
         "Realtime Subtitles -- third-party notices",

@@ -40,6 +40,8 @@ a = Analysis(
     binaries=collect_dynamic_libs("sherpa_onnx"),
     datas=[
         (str(ROOT / "src" / "realtime_subtitles" / "recognition" / "models.toml"), "realtime_subtitles/recognition"),
+        # The test slice's pins, for Test my PC (RE6); the slice itself is downloaded
+        (str(ROOT / "src" / "realtime_subtitles" / "pctest" / "test_slice.toml"), "realtime_subtitles/pctest"),
         # The subtitle typeface, its license and its pins (M5)
         (str(UI / "fonts.toml"), "realtime_subtitles/ui"),
         (str(UI / "fonts"), "realtime_subtitles/ui/fonts"),

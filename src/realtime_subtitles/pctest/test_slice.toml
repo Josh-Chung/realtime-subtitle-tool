@@ -1,0 +1,32 @@
+# The public test slice Test my PC downloads (audio-and-recognition.md RE4, RE6).
+#
+# Cut from ASCEND's test split by tools/make_ascend_slice.py (every 5th
+# mixed-language clip, about 6 minutes with its gaps). ASCEND is licensed
+# CC BY-SA 4.0 (its Hugging Face dataset card, read 2026-12-09), so the slice
+# may be shared, with credit, under the same license: CREDIT.md carries both
+# and is downloaded with it. The three files are release assets on the
+# project's own GitHub repository; each size and sha256 was taken by the
+# agent from the files as cut, before their upload (RE5), on the date in
+# `checked`. Like the models, the slice is downloaded to the data folder,
+# never bundled in the build.
+
+name = "ASCEND test split, mixed-language slice"
+license = "CC BY-SA 4.0"
+source = "https://huggingface.co/datasets/CAiRE/ASCEND, revision 737e9800ae31be9932ba8464c80366559bd28424"
+release = "https://github.com/Josh-Chung/realtime-subtitle-tool/releases/download/test-slice-1/"
+checked = "2026-12-12"
+
+[[files]]
+name = "ascend-slice.wav"
+size = 11764564
+sha256 = "a3337060bb7dae30d04fb885787e989a743fa0ae101db54d125416dc33dc3c8f"
+
+[[files]]
+name = "references.tsv"
+size = 5039
+sha256 = "341ab250acc76c4e8af9768eb50e6895ba6472dbcf677bcc807fd7ecadf6b06a"
+
+[[files]]
+name = "CREDIT.md"
+size = 1020
+sha256 = "1fcbed592a0ac9fe5bc559a762f8a1bb0f1336ed2bf850a2bb26b53d1fac6700"
