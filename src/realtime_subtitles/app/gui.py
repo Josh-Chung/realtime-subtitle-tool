@@ -100,6 +100,7 @@ def run_app(argv: list[str] | None = None) -> int:
     from realtime_subtitles.ui.subtitle_model import SubtitleModel
     from realtime_subtitles.ui.subtitle_window import SubtitleWindow
     from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
+    from realtime_subtitles.ui.test_my_pc_window import TestMyPcWindow
     from realtime_subtitles.ui.tray import APP_NAME, Tray
     from realtime_subtitles.ui.typeface import load_bundled_fonts
 
@@ -132,6 +133,12 @@ def run_app(argv: list[str] | None = None) -> int:
     download_window = ModelDownloadWindow()
     controller.model_needed.connect(download_window.open)
     controller.finished.connect(download_window.close)  # a download in progress stops; what arrived is kept
+    test_window = TestMyPcWindow(settings)
+    tray.test_my_pc.connect(test_window.open)
+    test_window.changed.connect(controller.apply_setting)  # its advice, applied like any change in the settings
+    controller.setting_changed.connect(test_window.reflect)
+    controller.running_changed.connect(test_window.set_running)
+    controller.finished.connect(test_window.close)  # a running test ends with the app
     controller.finished.connect(app.quit)
     pump.start()
     controller.launch()

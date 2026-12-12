@@ -13,7 +13,8 @@ one sentence.
 > (translation) and milestone M5 (the subtitle window, tray, settings and
 > saved files) are done; the app is built through six milestones (see
 > [Roadmap](#roadmap)). Everything below describes what version 1 will do;
-> Test my PC is still to come.
+> Test my PC is built, but the public test slice it downloads is not yet
+> published.
 
 ## What it will do
 
@@ -70,7 +71,7 @@ tested rule during the build:
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
 | M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
-| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices, the first-run model download and the installer are built, and pass the clean-Sandbox release test |
+| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices, the first-run model download and the installer are built and passed the clean-Sandbox release test; Test my PC is built, and joins that test once its public test slice is published |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
 English and Chinese, auto-update, code signing, macOS and Linux, telling
@@ -210,7 +211,22 @@ Windows 10 22H2 or Windows 11, x64.
    two buttons show while the mouse is over the window. Ctrl+Alt+H shows or
    hides the window. Right-click the
    tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
-   saving a transcript or MP3, **Settings...** and **Quit**.
+   saving a transcript or MP3, **Settings...**, **Test my PC** and **Quit**.
+
+   **Test my PC** checks whether this PC keeps up with live subtitles, and
+   says what to change. It runs the speech model on a public test slice
+   (12 MB, downloaded the first time and checked against its SHA-256 pins),
+   on both sources at once as a session would, for 10 minutes; if that is
+   too slow it tries 1 thread, then one source, up to 30 minutes in all. A
+   different thread count is then one click away. It will not start while
+   a session runs. The same test runs in a console:
+
+   ```sh
+   .venv/Scripts/python -m realtime_subtitles.app.main --test-my-pc
+   ```
+
+   Its result -- numbers only -- is saved in the data folder's `pc-test`
+   folder.
 
 8. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
    the Windows Sandbox feature first; it needs Windows Pro or Enterprise):

@@ -5,6 +5,8 @@ WAV (packaging-and-release.md PK5). --capture-test captures both sources for
 a few seconds and counts their frames (the milestone M1 gate on the PC).
 --record saves both sources as WAV files for the PC test (RE4).
 --download-model downloads the speech model, checking every file (PK3).
+--test-my-pc runs Test my PC (RE6): how well this PC keeps up, and what to
+change; its window runs the same command, hidden.
 With no command, the desktop app opens (app/gui.py). In the build,
 RealtimeSubtitles.exe opens the app with no console window, and
 RealtimeSubtitles-cli.exe runs the commands in a console.
@@ -18,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from realtime_subtitles.app import model_download
+from realtime_subtitles.app import model_download, test_my_pc_command
 from realtime_subtitles.app.capture_test import capture_command
 from realtime_subtitles.app.live import live_command
 from realtime_subtitles.app.record import default_folder, record_command
@@ -90,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--session", type=float, metavar="SECONDS", help="run a live session: both sources, subtitles printed")
     mode.add_argument("--download-model", action="store_true",
                       help="download the speech model into your models folder (or --model-dir), checking every file")
+    mode.add_argument("--test-my-pc", action="store_true",
+                      help="measure how well this PC keeps up, and get settings advice (10 minutes, up to 30)")
     mode.add_argument("--set-key", choices=sorted(PROVIDERS), metavar="PROVIDER",
                       help=f"keep a translation key in Windows Credential Manager ({', '.join(sorted(PROVIDERS))})")
     mode.add_argument("--translate-test", choices=sorted(PROVIDERS), metavar="PROVIDER",
@@ -103,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--translation-model", default="", metavar="MODEL", help="the translation model, if not the preset's")
     parser.add_argument("--region", default="", help="a regional Microsoft Translator resource's region")
     parser.add_argument("--base-url", default="", help="the Custom provider's base URL")
+    parser.add_argument("--minutes", type=float, default=10, help=argparse.SUPPRESS)  # Test my PC's run length, for checks
+    parser.add_argument("--report", type=Path, help=argparse.SUPPRESS)  # the file Test my PC's window reads
     args = parser.parse_args(argv)
     if args.set_key is not None:
         write_report(set_key_command(args.set_key), sys.stdout)
@@ -139,6 +145,8 @@ def main(argv: list[str] | None = None) -> int:
         return _decode_command(args.decode_wav, args.model_dir, args.out)
     if args.download_model:
         return model_download.download_command(folder=args.model_dir)
+    if args.test_my_pc:
+        return test_my_pc_command.command(sys.stdout, minutes=args.minutes, report=args.report)
     from realtime_subtitles.app import gui
 
     return gui.run_app()

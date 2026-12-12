@@ -46,7 +46,6 @@ from realtime_subtitles.ui import theme
 HOTKEYS = ("start_stop_session", "show_hide_window")
 SAVING = {"transcript": ("transcript", "Saving the transcript"), "audio": ("audio_file", "Saving audio")}
 NEXT_SESSION = "{} applies from the next session."
-TEST_MY_PC_LATER = "Test my PC arrives with the installer."
 SWITCH_HINT = " Click here to switch to a paid translator."
 LOOK = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
 
@@ -90,7 +89,6 @@ class Controller(QObject):
         tray.transcript_toggled.connect(lambda on: self.set_saving("transcript", on))
         tray.audio_toggled.connect(lambda on: self.set_saving("audio", on))
         tray.open_save_folder.connect(self.open_save_folder)
-        tray.test_my_pc.connect(lambda: self.message.emit(TEST_MY_PC_LATER))
         tray.show_window.connect(self.show_window)
         tray.switch_asked.connect(self.offer_switch.emit)
         tray.message_clicked.connect(self._message_clicked)
