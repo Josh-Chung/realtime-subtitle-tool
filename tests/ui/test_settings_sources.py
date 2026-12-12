@@ -154,6 +154,28 @@ def test_one_sentence_per_line_switched_in_the_tray_shows_here_without_being_sen
     assert not page.one_sentence_box.isChecked() and page.changes == []
 
 
+def test_recognition_threads_offer_2_or_1_with_2_by_default(make):
+    page = make()
+    assert [page.threads_box.itemData(i) for i in range(page.threads_box.count())] == [2, 1]
+    assert page.threads_box.currentData() == 2  # the Settings Contract's default (row 18)
+    assert "Test my PC" in page.threads_note.text()
+    page.threads_box.setCurrentIndex(page.threads_box.findData(1))
+    assert page.changes == [("recognition", "threads", 1)]
+
+
+def test_recognition_threads_changed_mid_session_apply_from_the_next_session(make):
+    page = make()
+    page.set_running(True)
+    page.threads_box.setCurrentIndex(page.threads_box.findData(1))
+    assert not page.options_note.isHidden() and NEXT_SESSION in page.options_note.text()
+
+
+def test_threads_chosen_by_test_my_pc_show_here_without_being_sent_back(make):
+    page = make()
+    page.reflect("recognition", "threads", 1)
+    assert page.threads_box.currentData() == 1 and page.changes == []
+
+
 def test_a_source_switched_in_the_tray_shows_here_without_being_sent_back(make):
     page = make()
     page.reflect("sources", PC_AUDIO, False)
