@@ -271,8 +271,10 @@ Windows 10 22H2 or Windows 11, x64.
    uninstalls, and checks that the program, the models and the test slice are
    gone while Test my PC's results, a file in the save folder and one in the
    settings folder are still there. The Sandbox's own account is an
-   administrator, so the report shows the per-user install by where the
-   installer registered itself: under the current user only.
+   administrator, so the gate starts the installer with those rights removed
+   (`runas /trustlevel:0x20000`, Windows' Basic User level), checks from
+   inside that it has none, and shows where the installer registered itself:
+   under the current user only.
 
 To add a package: record its license in `docs/third-party-licenses.md`
 first, add it to `requirements.in` (or `requirements-dev.in`), and recompile

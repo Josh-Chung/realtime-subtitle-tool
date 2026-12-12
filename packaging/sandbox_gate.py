@@ -20,9 +20,11 @@ fetches the test slice from the project's release and prints its report
 are found beside the programs, and the uninstaller runs. Then it
 checks that the program, the models and the test slice are gone, and that
 Test my PC's results, a file in the save folder and one in the settings
-folder are still there. The sandbox's account may itself be an administrator, so the report
-says whether it was elevated, and the per-user install is shown by the
-uninstall entry the installer registered for the current user only.
+folder are still there. The sandbox's own account is an administrator, so
+the installer is started through runas /trustlevel:0x20000 -- Windows'
+Basic User level, admin rights removed -- and checks from inside that it
+has none; the report also names the uninstall entry it registered for the
+current user only.
 
     .venv/Scripts/python packaging/sandbox_gate.py --release
 """
@@ -41,6 +43,11 @@ SANDBOX_MODEL = r"C:\Model"
 SANDBOX_RESULTS = r"C:\Results"
 SANDBOX_INSTALLER = r"C:\Installer"
 RUN_SCRIPT = "run_gate.cmd"
+INSTALL_SCRIPT = "install_as_user.cmd"  # the release gate's installer step, run without admin rights
+# runas /trustlevel's Basic User: SAFER_LEVELID_NORMALUSER in winsafer.h (Windows SDK 10.0.26100.0, read
+# 2026-12-12) -- the user's own token with the Administrators group for deny only
+NON_ADMIN_LEVEL = "0x20000"
+INSTALL_WAIT_PINGS = 600  # about 10 minutes for the silent install, one ping a second
 TEST_WAV = r"_internal\test_audio\zh_en_librivox.wav"
 TIMEOUT_SECONDS = 600
 RELEASE_TIMEOUT_SECONDS = 3000  # the first-run download fetches 615 MB; Test my PC may take 3 runs of about 6 minutes
@@ -122,6 +129,23 @@ def run_script(exe_name: str) -> str:
     )
 
 
+def install_script(installer_name: str) -> str:
+    """The installer step, which runas starts as a Basic User; its first argument is the folder it runs in.
+
+    net session works only with admin rights: its exit code, written first,
+    shows from inside whether the installer had any.
+    """
+    return (
+        "@echo off\n"
+        "rem Written by packaging/sandbox_gate.py --release; runs inside Windows Sandbox, started by runas\n"
+        "rem /trustlevel without admin rights, in the folder given as its first argument.\n"
+        "net session > nul 2>&1\n"
+        + record_exit_code('"%~1\\installer_elevated.txt"') + "\n"
+        + f'"%~1\\{installer_name}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="%~1\\install.log"\n'
+        + record_exit_code('"%~1\\install_code.txt"') + "\n"
+    )
+
+
 def release_script(installer_name: str) -> str:
     """The script the sandbox runs at logon for the release gate (M6)."""
     save_marker = r"%USERPROFILE%\Documents\Realtime Subtitles\kept-by-uninstall.txt"
@@ -139,9 +163,25 @@ def release_script(installer_name: str) -> str:
         "rem Whether this account runs elevated: net session works only then.\n"
         "net session > nul 2>&1\n"
         + record_exit_code(r"%R%\elevated.txt") + "\n"
-        f'"{SANDBOX_INSTALLER}\\{installer_name}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="%R%\\install.log"\n'
-        + record_exit_code(r"%R%\install_code.txt") + "\n"
-        f'reg query "{UNINSTALL_KEY}" /v InstallLocation > %R%\\uninstall_key.txt 2>&1\n'
+        "rem The installer runs as a Basic User (no admin rights), from a folder the user owns: such a user may\n"
+        "rem not be let into the mapped folders. runas does not wait, so this script waits for the exit code.\n"
+        'set "W=%TEMP%\\rts-gate"\n'
+        'mkdir "%W%"\n'
+        f'copy /y "{SANDBOX_INSTALLER}\\{installer_name}" "%W%\\" > nul\n'
+        f'copy /y "%R%\\{INSTALL_SCRIPT}" "%W%\\" > nul\n'
+        f'runas /trustlevel:{NON_ADMIN_LEVEL} "cmd.exe /c %W%\\{INSTALL_SCRIPT} %W%"\n'
+        + record_exit_code(r"%R%\runas_code.txt") + "\n"
+        "set /a WAITED=0\n"
+        ":installing\n"
+        'if exist "%W%\\install_code.txt" goto installed\n'
+        f"if %WAITED% geq {INSTALL_WAIT_PINGS} goto installed\n"
+        "ping -n 2 127.0.0.1 > nul\n"
+        "set /a WAITED+=1\n"
+        "goto installing\n"
+        ":installed\n"
+        + "".join(f'copy /y "%W%\\{name}" "%R%\\" > nul 2>&1\n'
+                  for name in ("install_code.txt", "installer_elevated.txt", "install.log"))
+        + f'reg query "{UNINSTALL_KEY}" /v InstallLocation > %R%\\uninstall_key.txt 2>&1\n'
         "rem The user's own files: a saved transcript and the settings folder; uninstalling keeps both.\n"
         'mkdir "%USERPROFILE%\\Documents\\Realtime Subtitles"\n'
         f'> "{save_marker}" echo the user\'s file\n'
@@ -190,13 +230,18 @@ def release_verdict(results: Path) -> tuple[str, bool]:
     checks = read("checks.txt").splitlines()
     key = read("uninstall_key.txt")
     per_user = "InstallLocation" in key and "\\AppData\\Local\\Programs\\" in key
+    as_admin = read("installer_elevated.txt")  # net session's exit code inside the installer step: 0 only with admin rights
+    no_admin = as_admin not in ("0", "(none)")
     passed = (all(code == "0" for code in codes.values()) and read("models_before.txt") == "present"
-              and read("notices.txt") == "present" and sorted(checks) == sorted(KEPT) and per_user)
+              and read("notices.txt") == "present" and sorted(checks) == sorted(KEPT) and per_user and no_admin)
     printed = read("test_my_pc.txt").splitlines()
     report = [line for line in printed if line.startswith(("Run 1,", "Run 2,", "Run 3,", "Accuracy", "Recommendation"))]
     report = report or printed[-1:]  # a test that failed: what it said last
     lines = [f"{step}: exit code {codes[step]}" for step in STEPS]
     lines += [f"sandbox account elevated: {'yes' if read('elevated.txt') == '0' else 'no'}",
+              f"installer without admin rights: {'yes' if no_admin else 'no'} -- started by runas "
+              f"/trustlevel:{NON_ADMIN_LEVEL} (Basic User), runas exit code {read('runas_code.txt')}; inside, net session "
+              f"exit code {as_admin} (0 would mean admin rights)",
               f"registered for the current user only (HKCU): {'yes' if per_user else 'no'} -- {key}",
               f"models after the download: {read('models_before.txt')}",
               "download: " + (read("download.txt").splitlines() or [""])[-1],
@@ -248,6 +293,7 @@ def main_release() -> int:
     shutil.rmtree(results, ignore_errors=True)
     results.mkdir(parents=True)
     (results / RUN_SCRIPT).write_text(release_script(installer.name), encoding="ascii", newline="\r\n")
+    (results / INSTALL_SCRIPT).write_text(install_script(installer.name), encoding="ascii", newline="\r\n")
     config = results / "release.wsb"
     config.write_text(release_config(installer.parent, results), encoding="utf-8")
     subprocess.Popen(["WindowsSandbox.exe", str(config)])

@@ -57,7 +57,7 @@ def test_the_sandbox_shuts_itself_down_after_recording_the_exit_code():
     assert "%ERRORLEVEL%" in lines[-2]
 
 
-# --- the release gate (M6): install, first-run download, decode, uninstall ---
+# --- the release gate (M6): install without admin rights, first-run download, decode, Test my PC, uninstall ---
 
 INSTALLERS = Path(r"D:\build\installer")
 SETUP = "RealtimeSubtitles-Setup-0.1.0.exe"
@@ -74,12 +74,30 @@ def test_the_release_sandbox_has_the_network_for_the_download_but_no_microphone(
 
 def test_the_release_script_installs_downloads_decodes_then_uninstalls_in_that_order():
     script = sandbox_gate.release_script(SETUP)
-    steps = [f"{sandbox_gate.SANDBOX_INSTALLER}\\{SETUP}\" /VERYSILENT", "--download-model", "--decode-wav", "--test-my-pc",
-             "unins000.exe\" /VERYSILENT"]
+    steps = [f"runas /trustlevel:{sandbox_gate.NON_ADMIN_LEVEL}", ":installed", "--download-model", "--decode-wav",
+             "--test-my-pc", "unins000.exe\" /VERYSILENT"]
     places = [script.index(step) for step in steps]
     assert places == sorted(places)
-    for step in ("install", "download", "decode", "test_my_pc", "uninstall"):
+    for step in ("download", "decode", "test_my_pc", "uninstall"):
         assert sandbox_gate.record_exit_code(rf"%R%\{step}_code.txt") in script
+
+
+def test_the_installer_runs_as_a_basic_user_and_checks_from_inside_that_it_has_no_admin_rights():
+    # 0x20000 is SAFER_LEVELID_NORMALUSER, runas's "Basic User" (winsafer.h, Windows SDK 10.0.26100.0)
+    assert sandbox_gate.NON_ADMIN_LEVEL == "0x20000"
+    script, helper = sandbox_gate.release_script(SETUP), sandbox_gate.install_script(SETUP)
+    # both run from a folder the user owns: a Basic User may not be let into the mapped folders
+    for name in (SETUP, sandbox_gate.INSTALL_SCRIPT):
+        assert script.index(f'copy /y "') < script.index(f"\\{name}\" \"%W%\\\"") < script.index("runas /trustlevel")
+    assert f'runas /trustlevel:0x20000 "cmd.exe /c %W%\\{sandbox_gate.INSTALL_SCRIPT} %W%"' in script
+    # runas does not wait: the script waits for the installer's exit code, then keeps what the helper wrote
+    assert script.index('if exist "%W%\\install_code.txt" goto installed') < script.index(":installed")
+    for name in ("install_code.txt", "installer_elevated.txt", "install.log"):
+        assert script.index(":installed") < script.index(f'copy /y "%W%\\{name}" "%R%\\"')
+    # inside: net session, which only an administrator may run, is tried before the installer
+    assert helper.index("net session") < helper.index(sandbox_gate.record_exit_code('"%~1\\installer_elevated.txt"'))
+    assert helper.index("installer_elevated.txt") < helper.index(f'"%~1\\{SETUP}" /VERYSILENT')
+    assert helper.index("/VERYSILENT") < helper.index(sandbox_gate.record_exit_code('"%~1\\install_code.txt"'))
 
 
 def test_the_release_script_plants_the_user_s_files_before_uninstalling_and_checks_them_after():
@@ -95,6 +113,7 @@ def write_results(folder, **files):
     folder.mkdir(exist_ok=True)
     defaults = {"install_code.txt": "0", "download_code.txt": "0", "decode_code.txt": "0", "test_my_pc_code.txt": "0",
                 "uninstall_code.txt": "0", "elevated.txt": "0", "models_before.txt": "present", "notices.txt": "present",
+                "installer_elevated.txt": "2", "runas_code.txt": "0",  # net session refused: no admin rights
                 "test_my_pc.txt": "Run 1 of up to 3: 2 threads, both sources, 1 minutes ...\n  0:10 of 1:00\n\n"
                                   "Model: X-ASR\nRun 1, 2 threads, both sources: real-time factor 0.31 PC audio, "
                                   "0.32 microphone -- keeps up\nAccuracy on the public test slice: 10.2% mixed error rate\n\n"
@@ -114,10 +133,12 @@ def test_a_release_run_that_did_every_step_passes(tmp_path):
     assert "Run 1, 2 threads, both sources: real-time factor 0.31" in report  # the O-check quotes the real-time factor
     assert "Recommendation: This PC keeps up" in report and "notices: present" in report
     assert "decoded: Four score and seven years ago" in report and "save folder: kept" in report
+    assert "installer without admin rights: yes" in report and "net session exit code 2" in report
 
 
 @pytest.mark.parametrize("files", [
     {"download_code.txt": "1"},
+    {"installer_elevated.txt": "0"},  # net session worked: the installer had admin rights
     {"test_my_pc_code.txt": "1"},
     {"notices.txt": "missing"},
     {"checks.txt": "program: removed\nmodels: removed\ntest slice: still there\ntest results: kept\nsave folder: kept\nsettings: kept"},
@@ -130,6 +151,14 @@ def test_a_release_run_that_did_every_step_passes(tmp_path):
 def test_a_release_run_missing_any_step_fails(tmp_path, files):
     write_results(tmp_path, **files)
     assert not sandbox_gate.release_verdict(tmp_path)[1]
+
+
+def test_an_installer_that_never_started_fails_and_says_what_runas_returned(tmp_path):
+    write_results(tmp_path, **{"runas_code.txt": "1"})
+    for name in ("installer_elevated.txt", "install_code.txt"):
+        (tmp_path / name).unlink()
+    report, passed = sandbox_gate.release_verdict(tmp_path)
+    assert not passed and "installer without admin rights: no" in report and "runas exit code 1" in report
 
 
 def test_a_release_run_says_whether_the_sandbox_account_was_elevated(tmp_path):
