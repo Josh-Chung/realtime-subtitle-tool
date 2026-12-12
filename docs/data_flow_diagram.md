@@ -63,6 +63,16 @@ flowchart LR
     HF[("Hugging Face: the speech model's files at the pinned revision, downloaded once (PK3)")]
     HF -. "download thread: each file SHA-256 checked before it is used (RE5)" .-> MODEL
 
+    subgraph TMP["Test my PC (RE6): a hidden child process, started from its window"]
+        SLICE[("Public test slice in the data folder: six minutes of English and Chinese speech")]
+        RUN["The slice played as both sources: 2 threads, then 1, then one source; no device opened"]
+        RES[("pc-test results in the data folder: numbers only")]
+    end
+    GH[("GitHub release test-slice-1: the test slice's files, downloaded once")]
+    GH -. "each file SHA-256 checked before it is used" .-> SLICE
+    MODEL -.-> RUN
+    SLICE --> RUN --> RES
+
     subgraph COORD["Coordinator thread"]
         EG{"Echo guard (CA6): microphone finals only; with mute on, also a microphone line spoken over PC speech"}
         CLK["Session clock (SE2)"]
@@ -121,6 +131,7 @@ flowchart LR
     CV1 -- "16 kHz copy (saving on)" --> MIX
     CV2 -- "16 kHz copy (saving on)" --> MIX
     MIX --> MP3
+    RUN -. "progress lines over a UTF-8 pipe; the report through a scratch file" .-> WIN
 ```
 
 What each path carries, and what it never carries:
@@ -138,6 +149,8 @@ What each path carries, and what it never carries:
 | Coordinator to GUI | Everything shown, through one queue the Qt adapter drains | -- |
 | Device monitor to PortAudio | "Something changed": the defaults or the set of active devices differ from a second ago | Any change to a device (B3): Core Audio is only read |
 | Hugging Face to the models folder | The speech model's files, once, inbound; each request carries only the file's public address and the byte to continue from | Audio, text, keys, anything about the user (B1) |
+| GitHub release to the test-sets folder | The public test slice (its WAV, its reference text and its credit), once, inbound, each file SHA-256 checked; each request carries only the file's public address and the byte to continue from | Audio, text, keys, anything about the user (B1) |
+| Test my PC to its results and its window | Each run's numbers -- real-time factor, lag, CPU, memory, mixed error rate -- and the advice: a JSON file in the data folder's `pc-test`, and the report through a scratch file the window deletes | Any text the recognizer heard; it opens no microphone or speaker |
 | Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |
 
 ## State machines
