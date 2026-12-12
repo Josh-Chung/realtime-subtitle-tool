@@ -1,12 +1,15 @@
 """The recognition models the app knows, read from models.toml (RE1, RE5)."""
 
-import hashlib
 import tomllib
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
+from realtime_subtitles.infra import pinned
 from realtime_subtitles.infra.paths import data_root
+from realtime_subtitles.infra.pinned import PinnedFile
+
+HUGGING_FACE = "https://huggingface.co/"
 
 
 @dataclass(frozen=True)
@@ -81,20 +84,21 @@ def model_dir(spec: ModelSpec) -> Path:
 
 
 def check_files(spec: ModelSpec, folder: Path) -> list[str]:
-    """Every problem with the model's files; empty when all match their pins (RE5).
+    """Every problem with the model's files; empty when all match their pins (RE5, infra/pinned.py)."""
+    return pinned.problems([PinnedFile(file.local_name, "", file.size, file.sha256) for file in spec.files], folder)
 
-    The size is compared first, since it is free; the SHA-256 then catches a
-    file whose bytes changed but whose length did not.
+
+def download_files(spec: ModelSpec) -> list[PinnedFile]:
+    """The model's files with the address each downloads from, at the pinned revision (RE5, PK3).
+
+    A Hugging Face model comes from its repository at the pinned commit; a
+    model published as one release file comes from that file. A model inside
+    an archive cannot be fetched file by file, so it is refused by name.
     """
-    problems = []
-    for file in spec.files:
-        path = folder / file.local_name
-        if not path.is_file():
-            problems.append(f"{file.local_name}: missing")
-        elif (size := path.stat().st_size) != file.size:
-            problems.append(f"{file.local_name}: {size} bytes, expected {file.size}")
-        else:
-            with path.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != file.sha256:
-                    problems.append(f"{file.local_name}: SHA-256 does not match its pin")
-    return problems
+    if spec.source.startswith(HUGGING_FACE):
+        urls = [f"{spec.source}/resolve/{spec.revision}/{file.remote_path}" for file in spec.files]
+    elif len(spec.files) == 1 and spec.source.endswith("/" + spec.files[0].remote_path):
+        urls = [spec.source]
+    else:
+        raise ValueError(f"{spec.name} comes inside an archive, which the app cannot download yet")
+    return [PinnedFile(file.local_name, url, file.size, file.sha256) for file, url in zip(spec.files, urls)]

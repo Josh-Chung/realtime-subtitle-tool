@@ -57,3 +57,44 @@ def test_session_runs_a_live_session_and_no_text_hides_the_lines(monkeypatch, ca
     assert app_main.main(["--session", "5"]) == 0
     assert calls == [(2.0, False), (5.0, True)]
     assert "Session of 2 s" in capsys.readouterr().out
+
+
+def test_with_no_console_output_goes_nowhere_instead_of_failing(monkeypatch):
+    """The windowed app has no console: Python then sets sys.stdout and sys.stderr to None (M6)."""
+    import sys
+
+    from realtime_subtitles.app.main import give_output_a_place
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    give_output_a_place()
+    sys.stdout.write("a report\n")
+    sys.stderr.write("a problem\n")
+    sys.stdout.flush()
+    sys.stderr.flush()
+
+
+def test_with_a_console_output_stays_where_it_is(monkeypatch, capsys):
+    import sys
+
+    from realtime_subtitles.app.main import give_output_a_place
+
+    before = (sys.stdout, sys.stderr)
+    give_output_a_place()
+    assert (sys.stdout, sys.stderr) == before
+
+
+def test_download_model_runs_the_first_run_download_into_the_chosen_folder(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(main.model_download, "download_command", lambda folder=None: calls.append(folder) or 7)
+    assert main.main(["--download-model"]) == 7 and calls == [None]
+    assert main.main(["--download-model", "--model-dir", str(tmp_path)]) == 7 and calls[-1] == tmp_path
+
+
+def test_test_my_pc_runs_the_check_with_its_minutes_and_its_report_file(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(main.test_my_pc_command, "command",
+                        lambda out, minutes=10, report=None: calls.append((minutes, report)) or 0)
+    assert main.main(["--test-my-pc"]) == 0 and calls == [(10, None)]
+    assert main.main(["--test-my-pc", "--minutes", "1", "--report", str(tmp_path / "r.json")]) == 0
+    assert calls[-1] == (1.0, tmp_path / "r.json")

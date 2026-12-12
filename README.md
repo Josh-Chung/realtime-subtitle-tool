@@ -5,15 +5,21 @@ your microphone hears: each line in the language it was spoken, with its
 translation beneath it. Built for English and Chinese, including both inside
 one sentence.
 
-> **Status: works from source; no installer yet.** The specification, the
-> default settings, the project setup, milestone M1 (capture, recognition and
-> a packaged app that decodes a test recording), milestone M2 (the PC test
-> chose the recognition model), milestone M3 (the live pipeline), milestone M4
-> (translation) and milestone M5 (the subtitle window, tray, settings and
-> saved files) are done; the app is built through six milestones (see
-> [Roadmap](#roadmap)). Everything below describes what version 1 will do;
-> the installer, the first-run model download and Test my PC are still to
-> come.
+> **Status: works from source; the installer is built and tested, not yet
+> released.** The specification, the default settings, the project setup,
+> milestone M1 (capture, recognition and a packaged app that decodes a test
+> recording), milestone M2 (the PC test chose the recognition model),
+> milestone M3 (the live pipeline), milestone M4 (translation), milestone M5
+> (the subtitle window, tray, settings and saved files) and milestone M6 (the
+> installer, the first-run download, Test my PC and the guide for friends)
+> are done (see [Roadmap](#roadmap)). Everything below describes what version
+> 1 will do; the installer, the first-run download and Test my PC pass the
+> release test in a clean Windows Sandbox.
+
+**Installing it on your PC?** The [guide for friends](docs/friends-readme.md)
+([中文版](docs/friends-readme.zh-CN.md)) covers the install (the installer is
+unsigned, so Windows warns first), the first start, the microphone,
+translation keys, Test my PC and saved files, one screen per task.
 
 ## What it will do
 
@@ -70,7 +76,7 @@ tested rule during the build:
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
 | M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
-| M6 | Release: installer, first-run model download, Test my PC | Not started |
+| M6 | Release: installer, first-run model download, Test my PC | Done (2026-12-13): the third-party notices, the first-run model download, the installer (no admin rights) and Test my PC (its public test slice published as the release `test-slice-1`) pass the clean-Sandbox release test; the [guide for friends](docs/friends-readme.md) covers the unsigned installer. Not yet released |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
 English and Chinese, auto-update, code signing, macOS and Linux, telling
@@ -111,14 +117,17 @@ Windows 10 22H2 or Windows 11, x64.
 2. Create the virtual environment, install the locked, hash-checked
    requirements, and fetch the subtitle typeface (Noto Sans SC, about 17 MB,
    checked against its pins in
-   [`fonts.toml`](src/realtime_subtitles/ui/fonts.toml); the build ships it,
-   but git never holds it):
+   [`fonts.toml`](src/realtime_subtitles/ui/fonts.toml)) and the license
+   texts no installed package carries (about 0.6 MB, pinned in
+   [`licenses.toml`](packaging/licenses.toml)). The build ships both, but
+   git never holds them:
 
    ```sh
    uv venv -p 3.12 --seed .venv
    uv pip install --python .venv --require-hashes -r requirements.txt -r requirements-dev.txt
    uv pip install --python .venv --no-deps --no-build-isolation -e .
    .venv/Scripts/python packaging/fetch_fonts.py
+   .venv/Scripts/python packaging/notices.py
    ```
 
 3. Run the tests and the start-up self-check:
@@ -132,17 +141,18 @@ Windows 10 22H2 or Windows 11, x64.
 5. Download the default recognition model (about 615 MB) into the data
    folder's `models/`. The data folder holds models, PC-test recordings and
    test sets: `%LOCALAPPDATA%\RealtimeSubtitles` by default, or the folder in
-   the environment variable `RTS_DATA_DIR` (for a larger drive). The app
-   downloads models by itself from milestone M6; the file names, sizes and
-   SHA-256 pins are in
-   [`models.toml`](src/realtime_subtitles/recognition/models.toml). In Git Bash:
+   the environment variable `RTS_DATA_DIR` (for a larger drive). The file
+   names, sizes and SHA-256 pins are in
+   [`models.toml`](src/realtime_subtitles/recognition/models.toml); every
+   file is checked against its pin, and a cut-off download continues where it
+   stopped when run again:
 
    ```sh
-   M="${RTS_DATA_DIR:-$LOCALAPPDATA/RealtimeSubtitles}/models/x-asr-zh-en-480ms" && mkdir -p "$M"
-   for f in encoder-480ms.onnx decoder-480ms.onnx joiner-480ms.onnx tokens.txt; do
-     curl -fL -o "$M/$f" "https://huggingface.co/GilgameshWind/X-ASR-zh-en/resolve/689ff18c584d29910da37b6fe904db0c1489c9d1/deployment/models/chunk-480ms-model/$f"
-   done
+   .venv/Scripts/python -m realtime_subtitles.app.main --download-model
    ```
+
+   The desktop app does the same by itself: opened without its model, it
+   shows the download size and fetches the model once you click Download.
 
 6. Decode the test WAV, and capture PC audio and the microphone for 10
    seconds (play something while it runs, or PC audio counts no frames):
@@ -206,7 +216,22 @@ Windows 10 22H2 or Windows 11, x64.
    two buttons show while the mouse is over the window. Ctrl+Alt+H shows or
    hides the window. Right-click the
    tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
-   saving a transcript or MP3, **Settings...** and **Quit**.
+   saving a transcript or MP3, **Settings...**, **Test my PC** and **Quit**.
+
+   **Test my PC** checks whether this PC keeps up with live subtitles, and
+   says what to change. It runs the speech model on a public test slice
+   (12 MB, downloaded the first time and checked against its SHA-256 pins),
+   on both sources at once as a session would, for 10 minutes; if that is
+   too slow it tries 1 thread, then one source, up to 30 minutes in all. A
+   different thread count is then one click away. It will not start while
+   a session runs. The same test runs in a console:
+
+   ```sh
+   .venv/Scripts/python -m realtime_subtitles.app.main --test-my-pc
+   ```
+
+   Its result -- numbers only -- is saved in the data folder's `pc-test`
+   folder.
 
 8. Build the one-folder app, then run it in a clean Windows Sandbox (turn on
    the Windows Sandbox feature first; it needs Windows Pro or Enterprise):
@@ -215,6 +240,46 @@ Windows 10 22H2 or Windows 11, x64.
    .venv/Scripts/pyinstaller --noconfirm --distpath build/dist --workpath build/work packaging/realtime_subtitles.spec
    .venv/Scripts/python packaging/sandbox_gate.py
    ```
+
+   The folder `build/dist/RealtimeSubtitles` holds two programs:
+   `RealtimeSubtitles.exe` opens the app with no console window, and
+   `RealtimeSubtitles-cli.exe` runs the command-line checks above
+   (`--decode-wav` and the rest) in a console; the Sandbox gate runs that one.
+   Beside them, `THIRD-PARTY-NOTICES.txt` lists every bundled component and
+   downloadable model with its license texts; the build stops if any is
+   missing.
+
+9. Build the per-user installer from that folder (needs
+   [Inno Setup 7](https://jrsoftware.org/isdl.php)):
+
+   ```sh
+   .venv/Scripts/python packaging/make_installer.py
+   ```
+
+   It writes `build/installer/RealtimeSubtitles-Setup-<version>.exe`, which
+   installs into the user's own Programs folder with no admin rights and adds
+   a Start menu entry. Its uninstaller removes the program, the downloaded
+   models and Test my PC's test slice, and keeps the save folder, the
+   settings and Test my PC's results.
+
+   Then test the installer in a clean Windows Sandbox:
+
+   ```sh
+   .venv/Scripts/python packaging/sandbox_gate.py --release
+   ```
+
+   It installs silently, downloads the speech model (615 MB; the Sandbox gets
+   the network for this run only) and checks every file, decodes the test
+   recording with the installed app, runs Test my PC with its shortest runs
+   (one pass of the test slice, about 6 minutes each, to keep the gate short)
+   and quotes its report, checks that the notices sit beside the programs,
+   uninstalls, and checks that the program, the models and the test slice are
+   gone while Test my PC's results, a file in the save folder and one in the
+   settings folder are still there. The Sandbox's own account is an
+   administrator, so the gate starts the installer with those rights removed
+   (`runas /trustlevel:0x20000`, Windows' Basic User level), checks from
+   inside that it has none, and shows where the installer registered itself:
+   under the current user only.
 
 To add a package: record its license in `docs/third-party-licenses.md`
 first, add it to `requirements.in` (or `requirements-dev.in`), and recompile
@@ -227,4 +292,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 [MIT](LICENSE). Third-party libraries and models keep their own licenses;
-each release will list them in the third-party notices shipped with the app.
+each build lists them in `THIRD-PARTY-NOTICES.txt`, beside the app's
+programs, made by [`packaging/notices.py`](packaging/notices.py) from
+[the license record](docs/third-party-licenses.md).

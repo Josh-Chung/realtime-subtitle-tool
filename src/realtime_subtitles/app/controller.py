@@ -18,6 +18,9 @@ switched off lets go of its device at once; switched on, it joins the
 session (DI4). One sentence per line reaches a running session at once, and
 each stream applies it at the end of its line in progress.
 
+A Start that finds the speech model missing or wrong asks for the download
+window (PK3), naming the files to fetch.
+
 When the free limit pauses translation, its notice and a tray item offer
 the switch window; nothing switches provider but the user's click there
 (B2), and a switch reaches a running session at once.
@@ -30,6 +33,7 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Signal
 
+from realtime_subtitles.app.model_download import ModelNotReady
 from realtime_subtitles.app.translate import provider_for as settings_provider
 from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.output.save_folder import SavingNotice, resolve
@@ -42,7 +46,6 @@ from realtime_subtitles.ui import theme
 HOTKEYS = ("start_stop_session", "show_hide_window")
 SAVING = {"transcript": ("transcript", "Saving the transcript"), "audio": ("audio_file", "Saving audio")}
 NEXT_SESSION = "{} applies from the next session."
-TEST_MY_PC_LATER = "Test my PC arrives with the installer."
 SWITCH_HINT = " Click here to switch to a paid translator."
 LOOK = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
 
@@ -56,6 +59,7 @@ class Controller(QObject):
     hotkey_problem = Signal(str, str)  # a hotkey's name and why it was refused; empty once it is taken
     running_changed = Signal(bool)  # a session started or stopped: settings that wait for the next Start say so
     offer_switch = Signal()  # B2: the user asked to see the paid providers; only their click in it switches
+    model_needed = Signal(object)  # PK3: the names of the speech model's files a Start found missing or wrong
     _start_failed = Signal(int, str)
 
     def __init__(self, settings: dict, new_session: Callable, save: Callable, window, tray, hotkeys,
@@ -85,7 +89,6 @@ class Controller(QObject):
         tray.transcript_toggled.connect(lambda on: self.set_saving("transcript", on))
         tray.audio_toggled.connect(lambda on: self.set_saving("audio", on))
         tray.open_save_folder.connect(self.open_save_folder)
-        tray.test_my_pc.connect(lambda: self.message.emit(TEST_MY_PC_LATER))
         tray.show_window.connect(self.show_window)
         tray.switch_asked.connect(self.offer_switch.emit)
         tray.message_clicked.connect(self._message_clicked)
@@ -140,6 +143,8 @@ class Controller(QObject):
             live.start()
         except Exception as error:  # the model, the audio system: never a crash, always a word
             log_event("session_failed", error=type(error).__name__)
+            if isinstance(error, ModelNotReady):
+                self.model_needed.emit(error.failing)
             if live is not None:
                 try:
                     live.stop()

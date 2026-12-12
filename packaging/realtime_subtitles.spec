@@ -7,7 +7,9 @@
 # which is slow and often flagged by antivirus tools. UPX stays off for the
 # same reason. Model files are never bundled (RE5); only the model list is.
 # The typeface is bundled, but fetched first (packaging/fetch_fonts.py): the
-# build stops while any font file is missing or does not match its pin.
+# build stops while any font file is missing or does not match its pin. The
+# third-party notices (packaging/notices.py, PK4) are made before the build
+# and stop it while any gap is left; they land beside the two programs.
 
 import sys
 from pathlib import Path
@@ -19,9 +21,16 @@ UI = ROOT / "src" / "realtime_subtitles" / "ui"
 
 sys.path.insert(0, SPECPATH)
 import fetch_fonts  # noqa: E402
+import notices  # noqa: E402
 
 if font_problems := fetch_fonts.problems(fetch_fonts.load_pins(), fetch_fonts.FOLDER):
     raise SystemExit("Fonts not ready (run packaging/fetch_fonts.py): " + "; ".join(font_problems))
+if license_problems := fetch_fonts.problems(notices.load_pins(), notices.FOLDER):
+    raise SystemExit("License texts not ready (run packaging/notices.py): " + "; ".join(license_problems))
+try:
+    notice_text = notices.notices_text()
+except notices.NoticesProblem as problem:
+    raise SystemExit(f"Third-party notices incomplete: {problem}")
 
 a = Analysis(
     [str(ROOT / "packaging" / "launch.py")],
@@ -31,6 +40,8 @@ a = Analysis(
     binaries=collect_dynamic_libs("sherpa_onnx"),
     datas=[
         (str(ROOT / "src" / "realtime_subtitles" / "recognition" / "models.toml"), "realtime_subtitles/recognition"),
+        # The test slice's pins, for Test my PC (RE6); the slice itself is downloaded
+        (str(ROOT / "src" / "realtime_subtitles" / "pctest" / "test_slice.toml"), "realtime_subtitles/pctest"),
         # The subtitle typeface, its license and its pins (M5)
         (str(UI / "fonts.toml"), "realtime_subtitles/ui"),
         (str(UI / "fonts"), "realtime_subtitles/ui/fonts"),
@@ -43,13 +54,30 @@ a = Analysis(
     ],
 )
 pyz = PYZ(a.pure)
-exe = EXE(
+# Two programs share the folder's files: the app people open, with no console
+# window, and a console one for the command-line checks (--decode-wav and the
+# rest), which the clean-sandbox gate runs (M6; a blind second opinion agreed).
+app = EXE(
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
     name="RealtimeSubtitles",
+    console=False,
+    upx=False,
+)
+cli = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="RealtimeSubtitles-cli",
     console=True,
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="RealtimeSubtitles", upx=False)
+# Qt's software OpenGL renderer (Mesa llvmpipe, 20 MB) stays out: the app
+# draws with Qt's painter only and never loads it (Josh, 2026-12-12).
+LEFT_OUT = {"opengl32sw.dll"}
+binaries = [binary for binary in a.binaries if Path(binary[0]).name.lower() not in LEFT_OUT]
+coll = COLLECT(app, cli, binaries, a.datas, name="RealtimeSubtitles", upx=False)
+(Path(DISTPATH) / "RealtimeSubtitles" / notices.NAME).write_bytes(notice_text.encode("utf-8"))

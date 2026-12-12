@@ -72,6 +72,9 @@ def style_sheet() -> str:
         f" QSlider::handle:horizontal {{ background: {c['accent_control']}; width: {wide}px;"
         f" margin: -{pad}px 0; border-radius: {gap}px; }}"
         f" QSlider::handle:horizontal:disabled {{ background: {c['surface_control']}; }}"
+        f" QProgressBar {{ background: {c['surface_control']}; border: none; border-radius: {radius}px;"
+        f" max-height: {gap}px; }}"
+        f" QProgressBar::chunk {{ background: {c['accent_control']}; border-radius: {radius}px; }}"
         f" QScrollArea {{ border: none; }}"
         f" QScrollBar:vertical {{ background: {c['surface_settings']}; width: {gap}px; margin: 0; }}"
         f" QScrollBar::handle:vertical {{ background: {c['surface_control']}; border-radius: {pad}px;"
@@ -144,10 +147,14 @@ class HelpText(QLabel):
 
     def say(self, text: str) -> None:
         """Shown with text; hidden when there is nothing to say."""
-        self.setText(_rich(text) if text else "")
+        self.say_lines([text] if text else [])
+
+    def say_lines(self, lines: list[str]) -> None:
+        """Shown with one paragraph per line; hidden when there are none."""
+        self.setText("".join(_rich(line) for line in lines))
         # a layout short of room scrolls; it never clips. Empty, Qt's answer is -1, which it refuses (and says so)
-        self.setMinimumHeight(self.heightForWidth(self.width()) if text else 0)
-        self.setHidden(not text)
+        self.setMinimumHeight(self.heightForWidth(self.width()) if lines else 0)
+        self.setHidden(not lines)
 
 
 class WarningText(QLabel):

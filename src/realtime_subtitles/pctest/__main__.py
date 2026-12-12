@@ -20,45 +20,29 @@ import subprocess
 import sys
 import tempfile
 import time
-import wave
 from pathlib import Path
 
-import numpy as np
-
-from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
 from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.pctest import speed
 from realtime_subtitles.pctest.runner import Outcome, TestItem, decide, reference_from_script, run_candidate
 from realtime_subtitles.pctest.scoring import Score
+from realtime_subtitles.pctest.test_set import SLICE_WAV, read_wav_16k, slice_dir, slice_reference
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PC_AUDIO
 from realtime_subtitles.recognition.sherpa_engine import DEFAULT_THREADS, create_engines
 
-SLICE = Path("test-sets") / "ascend-slice"
-
-
-def _read_16k(path: Path) -> np.ndarray:
-    with wave.open(str(path), "rb") as wav:
-        if wav.getsampwidth() != 2:
-            raise ValueError(f"{path.name}: only 16-bit PCM WAV is supported")
-        samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").astype(np.float32) / 32768
-        resampler = Resampler(wav.getframerate())
-        mono = to_mono(samples, wav.getnchannels(), ALL_CHANNELS)
-    return np.concatenate([resampler.process(mono), resampler.flush()])
-
 
 def _streams(args) -> dict[str, list[TestItem]]:
-    folder = data_root() / SLICE
-    lines = (folder / "references.tsv").read_text(encoding="utf-8").splitlines()
-    ascend = TestItem("ascend", _read_16k(folder / "ascend-slice.wav"), "\n".join(line.split("\t", 3)[3] for line in lines))
+    folder = slice_dir()
+    ascend = TestItem("ascend", read_wav_16k(folder / SLICE_WAV), slice_reference(folder))
     microphone = [ascend]
     if args.own_speech:
         reference = reference_from_script(args.own_reference.read_text(encoding="utf-8"))
-        microphone.insert(0, TestItem("own-speech", _read_16k(args.own_speech), reference))
+        microphone.insert(0, TestItem("own-speech", read_wav_16k(args.own_speech), reference))
     pc_audio = [ascend]
     if args.pc_audio:
         reference = args.pc_reference.read_text(encoding="utf-8") if args.pc_reference else None
-        pc_audio = [TestItem("pc-audio", _read_16k(args.pc_audio), reference)]
+        pc_audio = [TestItem("pc-audio", read_wav_16k(args.pc_audio), reference)]
     return {PC_AUDIO: pc_audio, MICROPHONE: microphone}
 
 

@@ -1,12 +1,12 @@
 # Realtime Subtitle Tool
 
-> A Windows desktop tool, working from source with no installer yet, that shows live bilingual subtitles for everything the PC plays and everything the microphone records: each line in the language it was spoken (English or Chinese, including both inside one sentence), with its translation beneath it. Speech recognition runs locally; only final subtitle text goes to an online translator.
+> A Windows desktop tool, working from source with its installer built and tested but not yet released, that shows live bilingual subtitles for everything the PC plays and everything the microphone records: each line in the language it was spoken (English or Chinese, including both inside one sentence), with its translation beneath it. Speech recognition runs locally; only final subtitle text goes to an online translator.
 
 Base URL: https://raw.githubusercontent.com/Josh-Chung/realtime-subtitle-tool/main/
 
 Read these points before answering questions about the project:
 
-- Status: milestone M1, the packaged skeleton, is built: capture of both sources, the engine interface with the default model (X-ASR-zh-en, 480 ms), and a one-folder exe that decodes the test WAV in a clean Windows Sandbox. M2, the PC test, is done: X-ASR-zh-en kept as the model, one copy shared by both streams. M3, the live pipeline, is done: both streams live with the echo guard, cleanup, sessions and device changes, run from the command line with `--session SECONDS`. M4, translation, is done (its live Claude and OpenAI checks BLOCKED until a key is used): Microsoft Translator by default, Claude and OpenAI-compatible connectors with dated presets, keys in Windows Credential Manager (`--set-key`), and `--translate-test`. M5, the desktop app, is done: the floating subtitle window with four themes, the tray, hotkeys, the settings window, and optional transcript (plain text, SRT) and MP3 files in a chosen save folder.
+- Status: milestone M1, the packaged skeleton, is built: capture of both sources, the engine interface with the default model (X-ASR-zh-en, 480 ms), and a one-folder exe that decodes the test WAV in a clean Windows Sandbox. M2, the PC test, is done: X-ASR-zh-en kept as the model, one copy shared by both streams. M3, the live pipeline, is done: both streams live with the echo guard, cleanup, sessions and device changes, run from the command line with `--session SECONDS`. M4, translation, is done (its live Claude and OpenAI checks BLOCKED until a key is used): Microsoft Translator by default, Claude and OpenAI-compatible connectors with dated presets, keys in Windows Credential Manager (`--set-key`), and `--translate-test`. M5, the desktop app, is done: the floating subtitle window with four themes, the tray, hotkeys, the settings window, and optional transcript (plain text, SRT) and MP3 files in a chosen save folder. M6, the release, is done (not yet released): each build ships its third-party notices, and the app downloads its speech model on first run (`--download-model` from the command line), every file checked against its SHA-256 pin; a per-user installer and Test my PC (`--test-my-pc`, and a window from the tray; its public test slice published as the release `test-slice-1`) are built and pass the clean-Sandbox release test (`packaging/sandbox_gate.py --release`: install without admin rights, download, decode, Test my PC, uninstall); a guide for friends covers installing the unsigned build and using the app.
 - Boundaries the design never crosses: audio, and anything derived from it except final subtitle text, stays on the PC; paid translation is opt-in and never switched on automatically; audio devices are opened read-only in shared mode; model IDs, base URLs and prices come from current documentation with their source and date.
 - `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` are byte-identical entry files, one per AI agent. Read one of them, not all three.
 - The project uses a controlled vocabulary (for example "final", "partial", "PC audio", "subtitle"); the glossary defines each term and the variants to avoid.
@@ -15,6 +15,8 @@ Read these points before answering questions about the project:
 ## Overview
 
 - [README](README.md): What the tool will do, its design commitments, requirements, roadmap and status
+- [Guide for friends](docs/friends-readme.md): Installing the unsigned build, the first-run download, the microphone and its input channel, translation keys and provider regions, Test my PC, saved files, updating and uninstalling
+- [Guide for friends, Chinese](docs/friends-readme.zh-CN.md): The same guide in Simplified Chinese, with Windows' and Azure's Chinese labels
 - [Contributing guide](CONTRIBUTING.md): How to propose a change, the product boundaries in short, git conventions, and keeping private data out
 - [License](LICENSE): MIT
 
@@ -41,8 +43,11 @@ Read these points before answering questions about the project:
 - [PC test report](docs/pc-test-report.md): The candidates, the test set, the method, and every candidate's error rate, speed, CPU and memory
 - [Repeated-word cleanup](docs/repeated-word-cleanup.md): The URD and PRD for cutting stumble repeats and filler sounds from subtitles, with the word lists and tests
 - [One sentence per line](docs/one-sentence-per-line.md): The URD and PRD for closing a subtitle line at each sentence end and cutting long sentences at a comma, with the evidence and tests
+- [Test my PC](src/realtime_subtitles/pctest/test_my_pc.py): How a friend's PC is measured (2 threads with both sources, then 1 thread, then one source, stopping at the first that keeps up) and the advice it gives; run by `--test-my-pc` and the tray's Test my PC window
 - [Public test slice script](tools/make_ascend_slice.py): How the PC test's ASCEND slice is cut, checked and credited
 - [Test fixtures](tests/fixtures/README.md): Where the public-domain test WAV comes from, its license, how to rebuild it, and what the model decodes
-- [Build recipe](packaging/realtime_subtitles.spec): The PyInstaller one-folder build; models are never bundled
+- [Build recipe](packaging/realtime_subtitles.spec): The PyInstaller one-folder build: the app with no console window, and a console program for the command-line checks; models are never bundled
+- [Installer](packaging/realtime_subtitles.iss): The per-user Inno Setup installer, built by `packaging/make_installer.py`: no admin rights, a Start menu entry, and an uninstaller that removes the program, models and test slice and keeps the save folder, settings and Test my PC's results
+- [Third-party notices](packaging/notices.py): Builds `THIRD-PARTY-NOTICES.txt` for every build from the license record, the installed packages, Qt's attribution files and the license texts pinned in [`licenses.toml`](packaging/licenses.toml)
 - [Project memory](MEMORY.md): Facts, confirmed decisions with the alternatives considered, errors, and operational rules
 - [Project memory archive](MEMORY-archive.md): Error rows already fixed or guarded, and earlier cleanup log lines, moved out of the project memory

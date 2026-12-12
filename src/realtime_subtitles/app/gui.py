@@ -3,8 +3,10 @@
 Running the program with no command opens it. It starts stopped, holding no
 device (SE1). The speech model loads on the first Start, on the session
 thread, while the tray says so; every later session reuses it with fresh
-decoders. Settings are the user's own file over the defaults, and every
-change is saved at once. Files open at Start only while their saving switch
+decoders, and loads it again only when the recognition threads setting has
+changed (Settings Contract row 18). Without its speech model, the app opens the first-run download
+window at launch, and again at any Start (PK3). Settings are the user's own
+file over the defaults, and every change is saved at once. Files open at Start only while their saving switch
 is on (TF1, AF1, SE2), and one session's files share one name (SF1).
 """
 
@@ -16,6 +18,7 @@ from functools import cache, partial
 from pathlib import Path
 
 from realtime_subtitles.app.live import LiveSession
+from realtime_subtitles.app.model_download import ModelNotReady, plan_download
 from realtime_subtitles.app.translate import provider_for, usage_file
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.output.audio_file import AUDIO, AudioFile
@@ -44,19 +47,26 @@ def open_sinks(settings: dict, notify, default_folder: Path) -> dict:
 
 
 class SpeechModel:
-    """The speech model, loaded once on first use, then shared by every session. Session thread only."""
+    """The speech model, loaded on first use, then shared by every session. Session thread only.
+
+    Its threads are fixed when it loads, so a session that asks for other
+    threads loads it again -- after letting the old one go, since two at once
+    would double the memory.
+    """
 
     def __init__(self):
         self._engines: EngineMaker | None = None
+        self._threads = 0
 
-    def ready(self, tell) -> EngineMaker:
-        if self._engines is None:
+    def ready(self, tell, threads: int) -> EngineMaker:
+        if self._engines is None or threads != self._threads:
             spec = models.load_model_spec()
             problems = models.check_files(spec, models.model_dir(spec))
             if problems:
-                raise FileNotFoundError(f"the speech model in {models.model_dir(spec)} is not usable: {'; '.join(problems)}")
+                raise ModelNotReady(models.model_dir(spec), problems)
+            self._engines = None
             tell(LOADING)
-            self._engines = EngineMaker(spec.key)
+            self._engines, self._threads = EngineMaker(spec.key, threads), threads
         return self._engines
 
 
@@ -64,7 +74,7 @@ def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path):
     """new_session(settings, tell) for the controller: one LiveSession, its translator chosen now."""
 
     def new_session(settings: dict, tell) -> LiveSession:
-        engines = speech.ready(tell)
+        engines = speech.ready(tell, settings["recognition"]["threads"])
         provider, problem = provider_for(settings["translator"])
         if provider is None:
             tell(f"{problem} Original subtitles continue without translation.")
@@ -84,11 +94,13 @@ def run_app(argv: list[str] | None = None) -> int:
     from realtime_subtitles.infra.settings import load_settings, save_setting
     from realtime_subtitles.ui import theme
     from realtime_subtitles.ui.hotkeys import HotkeyHost
+    from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
     from realtime_subtitles.ui.qt_bridge import UiPump
     from realtime_subtitles.ui.settings_window import SettingsWindow
     from realtime_subtitles.ui.subtitle_model import SubtitleModel
     from realtime_subtitles.ui.subtitle_window import SubtitleWindow
     from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
+    from realtime_subtitles.ui.test_my_pc_window import TestMyPcWindow
     from realtime_subtitles.ui.tray import APP_NAME, Tray
     from realtime_subtitles.ui.typeface import load_bundled_fonts
 
@@ -118,9 +130,20 @@ def run_app(argv: list[str] | None = None) -> int:
     controller.finished.connect(switch_window.close)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
     controller.finished.connect(settings_window.close)  # its level meter lets go of the microphone
+    download_window = ModelDownloadWindow()
+    controller.model_needed.connect(download_window.open)
+    controller.finished.connect(download_window.close)  # a download in progress stops; what arrived is kept
+    test_window = TestMyPcWindow(settings)
+    tray.test_my_pc.connect(test_window.open)
+    test_window.changed.connect(controller.apply_setting)  # its advice, applied like any change in the settings
+    controller.setting_changed.connect(test_window.reflect)
+    controller.running_changed.connect(test_window.set_running)
+    controller.finished.connect(test_window.close)  # a running test ends with the app
     controller.finished.connect(app.quit)
     pump.start()
     controller.launch()
+    if plan_download().needed:  # a quick look by size; a Start checks every byte
+        download_window.open()
     code = app.exec()
     pump.stop()
     return code

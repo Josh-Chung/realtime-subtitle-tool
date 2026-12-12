@@ -37,10 +37,18 @@ def test_struck_out_words_were_not_said_and_highlighted_words_were_added():
     assert runner.reference_from_script(script) == "check 了一下 email。\n你把 link 发发到 group。"
 
 
-def test_a_stream_repeats_its_recordings_until_long_enough_and_keeps_the_first_pass_spans():
-    audio, spans = runner.build_stream([item("a", 1, "x"), item("b", 1, None)], seconds=10)
+def test_a_stream_repeats_its_recordings_for_the_seconds_asked_and_keeps_the_first_pass_spans():
+    items = [item("a", 1, "x"), item("b", 1, None)]  # one pass: 1 s + 2 s gap + 1 s + 2 s gap
+    audio, spans = runner.build_stream(items, seconds=10)
     assert spans == [("a", 0.0, 1.0), ("b", 3.0, 4.0)]
-    assert len(audio) >= 10 * SECOND and len(audio) % (6 * SECOND) == 0
+    assert len(audio) == 10 * SECOND == runner.stream_seconds(items, 10) * SECOND  # not rounded up to 12 s
+    assert np.array_equal(audio[6 * SECOND:], audio[:4 * SECOND])  # the second pass, cut where the time ends
+
+
+def test_a_stream_shorter_than_its_recordings_still_plays_one_whole_pass():
+    items = [item("a", 1, "x"), item("b", 1, None)]
+    audio, _ = runner.build_stream(items, seconds=2)
+    assert len(audio) == 6 * SECOND == runner.stream_seconds(items, 2) * SECOND
 
 
 def test_each_recording_is_scored_whole_against_its_own_reference_first_pass_only():

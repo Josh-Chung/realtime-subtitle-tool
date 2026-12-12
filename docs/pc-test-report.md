@@ -49,10 +49,11 @@ never in the repository (B1).
   ([`speed.py`](../src/realtime_subtitles/pctest/speed.py)). The gate feeds
   audio at the live pace; "fast" runs feed it as fast as possible, which
   loads the CPU harder than a real session.
-- **Streams:** each stream repeats its recordings, 2 s apart, until it lasts
-  10 minutes or more; only the first pass is scored. In the gate run the
-  microphone stream played Josh's speech, then the public slice (699.9 s);
-  the PC-audio stream played the PC audio twice (604.0 s).
+- **Streams:** each stream repeats its recordings, 2 s apart, for 10
+  minutes, never stopping before its first pass ends; only the first pass is
+  scored. Until 2026-12-12 a stream played on to the end of a pass, as in
+  the gate run: the microphone stream played Josh's speech, then the public
+  slice (699.9 s); the PC-audio stream played the PC audio twice (604.0 s).
 - **CPU and memory:** each candidate runs in its own process; CPU is the
   process's share of all 8 logical cores; memory is its peak working set,
   which includes Python and the loaded test audio (loading both recordings

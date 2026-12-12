@@ -1,6 +1,7 @@
 """The bundled typeface: pinned, fetched by a build step, never committed (M5 decision)."""
 
 import hashlib
+import io
 import re
 
 import fetch_fonts
@@ -12,16 +13,16 @@ def pin(name="Font.otf", content=b"glyphs"):
 
 
 class FakeDownload:
-    """Writes the given bytes where the file would be downloaded to."""
+    """Answers each download with the given bytes, from the start."""
 
     def __init__(self, content=b"glyphs", error=None):
         self.content, self.error, self.urls = content, error, []
 
-    def __call__(self, url, destination):
+    def __call__(self, url, offset):
         self.urls.append(url)
         if self.error:
             raise self.error
-        destination.write_bytes(self.content)
+        return io.BytesIO(self.content), 0
 
 
 def test_the_pins_name_both_weights_and_the_license_at_one_commit():

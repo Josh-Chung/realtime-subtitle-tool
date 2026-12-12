@@ -5,7 +5,8 @@ is chosen by name, never by number (CA1); a chosen one that is unplugged
 stays chosen and says so, never swapped for another (CA5). The input channel
 is offered for a multi-channel device only (CA2). The device list is read
 when the page is first shown and on Refresh -- never at launch (SE1).
-The device, the channel and the recognition options are read at Start, so a
+The device, the channel and the recognition options (the threads among
+them, Settings Contract row 18) are read at Start, so a
 change made during a session says it applies from the next session -- all
 but one sentence per line, which a running session takes at the end of the
 line in progress (Settings Contract row 17).
@@ -40,8 +41,11 @@ MUTE_NOTE = "Off by default: it would also hide you talking over a video."
 CLEANUP_NOTE = "From both sources, before a line is shown, translated or saved."
 ONE_SENTENCE_NOTE = ("Each line holds one sentence, and a long one is cut at a comma, so its translation comes sooner. "
                      "Better off for music: song lyrics get cut mid-phrase. A change applies at the end of the line in progress.")
+THREADS = {2: "2 (the default)", 1: "1, for a slower PC"}
+THREADS_NOTE = ("The processor threads speech recognition uses, shared by both sources. "
+                "Test my PC finds out whether this PC needs 1.")
 OPTIONS = (("microphone", "device"), ("microphone", "input_channel"),
-           ("echo_guard", "mute_microphone_while_pc_plays"), ("cleanup", "repeats_and_fillers"))
+           ("echo_guard", "mute_microphone_while_pc_plays"), ("cleanup", "repeats_and_fillers"), ("recognition", "threads"))
 
 
 class SourcesPage(Page):
@@ -49,7 +53,8 @@ class SourcesPage(Page):
 
     def __init__(self, settings: dict, list_devices: Callable[[], list[AudioDevice]] = list_wasapi_devices, meter=None):
         super().__init__()
-        self._values = {section: dict(settings[section]) for section in ("sources", "microphone", "echo_guard", "cleanup", "lines")}
+        self._values = {section: dict(settings[section]) for section in ("sources", "microphone", "echo_guard", "cleanup", "lines",
+                                                                       "recognition")}
         self._list_devices = list_devices
         self._devices: list[AudioDevice] | None = None  # None until the page is first shown
         self._running = False
@@ -95,6 +100,12 @@ class SourcesPage(Page):
         self.cleanup_box = QCheckBox("Remove stumbled repeats and filler sounds")
         self.full_row(self.cleanup_box)
         self.full_row(HelpText(CLEANUP_NOTE))
+        self.threads_box = Choice()
+        for threads, label in THREADS.items():
+            self.threads_box.addItem(label, threads)
+        self.row("Threads", self.threads_box)
+        self.threads_note = HelpText(THREADS_NOTE)
+        self.full_row(self.threads_note)
         self.options_note = HelpText()
         self.full_row(self.options_note)
 
@@ -108,6 +119,8 @@ class SourcesPage(Page):
         self.mute_box.toggled.connect(lambda on: self._set("echo_guard", "mute_microphone_while_pc_plays", on))
         self.cleanup_box.toggled.connect(lambda on: self._set("cleanup", "repeats_and_fillers", on))
         self.one_sentence_box.toggled.connect(lambda on: self._set("lines", "one_sentence_per_line", on))
+        self.threads_box.currentIndexChanged.connect(
+            lambda index: self._set("recognition", "threads", self.threads_box.itemData(index)))
         self.meter.reading.connect(self._reading)
         self.meter.problem.connect(lambda text: self.meter_problem.say([text]))
 
@@ -171,7 +184,7 @@ class SourcesPage(Page):
     def _show(self) -> None:
         """Every control shows the settings as they are now, without saying anything back."""
         controls = (*self.source_boxes.values(), self.device_box, self.channel_box, self.mute_box, self.cleanup_box,
-                    self.one_sentence_box)
+                    self.one_sentence_box, self.threads_box)
         for control in controls:
             control.blockSignals(True)
         for source, box in self.source_boxes.items():
@@ -184,6 +197,7 @@ class SourcesPage(Page):
         self.mute_box.setChecked(bool(self._values["echo_guard"]["mute_microphone_while_pc_plays"]))
         self.cleanup_box.setChecked(bool(self._values["cleanup"]["repeats_and_fillers"]))
         self.one_sentence_box.setChecked(bool(self._values["lines"]["one_sentence_per_line"]))
+        self.threads_box.setCurrentIndex(max(0, self.threads_box.findData(self._values["recognition"]["threads"])))
         for control in controls:
             control.blockSignals(False)
         now, started = self._options(), self._started
