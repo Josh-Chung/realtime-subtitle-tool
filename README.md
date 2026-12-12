@@ -12,7 +12,8 @@ one sentence.
 > (translation) and milestone M5 (the subtitle window, tray, settings and
 > saved files) are done; the app is built through six milestones (see
 > [Roadmap](#roadmap)). Everything below describes what version 1 will do;
-> the installer and Test my PC are still to come.
+> Test my PC is still to come, and the installer awaits its clean-sandbox
+> test.
 
 ## What it will do
 
@@ -69,7 +70,7 @@ tested rule during the build:
 | M3 | Live pipeline: two streams, sessions, device changes, echo guard | Done (2026-12-10) |
 | M4 | Translation: the Microsoft provider, the Claude and OpenAI-compatible connectors, quota | Done (2026-12-10) |
 | M5 | Subtitle window, tray, settings and saved files | Done (2026-12-12) |
-| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices and the first-run model download are built |
+| M6 | Release: installer, first-run model download, Test my PC | In progress: the third-party notices, the first-run model download and the installer are built |
 
 Left out of version 1 on purpose: karaoke word timing, languages beyond
 English and Chinese, auto-update, code signing, macOS and Linux, telling
@@ -226,6 +227,18 @@ Windows 10 22H2 or Windows 11, x64.
    Beside them, `THIRD-PARTY-NOTICES.txt` lists every bundled component and
    downloadable model with its license texts; the build stops if any is
    missing.
+
+9. Build the per-user installer from that folder (needs
+   [Inno Setup 7](https://jrsoftware.org/isdl.php)):
+
+   ```sh
+   .venv/Scripts/python packaging/make_installer.py
+   ```
+
+   It writes `build/installer/RealtimeSubtitles-Setup-<version>.exe`, which
+   installs into the user's own Programs folder with no admin rights and adds
+   a Start menu entry. Its uninstaller removes the program and the
+   downloaded models, and keeps the save folder and the settings.
 
 To add a package: record its license in `docs/third-party-licenses.md`
 first, add it to `requirements.in` (or `requirements-dev.in`), and recompile
