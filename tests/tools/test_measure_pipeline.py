@@ -1,0 +1,178 @@
+"""The pipeline timing tool (phase-2-execution.md Step 3): what it plays, what it times, how it judges."""
+
+from dataclasses import fields, replace
+
+import numpy as np
+import pytest
+
+import measure_pipeline as mp
+from realtime_subtitles.audio.devices import INPUT, LOOPBACK
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.pipeline.coordinator import TRANSLATED, Line
+from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
+from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
+
+SLICE = np.arange(10, dtype=np.float32)  # ten 16 kHz samples, each valued by its place
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def event(kind, end, source=PC_AUDIO):
+    return RecognitionEvent(kind, "words", source, 0.0, end, "en")
+
+
+def delay(arrived, seconds, source=PC_AUDIO):
+    return mp.Delay(source, arrived, seconds)
+
+
+# --- what it plays ---------------------------------------------------------------------
+
+def test_a_recording_plays_at_48_khz_each_sample_three_times_looping_from_its_start_point():
+    recording = mp.LoopedRecording(SLICE, start_seconds=8 / 16000)  # starts at sample 8
+    assert recording.frames(0, 9).tolist() == [8, 8, 8, 9, 9, 9, 0, 0, 0]
+    assert recording.frames(9, 3).tolist() == [1, 1, 1]
+
+
+def test_each_source_plays_from_a_device_of_its_own_kind_at_a_common_device_format():
+    assert mp.recording_device(PC_AUDIO).kind == LOOPBACK and mp.recording_device(MICROPHONE).kind == INPUT
+    for source in (PC_AUDIO, MICROPHONE):
+        device = mp.recording_device(source)
+        assert (device.sample_rate, device.channels) == (mp.PLAYED_RATE, mp.CHANNELS)
+
+
+def test_a_recording_stream_hands_out_whole_packets_only_once_a_device_would_have_captured_them():
+    # A device delivers in packets; between them there is nothing to read, and the capture thread sleeps.
+    # A stand-in that handed out a few samples on every call would keep that thread spinning instead.
+    clock = Clock()
+    stream = mp.RecordingStream(mp.recording_device(PC_AUDIO), mp.LoopedRecording(SLICE), clock)
+    packet = round(mp.PACKET_SECONDS * mp.PLAYED_RATE)
+    clock.now = mp.PACKET_SECONDS * 0.9
+    assert stream.read_ready().size == 0  # the first packet is not complete yet
+    clock.now = mp.PACKET_SECONDS * 1.1
+    first = stream.read_ready()
+    assert first.size == packet * mp.CHANNELS and (first[0::2] == first[1::2]).all()  # interleaved, alike on both
+    clock.now = mp.PACKET_SECONDS * 1.9
+    assert stream.read_ready().size == 0  # nothing new until the next packet is complete
+    clock.now = mp.PACKET_SECONDS * 3.05
+    assert stream.read_ready().size == 2 * packet * mp.CHANNELS
+
+
+# --- what it times ---------------------------------------------------------------------
+
+def test_a_partial_is_timed_only_when_a_new_word_shows():
+    timer = mp.Timer()
+    timer.take(event(PARTIAL, 1.0), now=1.5)
+    timer.take(event(PARTIAL, 1.0), now=1.9)  # the same words again: nothing new to time
+    timer.take(event(PARTIAL, 1.6), now=2.0)
+    assert [round(d.seconds - mp.SCREEN_SECONDS, 3) for d in timer.partials] == [0.5, 0.4]
+
+
+def test_each_source_is_timed_on_its_own():
+    timer = mp.Timer()
+    timer.take(event(PARTIAL, 2.0, PC_AUDIO), now=2.3)
+    timer.take(event(PARTIAL, 1.0, MICROPHONE), now=2.4)  # earlier than PC audio's word, yet new for the microphone
+    assert [d.source for d in timer.partials] == [PC_AUDIO, MICROPHONE]
+
+
+def test_each_line_is_timed_once_from_its_last_word_even_when_its_translation_comes_later():
+    timer = mp.Timer()
+    line = Line(1, event(FINAL, 3.0, MICROPHONE))
+    timer.take(line, now=3.8)
+    timer.take(replace(line, translation="译文", status=TRANSLATED), now=5.0)
+    assert [(d.source, round(d.seconds - mp.SCREEN_SECONDS, 3)) for d in timer.finals] == [(MICROPHONE, 0.8)]
+
+
+def test_stream_notices_are_kept_with_their_time():
+    timer = mp.Timer()
+    timer.take(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"), now=7.0)
+    assert timer.notices == [(7.0, PC_AUDIO, FALLING_BEHIND)]
+
+
+def test_a_timing_never_holds_what_was_said():
+    assert {field.name for field in fields(mp.Delay)} == {"source", "arrived", "seconds"}
+
+
+# --- how it judges ---------------------------------------------------------------------
+
+def test_a_summary_gives_the_median_the_90th_percentile_the_worst_and_the_share_within_the_target():
+    summary = mp.summary([delay(i, s) for i, s in enumerate([0.2] * 8 + [0.9, 1.4])], target=1.0)
+    assert (summary["count"], summary["median"], summary["worst"], summary["within"]) == (10, 0.2, 1.4, 0.9)
+    assert summary["p90"] == pytest.approx(0.95)
+
+
+def test_delays_are_grouped_in_ten_minute_windows_by_when_they_arrived():
+    found = mp.windows([delay(10, 0.3), delay(599, 0.5), delay(600, 0.4), delay(1300, 0.9)])
+    assert [(w["from_minute"], w["count"]) for w in found] == [(0, 2), (10, 1), (20, 1)]
+
+
+def judged(partials=None, finals=None, notices=(), cpu=20.0, memory_mb=900.0, minutes=60.0):
+    hour = [delay(minute * 60.0, 0.5) for minute in range(60)]
+    timer = mp.Timer()
+    timer.partials, timer.finals = list(partials or hour), list(finals or hour)
+    timer.notices = list(notices)
+    return {v.name: v for v in mp.verdicts(timer, cpu, memory_mb, minutes)}
+
+
+def test_every_target_passes_on_good_numbers():
+    assert all(v.passed for v in judged().values())
+    assert set(judged()) == {"partial", "final", "endurance", "cpu", "memory"}
+
+
+@pytest.mark.parametrize("change, failing", [
+    ({"partials": [delay(i, 0.5) for i in range(8)] + [delay(8, 1.2), delay(9, 1.3)]}, "partial"),  # 80% within
+    ({"finals": [delay(i, 1.3) for i in range(10)]}, "final"),
+    ({"notices": [(1800.0, PC_AUDIO, FALLING_BEHIND)]}, "endurance"),
+    ({"partials": [delay(m * 60.0, 0.3 if m < 50 else 0.7) for m in range(60)]}, "endurance"),  # its delay grew
+    ({"cpu": 55.0}, "cpu"),
+    ({"memory_mb": 1600.0}, "memory"),
+])
+def test_each_target_fails_on_its_own_numbers(change, failing):
+    verdicts = judged(**change)
+    assert verdicts[failing].passed is False
+    assert all(v.passed for name, v in verdicts.items() if name != failing)
+
+
+def test_a_run_shorter_than_an_hour_never_passes_the_endurance_target():
+    verdicts = judged(minutes=2)
+    assert verdicts["endurance"].passed is None  # not run, never PASS (Step 5)
+    assert "NOT RUN" in mp.report_text(list(verdicts.values()))
+
+
+def test_the_report_names_each_verdict():
+    text = mp.report_text(list(judged(cpu=55.0).values()))
+    assert "PASS" in text and "FAIL" in text
+
+
+# --- through the real session ----------------------------------------------------------
+
+class WordEngine:
+    """One new word per 480 ms chunk it hears, ending where the chunk ends; every third chunk closes a line."""
+
+    def __init__(self, source):
+        self.source, self.heard, self.chunks = source, 0, 0
+        self.text = "hello world" if source == PC_AUDIO else "你好世界"  # unlike, so the echo guard keeps both
+
+    def accept(self, samples):
+        self.heard += samples.size
+        self.chunks += 1
+        end = self.heard / 16000
+        kind = FINAL if self.chunks % 3 == 0 else PARTIAL
+        return [RecognitionEvent(kind, self.text, self.source, max(0.0, end - 1.44), end, "en")]
+
+    def finish(self):
+        return []
+
+
+def test_a_short_run_through_the_real_session_times_both_sources():
+    result = mp.measure(2.5, load_defaults(), WordEngine, np.zeros(16000, np.float32), out=lambda line: None)
+    for source in (PC_AUDIO, MICROPHONE):
+        assert any(d.source == source for d in result.timer.partials)
+        assert any(d.source == source for d in result.timer.finals)
+    assert max(d.seconds for d in result.timer.partials + result.timer.finals) < 0.5  # an instant engine: little delay
+    assert result.cpu_percent > 0 and result.memory_mb > 0

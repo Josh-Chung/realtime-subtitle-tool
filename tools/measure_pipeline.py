@@ -1,0 +1,317 @@
+"""Times the live pipeline on this PC against the performance targets (phase-2-execution.md Step 3).
+
+The public test slice plays through a real session -- the stream workers,
+the engines, the line cutting and cleanup, the echo guard and the
+coordinator, at the Settings Contract's defaults -- from two stand-in
+devices that hand out the recording in 10 ms packets, as fast as a device
+would capture it, in a common device format (48 kHz, two channels), so the
+app's own conversion is part of the load. PC audio plays the slice from
+its start, the microphone from halfway through, so the echo guard hears two
+different talks. No device is opened, nothing is played or recorded, and
+translation is off, so nothing leaves the PC.
+
+What it reads from the UI queue, as the window reads it:
+- a partial delay: when a new word's partial arrives, minus when that word
+  was played (the time of its last token);
+- a final delay: when a line arrives, minus the end of its last word -- the
+  moment the speaker paused;
+each plus the window's whole 40 ms timer, the worst case for the screen.
+The session's clock starts a few milliseconds before this tool's, so each
+delay reads that much low.
+
+How it judges, against the Step 3 table: a delay target passes when at
+least 90% of its delays are within it (the table names no percentile; the
+median, the 90th percentile and the worst are reported too). Endurance
+needs an hour with both streams, no falling-behind or stopped notice, and
+a 90th-percentile partial delay in the last ten minutes no more than
+0.25 s above the first ten -- a backlog that grows shows as a delay that
+grows. Load is the process's CPU time over the run as a share of all cores
+(Task Manager's way) and its peak working set; this tool's own feeding and
+its copy of the slice count too, so both read a little high.
+
+Only numbers are kept, printed and saved, never what was said (B1).
+
+Run from the repository root, with the app closed and the PC plugged in:
+    .venv/Scripts/python tools/measure_pipeline.py --minutes 60
+"""
+
+import argparse
+import json
+import os
+import queue
+import sys
+import time
+from dataclasses import asdict, dataclass
+from functools import partial
+
+import numpy as np
+
+from realtime_subtitles.app.live import echo_guard_from
+from realtime_subtitles.app.test_my_pc_command import cpu_name
+from realtime_subtitles.audio.convert import RECOGNIZER_RATE
+from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice
+from realtime_subtitles.infra.paths import data_root
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.pctest.speed import cpu_percent, peak_memory_bytes
+from realtime_subtitles.pctest.test_set import SLICE_WAV, read_wav_16k, slice_dir
+from realtime_subtitles.pipeline.coordinator import Line
+from realtime_subtitles.pipeline.session import Session, StreamPlan
+from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, STOPPED, StreamNotice
+from realtime_subtitles.recognition import models
+from realtime_subtitles.recognition.engine import MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.recognition.sherpa_engine import EngineMaker
+from realtime_subtitles.ui.qt_bridge import UI_PUMP_MS
+
+PLAYED_RATE = 48_000  # a common device format: the app converts it to 16 kHz, as it would a real device's
+CHANNELS = 2
+PACKET_SECONDS = 0.01  # a device hands out audio in packets about this long
+SCREEN_SECONDS = UI_PUMP_MS / 1000  # the window takes from the UI queue this often: the worst case is added
+
+# The Step 3 table (phase-2-execution.md)
+PARTIAL_TARGET = 1.0  # s: partial text on screen after the word is spoken
+FINAL_TARGET = 1.0  # s: the final line on screen after the speaker pauses
+ENDURANCE_MINUTES = 60  # both streams, with no growing backlog
+CPU_TARGET = 50.0  # % of all cores, on average
+MEMORY_TARGET_MB = 1.5 * 1024  # 1.5 GB
+
+# How this tool judges them (its docstring says why)
+SHARE_REQUIRED = 0.9
+WINDOW_SECONDS = 600.0
+GROWTH_ALLOWED = 0.25
+PROGRESS_SECONDS = 300.0
+
+
+class LoopedRecording:
+    """A 16 kHz recording played at PLAYED_RATE from a start point, looping for as long as it is asked."""
+
+    def __init__(self, samples: np.ndarray, start_seconds: float = 0.0):
+        self._samples = np.asarray(samples, dtype=np.float32)
+        self._start = round(start_seconds * RECOGNIZER_RATE)
+        self._hold = PLAYED_RATE // RECOGNIZER_RATE  # each 16 kHz sample held for this many frames
+
+    def frames(self, first: int, count: int) -> np.ndarray:
+        """Mono frames first to first + count."""
+        index = (np.arange(first, first + count) // self._hold + self._start) % self._samples.size
+        return self._samples[index]
+
+
+def recording_device(source: str) -> AudioDevice:
+    """The stand-in device a source plays from."""
+    kind = LOOPBACK if source == PC_AUDIO else INPUT
+    return AudioDevice(f"Test slice as {source}", kind, CHANNELS, PLAYED_RATE, True, -1)
+
+
+class RecordingStream:
+    """Stands in for an open device: whole packets of the recording, once a device would have captured them."""
+
+    def __init__(self, device: AudioDevice, recording: LoopedRecording, clock=time.monotonic):
+        self.device, self._recording, self._clock = device, recording, clock
+        self._opened = clock()
+        self._given = 0  # frames handed out so far
+        self._packet = round(PACKET_SECONDS * PLAYED_RATE)
+
+    def read_ready(self) -> np.ndarray:
+        """The interleaved frames of every packet completed since the last read; empty when none is."""
+        due = int((self._clock() - self._opened) / PACKET_SECONDS) * self._packet
+        if due <= self._given:
+            return np.zeros(0, dtype=np.float32)
+        mono = self._recording.frames(self._given, due - self._given)
+        self._given = due
+        return np.repeat(mono, CHANNELS)
+
+    def close(self) -> None:
+        pass
+
+
+@dataclass(frozen=True)
+class Delay:
+    """One timed moment; never what was said (B1)."""
+
+    source: str
+    arrived: float  # seconds into the run
+    seconds: float  # from the word, or the pause, to the screen
+
+
+class Timer:
+    """Reads the UI queue as the window does, and times each new word and each line."""
+
+    def __init__(self):
+        self.partials: list[Delay] = []
+        self.finals: list[Delay] = []
+        self.notices: list[tuple[float, str, str]] = []  # (seconds into the run, source, kind)
+        self._newest: dict[str, float] = {}  # per source: the end of the newest word seen
+        self._lines: set[int] = set()
+
+    def take(self, item, now: float) -> None:
+        """One item from the UI queue, which arrived now (seconds into the run)."""
+        if isinstance(item, StreamNotice):
+            self.notices.append((now, item.source, item.kind))
+        elif isinstance(item, Line):
+            if item.number not in self._lines:  # a line comes again when its translation arrives
+                self._lines.add(item.number)
+                final = item.final
+                self.finals.append(Delay(final.source, now, now - final.end + SCREEN_SECONDS))
+                self._newest[final.source] = max(self._newest.get(final.source, final.end), final.end)
+        elif isinstance(item, RecognitionEvent) and item.kind == PARTIAL:
+            if item.end > self._newest.get(item.source, float("-inf")):  # a new word showed
+                self._newest[item.source] = item.end
+                self.partials.append(Delay(item.source, now, now - item.end + SCREEN_SECONDS))
+
+
+def summary(delays: list[Delay], target: float) -> dict:
+    """The median, the 90th percentile, the worst, and the share within the target."""
+    values = np.array([d.seconds for d in delays])
+    if not values.size:
+        return {"count": 0, "median": None, "p90": None, "worst": None, "within": 0.0}
+    return {"count": int(values.size), "median": float(np.median(values)), "p90": float(np.percentile(values, 90)),
+            "worst": float(values.max()), "within": float(np.mean(values <= target))}
+
+
+def windows(delays: list[Delay], seconds: float = WINDOW_SECONDS) -> list[dict]:
+    """The delays in windows by when they arrived, each with its count, median and 90th percentile."""
+    groups: dict[int, list[float]] = {}
+    for d in delays:
+        groups.setdefault(int(d.arrived // seconds), []).append(d.seconds)
+    return [{"from_minute": int(index * seconds / 60), "count": len(values), "median": float(np.median(values)),
+             "p90": float(np.percentile(values, 90))} for index, values in sorted(groups.items())]
+
+
+@dataclass(frozen=True)
+class Verdict:
+    name: str
+    passed: bool | None  # None: not run, so never a PASS
+    detail: str
+
+
+def _delay_verdict(name: str, delays: list[Delay], target: float, what: str) -> Verdict:
+    s = summary(delays, target)
+    if not s["count"]:
+        return Verdict(name, False, f"{what}: nothing was timed")
+    return Verdict(name, s["within"] >= SHARE_REQUIRED,
+                   f"{what}: {s['within']:.0%} within {target:g} s (needs {SHARE_REQUIRED:.0%}); median "
+                   f"{s['median']:.2f} s, 90th percentile {s['p90']:.2f} s, worst {s['worst']:.2f} s; {s['count']} timed")
+
+
+def _endurance(timer: Timer, minutes: float) -> Verdict:
+    if minutes < ENDURANCE_MINUTES:
+        return Verdict("endurance", None, f"the run lasted {minutes:.1f} minutes; the target asks for "
+                                          f"{ENDURANCE_MINUTES} with both streams")
+    trouble = [kind for _, _, kind in timer.notices if kind in (FALLING_BEHIND, STOPPED)]
+    found = windows(timer.partials)
+    growth = found[-1]["p90"] - found[0]["p90"] if len(found) > 1 else 0.0
+    return Verdict("endurance", not trouble and growth <= GROWTH_ALLOWED,
+                   f"{minutes:.0f} minutes, both streams: {len(trouble)} falling-behind or stopped notices; the partial "
+                   f"delay's 90th percentile moved {growth:+.2f} s from the first ten minutes to the last "
+                   f"(allowed +{GROWTH_ALLOWED:.2f} s)")
+
+
+def verdicts(timer: Timer, cpu: float, memory_mb: float, minutes: float) -> list[Verdict]:
+    """Each Step 3 target this tool can measure, judged."""
+    return [
+        _delay_verdict("partial", timer.partials, PARTIAL_TARGET, "partial text on screen after the word"),
+        _delay_verdict("final", timer.finals, FINAL_TARGET, "final line on screen after the pause"),
+        _endurance(timer, minutes),
+        Verdict("cpu", cpu <= CPU_TARGET, f"average CPU {cpu:.1f}% of all cores (target at most {CPU_TARGET:g}%)"),
+        Verdict("memory", memory_mb <= MEMORY_TARGET_MB,
+                f"peak memory {memory_mb:.0f} MB (target at most {MEMORY_TARGET_MB:.0f} MB)"),
+    ]
+
+
+def report_text(found: list[Verdict]) -> str:
+    """One line per target: PASS, FAIL or NOT RUN, then its numbers."""
+    marks = {True: "PASS   ", False: "FAIL   ", None: "NOT RUN"}
+    return "\n".join(f"{marks[v.passed]} {v.name}: {v.detail}" for v in found)
+
+
+@dataclass
+class Result:
+    timer: Timer
+    seconds: float  # how long the session ran
+    cpu_percent: float
+    memory_mb: float
+    echoes_dropped: int
+
+
+def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, out=print,
+            clock=time.monotonic) -> Result:
+    """Play the recording through a session for seconds, both sources; make_engine(source) gives each its engine."""
+    recordings = {PC_AUDIO: LoopedRecording(samples),
+                  MICROPHONE: LoopedRecording(samples, samples.size / RECOGNIZER_RATE / 2)}
+
+    def opener(source: str):
+        return lambda: RecordingStream(recording_device(source), recordings[source], clock)
+
+    plans = [StreamPlan(PC_AUDIO, opener(PC_AUDIO), partial(make_engine, PC_AUDIO)),
+             StreamPlan(MICROPHONE, opener(MICROPHONE), partial(make_engine, MICROPHONE),
+                        settings["microphone"]["input_channel"])]
+    ui: queue.Queue = queue.Queue()
+    session = Session(plans, ui, dict, translate=None, echo_guard=echo_guard_from(settings),
+                      clean_up=settings["cleanup"]["repeats_and_fillers"],
+                      mute_microphone=settings["echo_guard"]["mute_microphone_while_pc_plays"],
+                      one_sentence=settings["lines"]["one_sentence_per_line"])
+    timer = Timer()
+    session.start()
+    started, cpu_started = clock(), time.process_time()
+    progress_at = PROGRESS_SECONDS
+    try:
+        while (now := clock() - started) < seconds:
+            try:
+                timer.take(ui.get(timeout=0.2), clock() - started)
+            except queue.Empty:
+                pass
+            if now >= progress_at:
+                progress_at += PROGRESS_SECONDS
+                partials, finals = summary(timer.partials, PARTIAL_TARGET), summary(timer.finals, FINAL_TARGET)
+                out(f"  {now / 60:.0f} of {seconds / 60:.0f} min: {partials['count']} words timed, 90th percentile "
+                    f"{partials['p90'] or 0:.2f} s; {finals['count']} lines, 90th percentile {finals['p90'] or 0:.2f} s")
+    finally:
+        session.stop()  # the lines Stop closes are not timed: their moment is Stop's, not a pause's
+    wall = clock() - started
+    return Result(timer, wall, cpu_percent(time.process_time() - cpu_started, wall, os.cpu_count() or 1),
+                  peak_memory_bytes() / 2**20, session.echoes_dropped)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Time the live pipeline against the Step 3 performance targets.")
+    parser.add_argument("--minutes", type=float, default=ENDURANCE_MINUTES, help="how long to run (default 60)")
+    args = parser.parse_args(argv)
+    settings = load_defaults()
+    spec = models.load_model_spec()
+    if problems := models.check_files(spec, models.model_dir(spec)):
+        print(f"The speech model is not usable: {'; '.join(problems)}")
+        return 1
+    wav = slice_dir() / SLICE_WAV
+    if not wav.exists():
+        print("The public test slice is not in the data folder: run Test my PC once, which downloads it.")
+        return 1
+    threads = settings["recognition"]["threads"]
+    print(f"Loading {spec.name} with {threads} threads ...", flush=True)
+    maker = EngineMaker(spec.key, threads)
+    print(f"Playing the public test slice through a session for {args.minutes:g} minutes, both sources, "
+          f"translation off ...", flush=True)
+    result = measure(args.minutes * 60, settings, maker, read_wav_16k(wav), out=lambda line: print(line, flush=True))
+    found = verdicts(result.timer, result.cpu_percent, result.memory_mb, result.seconds / 60)
+    lines = {source: sum(d.source == source for d in result.timer.finals) for source in (PC_AUDIO, MICROPHONE)}
+    print(f"\nCPU: {cpu_name()}, {os.cpu_count()} logical processors; {threads} recognition threads; "
+          f"{lines[PC_AUDIO]} PC audio lines, {lines[MICROPHONE]} microphone lines, "
+          f"{result.echoes_dropped} echoes dropped.")
+    for name, delays in (("Partial", result.timer.partials), ("Final", result.timer.finals)):
+        print(f"{name} delay by ten minutes (90th percentile): "
+              + ", ".join(f"{w['from_minute']}-{w['from_minute'] + 10} min {w['p90']:.2f} s" for w in windows(delays)))
+    print(report_text(found))
+    record = {"minutes": round(result.seconds / 60, 2), "cpu": cpu_name(), "logical_processors": os.cpu_count(),
+              "threads": threads, "lines": lines, "echoes_dropped": result.echoes_dropped,
+              "partial": summary(result.timer.partials, PARTIAL_TARGET),
+              "final": summary(result.timer.finals, FINAL_TARGET),
+              "partial_windows": windows(result.timer.partials), "final_windows": windows(result.timer.finals),
+              "notices": result.timer.notices, "cpu_percent": round(result.cpu_percent, 1),
+              "memory_mb": round(result.memory_mb), "verdicts": [asdict(v) for v in found]}
+    saved = data_root() / "pc-test" / f"pipeline-timing-{time.strftime('%Y-%m-%d_%H-%M-%S')}.json"
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    saved.write_text(json.dumps(record, indent=1), encoding="utf-8")
+    print(f"Saved (numbers only): {saved}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
