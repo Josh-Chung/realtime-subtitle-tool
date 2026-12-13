@@ -11,7 +11,8 @@ different talks. No device is opened and nothing is played or recorded.
 Translation is off unless --translate is given: then the Settings
 Contract's provider translates each final with its kept key, as the app
 does, and the characters count toward the month's usage; only final text
-is sent, as in the app (B1).
+is sent, as in the app (B1). Step 3 measures its delay targets with
+translation on, so a run without it says so.
 
 What it reads from the UI queue, as the window reads it, timed as Step 3
 says (tools/spoken_times.py reads the model's own word times):
@@ -19,21 +20,26 @@ says (tools/spoken_times.py reads the model's own word times):
   or a line -- minus when it was spoken: its latest timestamp from the
   model. A Chinese character and an English word or number are one word;
 - a final delay: when a line shows, minus when its last word was spoken --
-  for a piece cut from an engine line's final, the engine line's last word;
-  its target is the line-closing silence plus 1.0 s;
+  for a piece cut from an engine line's final, the engine line's last word --
+  judged against the limit of what closed it: 2.5 s for a piece cut as the
+  text streams in (at a sentence end, a comma past 30 or the 40 fallback)
+  and for an engine line the length limit closed; the line-closing silence
+  plus 1.2 s for one the silence closed. A piece cut from an engine line's
+  final takes the engine line's limit (tools/spoken_times.py tells them
+  apart). All lines share one 90% share, and each kind's count and 90th
+  percentile are reported beside it;
 - a translation delay: when a line's translation shows, minus when the line
   itself showed; a line given up untranslated counts against the target.
 The first two add the window's whole 40 ms timer, the worst case for the
 screen; a translation and its line wait on the same timer, so it cancels.
-Each line is tagged by its last mark -- a sentence end, a comma (a long
-sentence cut), or none (closed by a pause or the 20 s limit, mid-thought)
--- and the tag is kept, never the text. After the run, one pass of the
+Each line's kind is kept, never its text. After the run, one pass of the
 slice through a fresh engine, unpaced, is scored as the PC test scores it.
 
 --line-closing-silence sets the silence after speech that closes a line
 (sherpa-onnx's rule 2) for this run only; without it, the run uses the
 Settings Contract's, as the app does (row 19). The value in force is read
-back from the loaded model.
+back from the loaded model, as is the engine's length limit; both are
+recorded with the chunk size.
 The session's clock starts a few milliseconds before this tool's, so each
 delay reads that much low.
 
@@ -47,7 +53,13 @@ grows. Load is the process's CPU time over the run as a share of all cores
 (Task Manager's way) and its peak working set; this tool's own feeding and
 its copy of the slice count too, so both read a little high.
 
-Only numbers are kept, printed and saved, never what was said (B1).
+While the session runs, tools/process_load.py reads every program's CPU
+use every 5 s. If a stream falls behind, the busiest programs while it was
+behind are printed beside it: the record Step 3 asks for before a session
+is set aside for another program's load.
+
+Only numbers and program names are kept, printed and saved, never what was
+said (B1).
 
 Run from the repository root, with the app closed and the PC plugged in:
     .venv/Scripts/python tools/measure_pipeline.py --minutes 60
@@ -75,32 +87,31 @@ from realtime_subtitles.pctest.runner import TestItem, run_candidate
 from realtime_subtitles.pctest.speed import cpu_percent, peak_memory_bytes
 from realtime_subtitles.pctest.test_set import SLICE_WAV, read_wav_16k, slice_dir, slice_reference
 from realtime_subtitles.pipeline.coordinator import PENDING, TRANSLATED, Line
-from realtime_subtitles.pipeline.sentence_lines import COMMAS, ENDS
 from realtime_subtitles.pipeline.session import Session, StreamPlan
-from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, STOPPED, StreamNotice
+from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, FALLING_BEHIND, STOPPED, StreamNotice
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import EngineMaker
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import TranslationNotice, Translator
 from realtime_subtitles.ui.qt_bridge import UI_PUMP_MS
-from spoken_times import SpokenTimes, TimedEngine, TokenTap
+from process_load import ProcessLoad
+from spoken_times import (COMMA_PAST_30, FALLBACK_40, LENGTH_LIMIT, SENTENCE_END, SILENCE, STREAMED, UNMATCHED,
+                          SpokenTimes, TimedEngine, TokenTap)
 
 PLAYED_RATE = 48_000  # a common device format: the app converts it to 16 kHz, as it would a real device's
 CHANNELS = 2
 PACKET_SECONDS = 0.01  # a device hands out audio in packets about this long
 SCREEN_SECONDS = UI_PUMP_MS / 1000  # the window takes from the UI queue this often: the worst case is added
 
-# The Step 3 table (phase-2-execution.md, restated 2026-12-13)
-PARTIAL_TARGET = 1.0  # s: each word on screen after it is spoken
-FINAL_AFTER_SILENCE = 1.0  # s: the final line on screen within the line-closing silence plus this, after its last word
+# The Step 3 table (phase-2-execution.md, restated 2026-12-14)
+PARTIAL_TARGET = 1.2  # s: each word on screen after it is spoken
+STREAMED_LIMIT = 2.5  # s: a final line cut as the text streams in, or closed at the length limit, after its last word
+AFTER_SILENCE = 1.2  # s: a final line the silence closed, within the line-closing silence plus this
 TRANSLATION_TARGET = 1.5  # s: the translation line after its final line shows (free provider, normal network)
 ENDURANCE_MINUTES = 60  # both streams, with no growing backlog
 CPU_TARGET = 50.0  # % of all cores, on average
 MEMORY_TARGET_MB = 1.5 * 1024  # 1.5 GB
-
-# How a line ends: its last mark, as the app's line cutting reads marks (English . , ; : end a text too)
-SENTENCE_END, COMMA, NO_MARK = "sentence end", "comma", "no mark"
 
 # How this tool judges them (its docstring says why)
 SHARE_REQUIRED = 0.9
@@ -158,22 +169,35 @@ class Delay:
     source: str
     arrived: float  # seconds into the run
     seconds: float  # from the word spoken, or a translation's line shown, to the screen
-    ending: str = ""  # a line's: SENTENCE_END, COMMA or NO_MARK
+    closed_by: str = ""  # a final line's: what closed it (tools/spoken_times.py)
 
 
-def ending_of(text: str) -> str:
-    """How a line ends, by its last mark."""
-    last = text.rstrip()[-1:]
-    if last and last in ENDS + ".":
-        return SENTENCE_END
-    if last and last in COMMAS + ",;:":
-        return COMMA
-    return NO_MARK
+def final_limit(closed_by: str, line_closing_silence: float) -> float:
+    """A final line's limit, by what closed it (Step 3): waiting for a pause is a setting, not a delay, so the
+    silence is added to the limit of the lines it closed. A line not matched gets the stricter of the two."""
+    after_silence = line_closing_silence + AFTER_SILENCE
+    if closed_by in STREAMED or closed_by == LENGTH_LIMIT:
+        return STREAMED_LIMIT
+    if closed_by == SILENCE:
+        return after_silence
+    return min(STREAMED_LIMIT, after_silence)
 
 
-def final_target(line_closing_silence: float) -> float:
-    """The final-line target: waiting for the pause is a setting, so only the delay after it counts (Step 3)."""
-    return line_closing_silence + FINAL_AFTER_SILENCE
+def method_note(translation_on: bool) -> str:
+    return "" if translation_on else "Translation was off: Step 3 measures its delay targets with translation on."
+
+
+def behind_stretches(notices: list[tuple[float, str, str]], run_end: float) -> list[tuple[str, float, float]]:
+    """Each stretch a stream was falling behind (RE7): from its notice to catching up, or to the end of the run."""
+    open_at: dict[str, float] = {}
+    stretches = []
+    for at, source, kind in notices:
+        if kind == FALLING_BEHIND:
+            open_at.setdefault(source, at)
+        elif kind == CAUGHT_UP and source in open_at:
+            stretches.append((source, open_at.pop(source), at))
+    stretches += [(source, at, run_end) for source, at in open_at.items()]
+    return sorted(stretches, key=lambda stretch: stretch[1])
 
 
 class Timer:
@@ -202,8 +226,8 @@ class Timer:
             if item.number not in self._shown:  # a line comes again when its translation arrives
                 self._shown[item.number] = now
                 self._words(final.source, final.end, now)  # words no partial showed first
-                spoken = self.spoken.line_spoken(final.source, final.end)
-                self.finals.append(Delay(final.source, now, now - spoken + SCREEN_SECONDS, ending_of(final.text)))
+                spoken, closed_by = self.spoken.line(final.source, final.end)
+                self.finals.append(Delay(final.source, now, now - spoken + SCREEN_SECONDS, closed_by))
             if item.status == PENDING:
                 if item.number not in self._pending:
                     self._pending.add(item.number)
@@ -211,8 +235,7 @@ class Timer:
             elif item.number in self._pending:  # its translation, or its giving up
                 self._pending.discard(item.number)
                 if item.status == TRANSLATED:
-                    self.translations.append(
-                        Delay(final.source, now, now - self._shown[item.number], ending_of(final.text)))
+                    self.translations.append(Delay(final.source, now, now - self._shown[item.number]))
                 else:
                     self.not_translated += 1
         elif isinstance(item, RecognitionEvent) and item.kind == PARTIAL:
@@ -224,19 +247,27 @@ class Timer:
             self.partials.append(Delay(source, now, now - spoken + SCREEN_SECONDS))
 
 
-def summary(delays: list[Delay], target: float) -> dict:
-    """The median, the 90th percentile, the worst, and the share within the target."""
+def summary(delays: list[Delay], target) -> dict:
+    """The median, the 90th percentile, the worst, and the share within the target: one number for every delay,
+    or a function giving each delay its own limit."""
     values = np.array([d.seconds for d in delays])
     if not values.size:
         return {"count": 0, "median": None, "p90": None, "worst": None, "within": 0.0}
+    limits = np.array([target(d) if callable(target) else target for d in delays])
     return {"count": int(values.size), "median": float(np.median(values)), "p90": float(np.percentile(values, 90)),
-            "worst": float(values.max()), "within": float(np.mean(values <= target))}
+            "worst": float(values.max()), "within": float(np.mean(values <= limits))}
 
 
-def by_ending(delays: list[Delay], target: float) -> dict[str, dict]:
-    """The summary of the lines of each ending."""
-    return {ending: summary([d for d in delays if d.ending == ending], target)
-            for ending in (SENTENCE_END, COMMA, NO_MARK) if any(d.ending == ending for d in delays)}
+def final_limits(line_closing_silence: float):
+    """Each final line's own limit, as summary() takes it."""
+    return lambda d: final_limit(d.closed_by, line_closing_silence)
+
+
+def by_closing(delays: list[Delay], line_closing_silence: float) -> dict[str, dict]:
+    """The summary of the lines each kind of closing closed, each against its own limit."""
+    kinds = (SENTENCE_END, COMMA_PAST_30, FALLBACK_40, LENGTH_LIMIT, SILENCE, UNMATCHED)
+    return {kind: summary([d for d in delays if d.closed_by == kind], final_limits(line_closing_silence))
+            for kind in kinds if any(d.closed_by == kind for d in delays)}
 
 
 def windows(delays: list[Delay], seconds: float = WINDOW_SECONDS) -> list[dict]:
@@ -255,12 +286,12 @@ class Verdict:
     detail: str
 
 
-def _delay_verdict(name: str, delays: list[Delay], target: float, what: str) -> Verdict:
+def _delay_verdict(name: str, delays: list[Delay], target, what: str, within: str = "") -> Verdict:
     s = summary(delays, target)
     if not s["count"]:
         return Verdict(name, False, f"{what}: nothing was timed")
     return Verdict(name, s["within"] >= SHARE_REQUIRED,
-                   f"{what}: {s['within']:.0%} within {target:g} s (needs {SHARE_REQUIRED:.0%}); median "
+                   f"{what}: {s['within']:.0%} within {within or f'{target:g} s'} (needs {SHARE_REQUIRED:.0%}); median "
                    f"{s['median']:.2f} s, 90th percentile {s['p90']:.2f} s, worst {s['worst']:.2f} s; {s['count']} timed")
 
 
@@ -296,8 +327,10 @@ def verdicts(timer: Timer, cpu: float, memory_mb: float, minutes: float, line_cl
     """Each Step 3 target this tool can measure, judged."""
     return [
         _delay_verdict("partial", timer.partials, PARTIAL_TARGET, "each word on screen after it is spoken"),
-        _delay_verdict("final", timer.finals, final_target(line_closing_silence),
-                       "final line on screen after its last word"),
+        _delay_verdict("final", timer.finals, final_limits(line_closing_silence),
+                       "final line on screen after its last word",
+                       f"its limit ({STREAMED_LIMIT:g} s cut as it streamed in or at the length limit, "
+                       f"{line_closing_silence + AFTER_SILENCE:g} s after the silence)"),
         _translation(timer),
         _endurance(timer, minutes),
         Verdict("cpu", cpu <= CPU_TARGET, f"average CPU {cpu:.1f}% of all cores (target at most {CPU_TARGET:g}%)"),
@@ -323,11 +356,12 @@ class Result:
 
 def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, out=print,
             clock=time.monotonic, provider=None, usage: Usage | None = None,
-            spoken: SpokenTimes | None = None) -> Result:
+            spoken: SpokenTimes | None = None, load: ProcessLoad | None = None) -> Result:
     """Play the recording through a session for seconds, both sources; make_engine(source) gives each its engine.
 
     spoken is where the engines note when each word and line was spoken (TimedEngine). With a provider, a
-    translator translates each final, as the app's live session does, counting usage."""
+    translator translates each final, as the app's live session does, counting usage. load, if given, samples
+    every program's CPU use on the run's clock while the session runs."""
     recordings = {PC_AUDIO: LoopedRecording(samples),
                   MICROPHONE: LoopedRecording(samples, samples.size / RECOGNIZER_RATE / 2)}
 
@@ -347,11 +381,13 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
                       mute_microphone=settings["echo_guard"]["mute_microphone_while_pc_plays"],
                       one_sentence=settings["lines"]["one_sentence_per_line"])
     timer = Timer(spoken)
-    target = final_target(settings["recognition"]["line_closing_silence"])
+    target = final_limits(settings["recognition"]["line_closing_silence"])
     if translator is not None:
         translator.start()
     session.start()
     started, cpu_started = clock(), time.process_time()
+    if load is not None:
+        load.start(clock, started)
     progress_at = PROGRESS_SECONDS
     try:
         while (now := clock() - started) < seconds:
@@ -370,6 +406,8 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
         finally:
             if translator is not None:
                 translator.stop()
+            if load is not None:
+                load.stop()
     wall = clock() - started
     return Result(timer, wall, cpu_percent(time.process_time() - cpu_started, wall, os.cpu_count() or 1),
                   peak_memory_bytes() / 2**20, session.echoes_dropped)
@@ -413,52 +451,70 @@ def main(argv=None) -> int:
     asked = args.line_closing_silence
     asked = settings["recognition"]["line_closing_silence"] if asked is None else asked
     maker = EngineMaker(spec.key, threads, asked)
-    silence = round(maker.recognizer.config.endpoint_config.rule2.min_trailing_silence, 3)  # what is in force
+    endpoints = maker.recognizer.config.endpoint_config  # what is in force
+    silence = round(endpoints.rule2.min_trailing_silence, 3)
+    length_limit = round(endpoints.rule3.min_utterance_length, 3)
     settings["recognition"]["line_closing_silence"] = silence
     one_sentence = settings["lines"]["one_sentence_per_line"]
-    print(f"A line closes after {silence:g} s of silence after speech; one sentence per line "
-          f"{'on' if one_sentence else 'off'}.", flush=True)
+    print(f"A line closes after {silence:g} s of silence after speech, or at {length_limit:g} s at most; "
+          f"{CHUNK_SECONDS * 1000:.0f} ms chunks; one sentence per line {'on' if one_sentence else 'off'}.", flush=True)
     print(f"Playing the public test slice through a session for {args.minutes:g} minutes, both sources, "
           f"translation {'on' if provider else 'off'} ...", flush=True)
     samples = read_wav_16k(wav)
-    tap, spoken = TokenTap(maker.recognizer), SpokenTimes()
+    tap, spoken, load = TokenTap(maker.recognizer), SpokenTimes(), ProcessLoad()
     maker.recognizer = tap  # the model's word times, read as each step decodes (tools/spoken_times.py)
-    result = measure(args.minutes * 60, settings, lambda source: TimedEngine(maker(source), source, tap, spoken,
-                                                                             one_sentence),
-                     samples, out=lambda line: print(line, flush=True), provider=provider, usage=usage, spoken=spoken)
+    result = measure(args.minutes * 60, settings,
+                     lambda source: TimedEngine(maker(source), source, tap, spoken, one_sentence, length_limit),
+                     samples, out=lambda line: print(line, flush=True), provider=provider, usage=usage, spoken=spoken,
+                     load=load)
     billed = usage.counts(provider.name)["characters"] - billed_before if provider else 0
     print("Scoring one pass of the slice ...", flush=True)
     error_rate = slice_error_rate(maker, samples, slice_reference(slice_dir()))
     found = verdicts(result.timer, result.cpu_percent, result.memory_mb, result.seconds / 60, silence)
-    target = final_target(silence)
     lines = {source: sum(d.source == source for d in result.timer.finals) for source in (PC_AUDIO, MICROPHONE)}
+    kinds = by_closing(result.timer.finals, silence)
+    behind = [{"source": source, "from": round(start, 1), "to": round(end, 1),
+               "busiest": load.busiest_during(start, end)}
+              for source, start, end in behind_stretches(result.timer.notices, result.seconds)]
     print(f"\nCPU: {cpu_name()}, {os.cpu_count()} logical processors; {threads} recognition threads; "
           f"{lines[PC_AUDIO]} PC audio lines, {lines[MICROPHONE]} microphone lines, "
           f"{result.echoes_dropped} echoes dropped.")
     for name, delays in (("Partial", result.timer.partials), ("Final", result.timer.finals)):
         print(f"{name} delay by ten minutes (90th percentile): "
               + ", ".join(f"{w['from_minute']}-{w['from_minute'] + 10} min {w['p90']:.2f} s" for w in windows(delays)))
-    print("Final delay by how the line ends:")
-    for ending, s in by_ending(result.timer.finals, target).items():
-        print(f"  {ending}: {s['count']} lines ({s['count'] / len(result.timer.finals):.0%}), {s['within']:.0%} "
-              f"within {target:g} s; median {s['median']:.2f} s, 90th percentile {s['p90']:.2f} s, worst {s['worst']:.2f} s")
+    print("Final lines by what closed them, each against its own limit:")
+    for kind, s in kinds.items():
+        print(f"  {kind}: {s['count']} lines ({s['count'] / len(result.timer.finals):.0%}), {s['within']:.0%} within "
+              f"{final_limit(kind, silence):g} s; median {s['median']:.2f} s, 90th percentile {s['p90']:.2f} s, "
+              f"worst {s['worst']:.2f} s")
+    for stretch in behind:
+        print(f"Falling behind: {stretch['source']} from {stretch['from'] / 60:.1f} to {stretch['to'] / 60:.1f} min; "
+              "busiest programs then: "
+              + (", ".join(f"{name} {share:g}%" for name, share in stretch["busiest"]) or "none recorded"))
     print(f"Mixed error rate on one pass of the slice: {error_rate:.1%}")
     if provider:
         print(f"Translation: {result.timer.sent} lines sent, {billed} characters billed; notices: "
               + (", ".join(kind for _, kind in result.timer.translation_notices) or "none"))
+    if note := method_note(provider is not None):
+        print(note)
     print(report_text(found))
     record = {"minutes": round(result.seconds / 60, 2), "cpu": cpu_name(), "logical_processors": os.cpu_count(),
-              "threads": threads, "line_closing_silence": silence, "one_sentence_per_line": one_sentence,
-              "targets": {"partial": PARTIAL_TARGET, "final": target, "translation": TRANSLATION_TARGET},
-              "lines": lines, "final_by_ending": by_ending(result.timer.finals, target), "slice_error_rate": round(error_rate, 4), "echoes_dropped": result.echoes_dropped,
+              "threads": threads, "chunk_seconds": CHUNK_SECONDS, "line_closing_silence": silence,
+              "length_limit": length_limit, "one_sentence_per_line": one_sentence, "translation_on": bool(provider),
+              "targets": {"partial": PARTIAL_TARGET, "translation": TRANSLATION_TARGET,
+                          "final": {"streamed_or_length_limit": STREAMED_LIMIT,
+                                    "silence": round(silence + AFTER_SILENCE, 3)}},
+              "lines": lines, "final_by_closing": kinds, "slice_error_rate": round(error_rate, 4),
+              "echoes_dropped": result.echoes_dropped,
               "partial": summary(result.timer.partials, PARTIAL_TARGET),
-              "final": summary(result.timer.finals, target),
+              "final": summary(result.timer.finals, final_limits(silence)),
               "partial_windows": windows(result.timer.partials), "final_windows": windows(result.timer.finals),
-              "notices": result.timer.notices,
+              "notices": result.timer.notices, "falling_behind": behind, "process_load": load.samples,
               "translation": summary(result.timer.translations, TRANSLATION_TARGET) if provider else None,
               "translation_sent": result.timer.sent, "not_translated": result.timer.not_translated,
-              "characters_billed": billed, "translation_notices": [k for _, k in result.timer.translation_notices], "cpu_percent": round(result.cpu_percent, 1),
-              "memory_mb": round(result.memory_mb), "verdicts": [asdict(v) for v in found]}
+              "characters_billed": billed, "translation_notices": [k for _, k in result.timer.translation_notices],
+              "cpu_percent": round(result.cpu_percent, 1), "memory_mb": round(result.memory_mb),
+              "verdicts": [asdict(v) for v in found]}
     saved = data_root() / "pc-test" / f"pipeline-timing-{time.strftime('%Y-%m-%d_%H-%M-%S')}.json"
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_text(json.dumps(record, indent=1), encoding="utf-8")

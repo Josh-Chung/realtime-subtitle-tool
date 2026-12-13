@@ -9,11 +9,12 @@ import measure_pipeline as mp
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, TRANSLATED, Line
-from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
+from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, FALLING_BEHIND, LISTENING, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.provider import ProviderReply
 from realtime_subtitles.translation.translator import TranslationNotice
-from spoken_times import SpokenTimes
+from spoken_times import (COMMA_PAST_30, FALLBACK_40, LENGTH_LIMIT, SENTENCE_END, SILENCE, UNMATCHED,
+                          SpokenTimes)
 
 SLICE = np.arange(10, dtype=np.float32)  # ten 16 kHz samples, each valued by its place
 
@@ -30,8 +31,8 @@ def event(kind, end, source=PC_AUDIO):
     return RecognitionEvent(kind, "words", source, 0.0, end, "en")
 
 
-def delay(arrived, seconds, source=PC_AUDIO):
-    return mp.Delay(source, arrived, seconds)
+def delay(arrived, seconds, source=PC_AUDIO, closed_by=""):
+    return mp.Delay(source, arrived, seconds, closed_by)
 
 
 # --- what it plays ---------------------------------------------------------------------
@@ -103,7 +104,7 @@ def test_each_source_is_timed_on_its_own():
 
 def test_each_line_is_timed_once_from_its_last_word_even_when_its_translation_comes_later():
     spoken = SpokenTimes()
-    spoken.add_line(MICROPHONE, 3.0, 2.6)  # its last word was spoken at 2.6 s; the line's end time is 3.0 s
+    spoken.add_line(MICROPHONE, 3.0, 2.6, SILENCE)  # its last word was spoken at 2.6 s; the line's end is 3.0 s
     timer = mp.Timer(spoken)
     line = Line(1, event(FINAL, 3.0, MICROPHONE))
     timer.take(line, now=3.8)
@@ -146,26 +147,29 @@ def test_stream_notices_are_kept_with_their_time():
     assert timer.notices == [(7.0, PC_AUDIO, FALLING_BEHIND)]
 
 
-@pytest.mark.parametrize("text, ending", [
-    ("We met today.", mp.SENTENCE_END), ("你好吗？", mp.SENTENCE_END),
-    ("and on the left,", mp.COMMA), ("我们讨论了，", mp.COMMA),
-    ("and then we", mp.NO_MARK),  # closed by a pause, or the 20 s limit, mid-thought
-])
-def test_each_line_is_tagged_by_how_it_ends(text, ending):
-    timer = mp.Timer()
-    timer.take(Line(1, RecognitionEvent(FINAL, text, PC_AUDIO, 0.0, 1.0, "en")), now=1.5)
-    assert timer.finals[0].ending == ending
+def test_each_line_carries_what_closed_it_and_one_not_matched_says_so():
+    spoken = SpokenTimes()
+    spoken.add_line(PC_AUDIO, 1.0, 0.9, LENGTH_LIMIT)
+    timer = mp.Timer(spoken)
+    timer.take(Line(1, event(FINAL, 1.0)), now=1.5)
+    timer.take(Line(2, event(FINAL, 3.0)), now=3.5)
+    assert [d.closed_by for d in timer.finals] == [LENGTH_LIMIT, UNMATCHED]
 
 
 def test_a_timing_never_holds_what_was_said():
-    assert {field.name for field in fields(mp.Delay)} == {"source", "arrived", "seconds", "ending"}
+    assert {field.name for field in fields(mp.Delay)} == {"source", "arrived", "seconds", "closed_by"}
 
 
-def test_the_lines_are_summed_up_by_how_they_end():
-    lines = [mp.Delay(PC_AUDIO, 1.0, 0.5, mp.SENTENCE_END)] * 3 + [mp.Delay(PC_AUDIO, 2.0, 1.8, mp.NO_MARK)]
-    found = mp.by_ending(lines, target=1.0)
-    assert {ending: (s["count"], s["within"]) for ending, s in found.items()} == {
-        mp.SENTENCE_END: (3, 1.0), mp.NO_MARK: (1, 0.0)}
+def test_the_lines_are_summed_up_by_what_closed_them_each_against_its_own_limit():
+    lines = [delay(1.0, 2.45, closed_by=SENTENCE_END)] * 3 + [delay(2.0, 2.45, closed_by=SILENCE)]
+    found = mp.by_closing(lines, line_closing_silence=1.2)
+    assert {kind: (s["count"], s["within"]) for kind, s in found.items()} == {SENTENCE_END: (3, 1.0), SILENCE: (1, 0.0)}
+
+
+def test_falling_behind_runs_from_its_notice_to_catching_up_or_the_end_of_the_run():
+    notices = [(0.0, PC_AUDIO, LISTENING), (318.0, MICROPHONE, FALLING_BEHIND), (321.5, MICROPHONE, CAUGHT_UP),
+               (367.0, PC_AUDIO, FALLING_BEHIND)]
+    assert mp.behind_stretches(notices, run_end=600.0) == [(MICROPHONE, 318.0, 321.5), (PC_AUDIO, 367.0, 600.0)]
 
 
 # --- how it judges ---------------------------------------------------------------------
@@ -199,8 +203,8 @@ def test_every_target_passes_on_good_numbers():
 
 
 @pytest.mark.parametrize("change, failing", [
-    ({"partials": [delay(i, 0.5) for i in range(8)] + [delay(8, 1.2), delay(9, 1.3)]}, "partial"),  # 80% within
-    ({"finals": [delay(i, 2.3) for i in range(10)]}, "final"),  # past the 1.2 s silence plus 1.0 s
+    ({"partials": [delay(i, 0.5) for i in range(8)] + [delay(8, 1.3), delay(9, 1.4)]}, "partial"),  # 80% within
+    ({"finals": [delay(i, 2.45, closed_by=SILENCE) for i in range(10)]}, "final"),  # past the 1.2 s silence plus 1.2 s
     ({"notices": [(1800.0, PC_AUDIO, FALLING_BEHIND)]}, "endurance"),
     ({"partials": [delay(m * 60.0, 0.3 if m < 50 else 0.7) for m in range(60)]}, "endurance"),  # its delay grew
     ({"translations": [delay(i, 1.0) for i in range(8)] + [delay(8, 1.6), delay(9, 3.1)]}, "translation"),
@@ -214,10 +218,26 @@ def test_each_target_fails_on_its_own_numbers(change, failing):
     assert all(v.passed for name, v in verdicts.items() if name != failing)
 
 
-def test_the_final_line_target_is_the_line_closing_silence_plus_one_second():
-    assert mp.final_target(1.2) == pytest.approx(2.2)
-    assert judged(finals=[delay(i, 2.1) for i in range(10)])["final"].passed  # within 2.2 s
-    assert "within 2.2 s" in judged()["final"].detail
+def test_the_partial_target_is_1_2_seconds():
+    assert judged(partials=[delay(i, 1.15) for i in range(10)])["partial"].passed
+    assert "within 1.2 s" in judged()["partial"].detail
+
+
+def test_each_final_line_is_judged_against_the_limit_of_what_closed_it():
+    assert [mp.final_limit(kind, 1.2) for kind in (SENTENCE_END, COMMA_PAST_30, FALLBACK_40, LENGTH_LIMIT)] == [2.5] * 4
+    assert mp.final_limit(SILENCE, 1.2) == pytest.approx(2.4)
+    assert mp.final_limit(SILENCE, 1.0) == pytest.approx(2.2)  # the silence is added to its own lines' limit only
+    assert mp.final_limit(UNMATCHED, 1.2) == pytest.approx(2.4)  # not matched: the stricter of the two
+    assert judged(finals=[delay(i, 2.45, closed_by=SENTENCE_END) for i in range(10)])["final"].passed
+    assert not judged(finals=[delay(i, 2.45, closed_by=SILENCE) for i in range(10)])["final"].passed
+    mixed = [delay(i, 2.3, closed_by=SILENCE) for i in range(9)] + [delay(9, 2.45, closed_by=LENGTH_LIMIT)]
+    assert judged(finals=mixed)["final"].passed  # one share across every kind
+    assert "2.5 s" in judged()["final"].detail and "2.4 s" in judged()["final"].detail
+
+
+def test_a_run_with_translation_off_says_step_3_measures_with_it_on():
+    assert "translation on" in mp.method_note(translation_on=False)
+    assert mp.method_note(translation_on=True) == ""
 
 
 def test_a_run_shorter_than_an_hour_never_passes_the_endurance_target():
@@ -271,7 +291,7 @@ class Noted:
         for e in events:
             self.spoken.add_words(e.source, [e.end])
             if e.kind == FINAL:
-                self.spoken.add_line(e.source, e.end, e.end)
+                self.spoken.add_line(e.source, e.end, e.end, SILENCE)
         return events
 
     def finish(self):
