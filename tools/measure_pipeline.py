@@ -16,6 +16,14 @@ What it reads from the UI queue, as the window reads it:
 - a final delay: when a line arrives, minus the end of its last word -- the
   moment the speaker paused;
 each plus the window's whole 40 ms timer, the worst case for the screen.
+Each line is tagged by its last mark -- a sentence end, a comma (a long
+sentence cut), or none (closed by a pause or the 20 s limit, mid-thought)
+-- and the tag is kept, never the text. After the run, one pass of the
+slice through a fresh engine, unpaced, is scored as the PC test scores it.
+
+--trailing-silence sets the silence after speech that closes a line
+(sherpa-onnx's rule 2) for this run only; the app keeps sherpa-onnx's
+default. The value in force is read back from the loaded model.
 The session's clock starts a few milliseconds before this tool's, so each
 delay reads that much low.
 
@@ -52,13 +60,15 @@ from realtime_subtitles.audio.convert import RECOGNIZER_RATE
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice
 from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.pctest.runner import TestItem, run_candidate
 from realtime_subtitles.pctest.speed import cpu_percent, peak_memory_bytes
-from realtime_subtitles.pctest.test_set import SLICE_WAV, read_wav_16k, slice_dir
+from realtime_subtitles.pctest.test_set import SLICE_WAV, read_wav_16k, slice_dir, slice_reference
 from realtime_subtitles.pipeline.coordinator import Line
+from realtime_subtitles.pipeline.sentence_lines import COMMAS, ENDS
 from realtime_subtitles.pipeline.session import Session, StreamPlan
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, STOPPED, StreamNotice
 from realtime_subtitles.recognition import models
-from realtime_subtitles.recognition.engine import MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.recognition.engine import CHUNK_SECONDS, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import EngineMaker
 from realtime_subtitles.ui.qt_bridge import UI_PUMP_MS
 
@@ -73,6 +83,9 @@ FINAL_TARGET = 1.0  # s: the final line on screen after the speaker pauses
 ENDURANCE_MINUTES = 60  # both streams, with no growing backlog
 CPU_TARGET = 50.0  # % of all cores, on average
 MEMORY_TARGET_MB = 1.5 * 1024  # 1.5 GB
+
+# How a line ends: its last mark, as the app's line cutting reads marks (English . , ; : end a text too)
+SENTENCE_END, COMMA, NO_MARK = "sentence end", "comma", "no mark"
 
 # How this tool judges them (its docstring says why)
 SHARE_REQUIRED = 0.9
@@ -130,6 +143,17 @@ class Delay:
     source: str
     arrived: float  # seconds into the run
     seconds: float  # from the word, or the pause, to the screen
+    ending: str = ""  # a line's: SENTENCE_END, COMMA or NO_MARK
+
+
+def ending_of(text: str) -> str:
+    """How a line ends, by its last mark."""
+    last = text.rstrip()[-1:]
+    if last and last in ENDS + ".":
+        return SENTENCE_END
+    if last and last in COMMAS + ",;:":
+        return COMMA
+    return NO_MARK
 
 
 class Timer:
@@ -150,7 +174,7 @@ class Timer:
             if item.number not in self._lines:  # a line comes again when its translation arrives
                 self._lines.add(item.number)
                 final = item.final
-                self.finals.append(Delay(final.source, now, now - final.end + SCREEN_SECONDS))
+                self.finals.append(Delay(final.source, now, now - final.end + SCREEN_SECONDS, ending_of(final.text)))
                 self._newest[final.source] = max(self._newest.get(final.source, final.end), final.end)
         elif isinstance(item, RecognitionEvent) and item.kind == PARTIAL:
             if item.end > self._newest.get(item.source, float("-inf")):  # a new word showed
@@ -165,6 +189,12 @@ def summary(delays: list[Delay], target: float) -> dict:
         return {"count": 0, "median": None, "p90": None, "worst": None, "within": 0.0}
     return {"count": int(values.size), "median": float(np.median(values)), "p90": float(np.percentile(values, 90)),
             "worst": float(values.max()), "within": float(np.mean(values <= target))}
+
+
+def by_ending(delays: list[Delay], target: float) -> dict[str, dict]:
+    """The summary of the lines of each ending."""
+    return {ending: summary([d for d in delays if d.ending == ending], target)
+            for ending in (SENTENCE_END, COMMA, NO_MARK) if any(d.ending == ending for d in delays)}
 
 
 def windows(delays: list[Delay], seconds: float = WINDOW_SECONDS) -> list[dict]:
@@ -271,9 +301,18 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
                   peak_memory_bytes() / 2**20, session.echoes_dropped)
 
 
+def slice_error_rate(make_engine, samples: np.ndarray, reference: str) -> float:
+    """One pass of the slice through a fresh engine, unpaced, scored as the PC test scores it."""
+    item = TestItem("slice", samples, reference)
+    result = run_candidate({PC_AUDIO: make_engine(PC_AUDIO)}, {PC_AUDIO: [item]}, 0.0, CHUNK_SECONDS, paced=False)
+    return result.scores[item.name].rate
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Time the live pipeline against the Step 3 performance targets.")
     parser.add_argument("--minutes", type=float, default=ENDURANCE_MINUTES, help="how long to run (default 60)")
+    parser.add_argument("--trailing-silence", type=float, metavar="SECONDS",
+                        help="the silence after speech that closes a line, for this run (default: sherpa-onnx's)")
     args = parser.parse_args(argv)
     settings = load_defaults()
     spec = models.load_model_spec()
@@ -286,10 +325,15 @@ def main(argv=None) -> int:
         return 1
     threads = settings["recognition"]["threads"]
     print(f"Loading {spec.name} with {threads} threads ...", flush=True)
-    maker = EngineMaker(spec.key, threads)
+    maker = EngineMaker(spec.key, threads, args.trailing_silence)
+    silence = round(maker.recognizer.config.endpoint_config.rule2.min_trailing_silence, 3)  # what is in force
+    print(f"A line closes after {silence:g} s of silence after speech.", flush=True)
     print(f"Playing the public test slice through a session for {args.minutes:g} minutes, both sources, "
           f"translation off ...", flush=True)
-    result = measure(args.minutes * 60, settings, maker, read_wav_16k(wav), out=lambda line: print(line, flush=True))
+    samples = read_wav_16k(wav)
+    result = measure(args.minutes * 60, settings, maker, samples, out=lambda line: print(line, flush=True))
+    print("Scoring one pass of the slice ...", flush=True)
+    error_rate = slice_error_rate(maker, samples, slice_reference(slice_dir()))
     found = verdicts(result.timer, result.cpu_percent, result.memory_mb, result.seconds / 60)
     lines = {source: sum(d.source == source for d in result.timer.finals) for source in (PC_AUDIO, MICROPHONE)}
     print(f"\nCPU: {cpu_name()}, {os.cpu_count()} logical processors; {threads} recognition threads; "
@@ -298,9 +342,15 @@ def main(argv=None) -> int:
     for name, delays in (("Partial", result.timer.partials), ("Final", result.timer.finals)):
         print(f"{name} delay by ten minutes (90th percentile): "
               + ", ".join(f"{w['from_minute']}-{w['from_minute'] + 10} min {w['p90']:.2f} s" for w in windows(delays)))
+    print("Final delay by how the line ends:")
+    for ending, s in by_ending(result.timer.finals, FINAL_TARGET).items():
+        print(f"  {ending}: {s['count']} lines ({s['count'] / len(result.timer.finals):.0%}), {s['within']:.0%} "
+              f"within 1 s; median {s['median']:.2f} s, 90th percentile {s['p90']:.2f} s, worst {s['worst']:.2f} s")
+    print(f"Mixed error rate on one pass of the slice: {error_rate:.1%}")
     print(report_text(found))
     record = {"minutes": round(result.seconds / 60, 2), "cpu": cpu_name(), "logical_processors": os.cpu_count(),
-              "threads": threads, "lines": lines, "echoes_dropped": result.echoes_dropped,
+              "threads": threads, "trailing_silence": silence, "lines": lines,
+              "final_by_ending": by_ending(result.timer.finals, FINAL_TARGET), "slice_error_rate": round(error_rate, 4), "echoes_dropped": result.echoes_dropped,
               "partial": summary(result.timer.partials, PARTIAL_TARGET),
               "final": summary(result.timer.finals, FINAL_TARGET),
               "partial_windows": windows(result.timer.partials), "final_windows": windows(result.timer.finals),

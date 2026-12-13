@@ -94,8 +94,26 @@ def test_stream_notices_are_kept_with_their_time():
     assert timer.notices == [(7.0, PC_AUDIO, FALLING_BEHIND)]
 
 
+@pytest.mark.parametrize("text, ending", [
+    ("We met today.", mp.SENTENCE_END), ("你好吗？", mp.SENTENCE_END),
+    ("and on the left,", mp.COMMA), ("我们讨论了，", mp.COMMA),
+    ("and then we", mp.NO_MARK),  # closed by a pause, or the 20 s limit, mid-thought
+])
+def test_each_line_is_tagged_by_how_it_ends(text, ending):
+    timer = mp.Timer()
+    timer.take(Line(1, RecognitionEvent(FINAL, text, PC_AUDIO, 0.0, 1.0, "en")), now=1.5)
+    assert timer.finals[0].ending == ending
+
+
 def test_a_timing_never_holds_what_was_said():
-    assert {field.name for field in fields(mp.Delay)} == {"source", "arrived", "seconds"}
+    assert {field.name for field in fields(mp.Delay)} == {"source", "arrived", "seconds", "ending"}
+
+
+def test_the_lines_are_summed_up_by_how_they_end():
+    lines = [mp.Delay(PC_AUDIO, 1.0, 0.5, mp.SENTENCE_END)] * 3 + [mp.Delay(PC_AUDIO, 2.0, 1.8, mp.NO_MARK)]
+    found = mp.by_ending(lines, target=1.0)
+    assert {ending: (s["count"], s["within"]) for ending, s in found.items()} == {
+        mp.SENTENCE_END: (3, 1.0), mp.NO_MARK: (1, 0.0)}
 
 
 # --- how it judges ---------------------------------------------------------------------
@@ -167,6 +185,27 @@ class WordEngine:
 
     def finish(self):
         return []
+
+
+class SayOnce:
+    """Writes one line of text as soon as it hears anything, then nothing more."""
+
+    def __init__(self, source, text="hello world"):
+        self.source, self.text, self.said = source, text, False
+
+    def accept(self, samples):
+        if self.said:
+            return []
+        self.said = True
+        return [RecognitionEvent(FINAL, self.text, self.source, 0.0, 0.5, "en")]
+
+    def finish(self):
+        return []
+
+
+def test_accuracy_is_one_pass_of_the_slice_scored_against_its_reference():
+    rate = mp.slice_error_rate(SayOnce, np.zeros(16000, np.float32), "hello world again")
+    assert rate == pytest.approx(1 / 3)  # one of three words missed
 
 
 def test_a_short_run_through_the_real_session_times_both_sources():
