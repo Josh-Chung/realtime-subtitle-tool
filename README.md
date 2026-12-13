@@ -104,8 +104,10 @@ with a human owner making the decisions.
 - **Licenses** -- [`docs/third-party-licenses.md`](docs/third-party-licenses.md)
   records every library, model and tool with its license, before it is added.
 - **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
-  with the alternatives considered, and lessons learned; errors already fixed
-  move to [`MEMORY-archive.md`](MEMORY-archive.md).
+  with the alternatives considered, and lessons learned; what a session
+  rarely needs (decisions about one finished area, the milestones' gate
+  evidence, errors already fixed) moves to
+  [`MEMORY-archive.md`](MEMORY-archive.md).
 
 ## Development setup
 

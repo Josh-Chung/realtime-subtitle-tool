@@ -52,4 +52,4 @@ Read these points before answering questions about the project:
 - [Installer](packaging/realtime_subtitles.iss): The per-user Inno Setup installer, built by `packaging/make_installer.py`: no admin rights, a Start menu entry, and an uninstaller that removes the program, models and test slice and keeps the save folder, settings and Test my PC's results
 - [Third-party notices](packaging/notices.py): Builds `THIRD-PARTY-NOTICES.txt` for every build from the license record, the installed packages, Qt's attribution files and the license texts pinned in [`licenses.toml`](packaging/licenses.toml)
 - [Project memory](MEMORY.md): Facts, confirmed decisions with the alternatives considered, errors, and operational rules
-- [Project memory archive](MEMORY-archive.md): Error rows already fixed or guarded, and earlier cleanup log lines, moved out of the project memory
+- [Project memory archive](MEMORY-archive.md): Rows a session rarely needs, moved out of the project memory: decisions about one area once it is built and tested (listed by area in the project memory), finished milestones' gate evidence, errors already fixed or guarded, and earlier cleanup log lines
