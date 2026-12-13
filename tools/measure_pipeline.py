@@ -13,22 +13,27 @@ Contract's provider translates each final with its kept key, as the app
 does, and the characters count toward the month's usage; only final text
 is sent, as in the app (B1).
 
-What it reads from the UI queue, as the window reads it:
-- a partial delay: when a new word's partial arrives, minus when that word
-  was played (the time of its last token);
-- a final delay: when a line arrives, minus the end of its last word -- the
-  moment the speaker paused;
-- a translation delay: when a line's translation arrives, minus the same
-  moment; a line given up untranslated counts against the target;
-each plus the window's whole 40 ms timer, the worst case for the screen.
+What it reads from the UI queue, as the window reads it, timed as Step 3
+says (tools/spoken_times.py reads the model's own word times):
+- a partial delay for each word, once, when it first shows -- in a partial
+  or a line -- minus when it was spoken: its latest timestamp from the
+  model. A Chinese character and an English word or number are one word;
+- a final delay: when a line shows, minus when its last word was spoken --
+  for a piece cut from an engine line's final, the engine line's last word;
+  its target is the line-closing silence plus 1.0 s;
+- a translation delay: when a line's translation shows, minus when the line
+  itself showed; a line given up untranslated counts against the target.
+The first two add the window's whole 40 ms timer, the worst case for the
+screen; a translation and its line wait on the same timer, so it cancels.
 Each line is tagged by its last mark -- a sentence end, a comma (a long
 sentence cut), or none (closed by a pause or the 20 s limit, mid-thought)
 -- and the tag is kept, never the text. After the run, one pass of the
 slice through a fresh engine, unpaced, is scored as the PC test scores it.
 
 --line-closing-silence sets the silence after speech that closes a line
-(sherpa-onnx's rule 2) for this run only; the app keeps sherpa-onnx's
-default. The value in force is read back from the loaded model.
+(sherpa-onnx's rule 2) for this run only; without it, the run uses the
+Settings Contract's, as the app does (row 19). The value in force is read
+back from the loaded model.
 The session's clock starts a few milliseconds before this tool's, so each
 delay reads that much low.
 
@@ -79,16 +84,17 @@ from realtime_subtitles.recognition.sherpa_engine import EngineMaker
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import TranslationNotice, Translator
 from realtime_subtitles.ui.qt_bridge import UI_PUMP_MS
+from spoken_times import SpokenTimes, TimedEngine, TokenTap
 
 PLAYED_RATE = 48_000  # a common device format: the app converts it to 16 kHz, as it would a real device's
 CHANNELS = 2
 PACKET_SECONDS = 0.01  # a device hands out audio in packets about this long
 SCREEN_SECONDS = UI_PUMP_MS / 1000  # the window takes from the UI queue this often: the worst case is added
 
-# The Step 3 table (phase-2-execution.md)
-PARTIAL_TARGET = 1.0  # s: partial text on screen after the word is spoken
-FINAL_TARGET = 1.0  # s: the final line on screen after the speaker pauses
-TRANSLATION_TARGET = 2.5  # s: the translation line after the sentence ends (free provider, normal network)
+# The Step 3 table (phase-2-execution.md, restated 2026-12-13)
+PARTIAL_TARGET = 1.0  # s: each word on screen after it is spoken
+FINAL_AFTER_SILENCE = 1.0  # s: the final line on screen within the line-closing silence plus this, after its last word
+TRANSLATION_TARGET = 1.5  # s: the translation line after its final line shows (free provider, normal network)
 ENDURANCE_MINUTES = 60  # both streams, with no growing backlog
 CPU_TARGET = 50.0  # % of all cores, on average
 MEMORY_TARGET_MB = 1.5 * 1024  # 1.5 GB
@@ -151,7 +157,7 @@ class Delay:
 
     source: str
     arrived: float  # seconds into the run
-    seconds: float  # from the word, or the pause, to the screen
+    seconds: float  # from the word spoken, or a translation's line shown, to the screen
     ending: str = ""  # a line's: SENTENCE_END, COMMA or NO_MARK
 
 
@@ -165,10 +171,16 @@ def ending_of(text: str) -> str:
     return NO_MARK
 
 
+def final_target(line_closing_silence: float) -> float:
+    """The final-line target: waiting for the pause is a setting, so only the delay after it counts (Step 3)."""
+    return line_closing_silence + FINAL_AFTER_SILENCE
+
+
 class Timer:
     """Reads the UI queue as the window does, and times each new word and each line."""
 
-    def __init__(self):
+    def __init__(self, spoken: SpokenTimes | None = None):
+        self.spoken = spoken or SpokenTimes()  # when each word and each line was spoken (TimedEngine notes them)
         self.partials: list[Delay] = []
         self.finals: list[Delay] = []
         self.translations: list[Delay] = []
@@ -177,8 +189,7 @@ class Timer:
         self.notices: list[tuple[float, str, str]] = []  # (seconds into the run, source, kind)
         self.translation_notices: list[tuple[float, str]] = []  # (seconds into the run, kind)
         self._pending: set[int] = set()  # line numbers waiting for their translation
-        self._newest: dict[str, float] = {}  # per source: the end of the newest word seen
-        self._lines: set[int] = set()
+        self._shown: dict[int, float] = {}  # line number: when it showed
 
     def take(self, item, now: float) -> None:
         """One item from the UI queue, which arrived now (seconds into the run)."""
@@ -188,10 +199,11 @@ class Timer:
             self.translation_notices.append((now, item.kind))
         elif isinstance(item, Line):
             final = item.final
-            if item.number not in self._lines:  # a line comes again when its translation arrives
-                self._lines.add(item.number)
-                self.finals.append(Delay(final.source, now, now - final.end + SCREEN_SECONDS, ending_of(final.text)))
-                self._newest[final.source] = max(self._newest.get(final.source, final.end), final.end)
+            if item.number not in self._shown:  # a line comes again when its translation arrives
+                self._shown[item.number] = now
+                self._words(final.source, final.end, now)  # words no partial showed first
+                spoken = self.spoken.line_spoken(final.source, final.end)
+                self.finals.append(Delay(final.source, now, now - spoken + SCREEN_SECONDS, ending_of(final.text)))
             if item.status == PENDING:
                 if item.number not in self._pending:
                     self._pending.add(item.number)
@@ -200,13 +212,16 @@ class Timer:
                 self._pending.discard(item.number)
                 if item.status == TRANSLATED:
                     self.translations.append(
-                        Delay(final.source, now, now - final.end + SCREEN_SECONDS, ending_of(final.text)))
+                        Delay(final.source, now, now - self._shown[item.number], ending_of(final.text)))
                 else:
                     self.not_translated += 1
         elif isinstance(item, RecognitionEvent) and item.kind == PARTIAL:
-            if item.end > self._newest.get(item.source, float("-inf")):  # a new word showed
-                self._newest[item.source] = item.end
-                self.partials.append(Delay(item.source, now, now - item.end + SCREEN_SECONDS))
+            self._words(item.source, item.end, now)
+
+    def _words(self, source: str, end: float, now: float) -> None:
+        """Times each word that an event ending at end shows for the first time."""
+        for spoken in self.spoken.shown(source, end):
+            self.partials.append(Delay(source, now, now - spoken + SCREEN_SECONDS))
 
 
 def summary(delays: list[Delay], target: float) -> dict:
@@ -250,7 +265,7 @@ def _delay_verdict(name: str, delays: list[Delay], target: float, what: str) -> 
 
 
 def _translation(timer: Timer) -> Verdict:
-    what = "translation line on screen after the sentence ends"
+    what = "translation line on screen after its final line"
     if not timer.sent:
         return Verdict("translation", None, f"{what}: translation was off")
     resolved = len(timer.translations) + timer.not_translated
@@ -277,11 +292,12 @@ def _endurance(timer: Timer, minutes: float) -> Verdict:
                    f"(allowed +{GROWTH_ALLOWED:.2f} s)")
 
 
-def verdicts(timer: Timer, cpu: float, memory_mb: float, minutes: float) -> list[Verdict]:
+def verdicts(timer: Timer, cpu: float, memory_mb: float, minutes: float, line_closing_silence: float) -> list[Verdict]:
     """Each Step 3 target this tool can measure, judged."""
     return [
-        _delay_verdict("partial", timer.partials, PARTIAL_TARGET, "partial text on screen after the word"),
-        _delay_verdict("final", timer.finals, FINAL_TARGET, "final line on screen after the pause"),
+        _delay_verdict("partial", timer.partials, PARTIAL_TARGET, "each word on screen after it is spoken"),
+        _delay_verdict("final", timer.finals, final_target(line_closing_silence),
+                       "final line on screen after its last word"),
         _translation(timer),
         _endurance(timer, minutes),
         Verdict("cpu", cpu <= CPU_TARGET, f"average CPU {cpu:.1f}% of all cores (target at most {CPU_TARGET:g}%)"),
@@ -306,10 +322,12 @@ class Result:
 
 
 def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, out=print,
-            clock=time.monotonic, provider=None, usage: Usage | None = None) -> Result:
+            clock=time.monotonic, provider=None, usage: Usage | None = None,
+            spoken: SpokenTimes | None = None) -> Result:
     """Play the recording through a session for seconds, both sources; make_engine(source) gives each its engine.
 
-    With a provider, a translator translates each final, as the app's live session does, counting usage."""
+    spoken is where the engines note when each word and line was spoken (TimedEngine). With a provider, a
+    translator translates each final, as the app's live session does, counting usage."""
     recordings = {PC_AUDIO: LoopedRecording(samples),
                   MICROPHONE: LoopedRecording(samples, samples.size / RECOGNIZER_RATE / 2)}
 
@@ -328,7 +346,8 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
                       clean_up=settings["cleanup"]["repeats_and_fillers"],
                       mute_microphone=settings["echo_guard"]["mute_microphone_while_pc_plays"],
                       one_sentence=settings["lines"]["one_sentence_per_line"])
-    timer = Timer()
+    timer = Timer(spoken)
+    target = final_target(settings["recognition"]["line_closing_silence"])
     if translator is not None:
         translator.start()
     session.start()
@@ -342,7 +361,7 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
                 pass
             if now >= progress_at:
                 progress_at += PROGRESS_SECONDS
-                partials, finals = summary(timer.partials, PARTIAL_TARGET), summary(timer.finals, FINAL_TARGET)
+                partials, finals = summary(timer.partials, PARTIAL_TARGET), summary(timer.finals, target)
                 out(f"  {now / 60:.0f} of {seconds / 60:.0f} min: {partials['count']} words timed, 90th percentile "
                     f"{partials['p90'] or 0:.2f} s; {finals['count']} lines, 90th percentile {finals['p90'] or 0:.2f} s")
     finally:
@@ -367,7 +386,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Time the live pipeline against the Step 3 performance targets.")
     parser.add_argument("--minutes", type=float, default=ENDURANCE_MINUTES, help="how long to run (default 60)")
     parser.add_argument("--line-closing-silence", type=float, metavar="SECONDS",
-                        help="the silence after speech that closes a line, for this run (default: sherpa-onnx's)")
+                        help="the silence after speech that closes a line, for this run (default: the app's)")
     parser.add_argument("--translate", action="store_true",
                         help="translate with the Settings Contract's provider and its kept key (counts toward usage)")
     args = parser.parse_args(argv)
@@ -391,18 +410,27 @@ def main(argv=None) -> int:
         print(f"Translating with {provider.label}, its key read from Windows Credential Manager.", flush=True)
     threads = settings["recognition"]["threads"]
     print(f"Loading {spec.name} with {threads} threads ...", flush=True)
-    maker = EngineMaker(spec.key, threads, args.line_closing_silence)
+    asked = args.line_closing_silence
+    asked = settings["recognition"]["line_closing_silence"] if asked is None else asked
+    maker = EngineMaker(spec.key, threads, asked)
     silence = round(maker.recognizer.config.endpoint_config.rule2.min_trailing_silence, 3)  # what is in force
-    print(f"A line closes after {silence:g} s of silence after speech.", flush=True)
+    settings["recognition"]["line_closing_silence"] = silence
+    one_sentence = settings["lines"]["one_sentence_per_line"]
+    print(f"A line closes after {silence:g} s of silence after speech; one sentence per line "
+          f"{'on' if one_sentence else 'off'}.", flush=True)
     print(f"Playing the public test slice through a session for {args.minutes:g} minutes, both sources, "
           f"translation {'on' if provider else 'off'} ...", flush=True)
     samples = read_wav_16k(wav)
-    result = measure(args.minutes * 60, settings, maker, samples, out=lambda line: print(line, flush=True),
-                     provider=provider, usage=usage)
+    tap, spoken = TokenTap(maker.recognizer), SpokenTimes()
+    maker.recognizer = tap  # the model's word times, read as each step decodes (tools/spoken_times.py)
+    result = measure(args.minutes * 60, settings, lambda source: TimedEngine(maker(source), source, tap, spoken,
+                                                                             one_sentence),
+                     samples, out=lambda line: print(line, flush=True), provider=provider, usage=usage, spoken=spoken)
     billed = usage.counts(provider.name)["characters"] - billed_before if provider else 0
     print("Scoring one pass of the slice ...", flush=True)
     error_rate = slice_error_rate(maker, samples, slice_reference(slice_dir()))
-    found = verdicts(result.timer, result.cpu_percent, result.memory_mb, result.seconds / 60)
+    found = verdicts(result.timer, result.cpu_percent, result.memory_mb, result.seconds / 60, silence)
+    target = final_target(silence)
     lines = {source: sum(d.source == source for d in result.timer.finals) for source in (PC_AUDIO, MICROPHONE)}
     print(f"\nCPU: {cpu_name()}, {os.cpu_count()} logical processors; {threads} recognition threads; "
           f"{lines[PC_AUDIO]} PC audio lines, {lines[MICROPHONE]} microphone lines, "
@@ -411,19 +439,20 @@ def main(argv=None) -> int:
         print(f"{name} delay by ten minutes (90th percentile): "
               + ", ".join(f"{w['from_minute']}-{w['from_minute'] + 10} min {w['p90']:.2f} s" for w in windows(delays)))
     print("Final delay by how the line ends:")
-    for ending, s in by_ending(result.timer.finals, FINAL_TARGET).items():
+    for ending, s in by_ending(result.timer.finals, target).items():
         print(f"  {ending}: {s['count']} lines ({s['count'] / len(result.timer.finals):.0%}), {s['within']:.0%} "
-              f"within 1 s; median {s['median']:.2f} s, 90th percentile {s['p90']:.2f} s, worst {s['worst']:.2f} s")
+              f"within {target:g} s; median {s['median']:.2f} s, 90th percentile {s['p90']:.2f} s, worst {s['worst']:.2f} s")
     print(f"Mixed error rate on one pass of the slice: {error_rate:.1%}")
     if provider:
         print(f"Translation: {result.timer.sent} lines sent, {billed} characters billed; notices: "
               + (", ".join(kind for _, kind in result.timer.translation_notices) or "none"))
     print(report_text(found))
     record = {"minutes": round(result.seconds / 60, 2), "cpu": cpu_name(), "logical_processors": os.cpu_count(),
-              "threads": threads, "line_closing_silence": silence, "lines": lines,
-              "final_by_ending": by_ending(result.timer.finals, FINAL_TARGET), "slice_error_rate": round(error_rate, 4), "echoes_dropped": result.echoes_dropped,
+              "threads": threads, "line_closing_silence": silence, "one_sentence_per_line": one_sentence,
+              "targets": {"partial": PARTIAL_TARGET, "final": target, "translation": TRANSLATION_TARGET},
+              "lines": lines, "final_by_ending": by_ending(result.timer.finals, target), "slice_error_rate": round(error_rate, 4), "echoes_dropped": result.echoes_dropped,
               "partial": summary(result.timer.partials, PARTIAL_TARGET),
-              "final": summary(result.timer.finals, FINAL_TARGET),
+              "final": summary(result.timer.finals, target),
               "partial_windows": windows(result.timer.partials), "final_windows": windows(result.timer.finals),
               "notices": result.timer.notices,
               "translation": summary(result.timer.translations, TRANSLATION_TARGET) if provider else None,

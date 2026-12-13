@@ -3,8 +3,9 @@
 The recognizer closes a final only at a pause or after 20 s of speech, so a
 line from a video can hold five sentences. SentenceLines wraps any engine and
 closes a line at each sentence end the moment it shows in the running text,
-and cuts a sentence wider than LIMIT at its last comma that fits. Each piece
-is a final: translated, echo-checked and saved on its own.
+and at each comma whose part before it is wider than EARLY_COMMA; a sentence
+still wider than LIMIT is cut at its last comma that fits. Each piece is a
+final: translated, echo-checked and saved on its own.
 
 The recognizer and its pause rules are untouched, so the PC test still
 holds. Pieces close early only while the engine's text keeps what was
@@ -29,6 +30,7 @@ import numpy as np
 from realtime_subtitles.recognition.engine import FINAL, Engine, RecognitionEvent
 
 LIMIT = 40  # about two lines in the window: 40 Chinese characters or 20 English words
+EARLY_COMMA = 30  # a comma cuts at once when the part before it is wider than this (Josh, 2026-12-14)
 ENDS = "。？！?!"  # each ends a sentence at once; an English "." only before a space
 COMMAS = "，、；："  # each is a place to cut a long sentence; English , ; : only before a space
 CJK = re.compile(r"[㐀-鿿豈-﫿]")
@@ -80,12 +82,18 @@ def cut_points(text: str) -> list[int]:
                 start = end
             i, stuck = end, False
             continue
+        at_comma = text[i] in COMMAS or (text[i] in ",;:" and _before_space(text, i))
+        if at_comma and w[i + 1] - w[start] > EARLY_COMMA:  # long enough already: cut here at once
+            cuts.append(i + 1)
+            start, stuck = i + 1, False
+            i += 1
+            continue
         if not stuck and w[i + 1] - w[start] > LIMIT:
             comma = next((k for k in range(i - 1, start - 1, -1)
                           if (text[k] in COMMAS or (text[k] in ",;:" and _before_space(text, k)))
                           and 0 < w[k + 1] - w[start] <= LIMIT), None)
             if comma is None:
-                stuck = True  # no comma fits now, and none can later: the sentence stays whole
+                stuck = True  # no comma fits now, and none can later: whole until its end or its next comma
             else:
                 cuts.append(comma + 1)
                 start = comma + 1

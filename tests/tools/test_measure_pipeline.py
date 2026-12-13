@@ -13,6 +13,7 @@ from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNoti
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.provider import ProviderReply
 from realtime_subtitles.translation.translator import TranslationNotice
+from spoken_times import SpokenTimes
 
 SLICE = np.arange(10, dtype=np.float32)  # ten 16 kHz samples, each valued by its place
 
@@ -67,37 +68,63 @@ def test_a_recording_stream_hands_out_whole_packets_only_once_a_device_would_hav
 
 # --- what it times ---------------------------------------------------------------------
 
-def test_a_partial_is_timed_only_when_a_new_word_shows():
-    timer = mp.Timer()
-    timer.take(event(PARTIAL, 1.0), now=1.5)
+def shown_after(timer):
+    return [round(d.seconds - mp.SCREEN_SECONDS, 3) for d in timer.partials]
+
+
+def test_each_word_is_timed_once_from_when_it_was_spoken_when_it_first_shows():
+    spoken = SpokenTimes()
+    spoken.add_words(PC_AUDIO, [0.6, 0.9, 1.0, 1.6])
+    timer = mp.Timer(spoken)
+    timer.take(event(PARTIAL, 1.0), now=1.5)  # three words show at once: each from its own time
     timer.take(event(PARTIAL, 1.0), now=1.9)  # the same words again: nothing new to time
     timer.take(event(PARTIAL, 1.6), now=2.0)
-    assert [round(d.seconds - mp.SCREEN_SECONDS, 3) for d in timer.partials] == [0.5, 0.4]
+    assert shown_after(timer) == [0.9, 0.6, 0.5, 0.4]
+
+
+def test_a_word_no_partial_showed_is_timed_when_its_line_shows():
+    spoken = SpokenTimes()
+    spoken.add_words(PC_AUDIO, [0.6, 1.0])
+    timer = mp.Timer(spoken)
+    timer.take(event(PARTIAL, 0.6), now=1.0)
+    timer.take(Line(1, event(FINAL, 1.0)), now=1.8)  # partials dropped while the stream fell behind, say
+    assert shown_after(timer) == [0.4, 0.8]
 
 
 def test_each_source_is_timed_on_its_own():
-    timer = mp.Timer()
+    spoken = SpokenTimes()
+    spoken.add_words(PC_AUDIO, [2.0])
+    spoken.add_words(MICROPHONE, [1.0])
+    timer = mp.Timer(spoken)
     timer.take(event(PARTIAL, 2.0, PC_AUDIO), now=2.3)
     timer.take(event(PARTIAL, 1.0, MICROPHONE), now=2.4)  # earlier than PC audio's word, yet new for the microphone
     assert [d.source for d in timer.partials] == [PC_AUDIO, MICROPHONE]
 
 
 def test_each_line_is_timed_once_from_its_last_word_even_when_its_translation_comes_later():
-    timer = mp.Timer()
+    spoken = SpokenTimes()
+    spoken.add_line(MICROPHONE, 3.0, 2.6)  # its last word was spoken at 2.6 s; the line's end time is 3.0 s
+    timer = mp.Timer(spoken)
     line = Line(1, event(FINAL, 3.0, MICROPHONE))
     timer.take(line, now=3.8)
     timer.take(replace(line, translation="译文", status=TRANSLATED), now=5.0)
-    assert [(d.source, round(d.seconds - mp.SCREEN_SECONDS, 3)) for d in timer.finals] == [(MICROPHONE, 0.8)]
+    assert [(d.source, round(d.seconds - mp.SCREEN_SECONDS, 3)) for d in timer.finals] == [(MICROPHONE, 1.2)]
 
 
-def test_a_translation_is_timed_from_the_end_of_its_line_s_last_word():
+def test_a_line_whose_last_word_is_not_known_counts_from_its_own_end():
+    timer = mp.Timer()
+    timer.take(Line(1, event(FINAL, 3.0)), now=3.8)
+    assert round(timer.finals[0].seconds - mp.SCREEN_SECONDS, 3) == 0.8
+
+
+def test_a_translation_is_timed_from_when_its_final_line_showed():
     timer = mp.Timer()
     line = Line(1, event(FINAL, 3.0))
     timer.take(line, now=3.8)
     timer.take(replace(line, translation="译文", status=TRANSLATED), now=4.9)
     timer.take(replace(Line(2, event(FINAL, 5.0)), status=PENDING), now=5.9)
     timer.take(replace(Line(2, event(FINAL, 5.0)), status=NOT_TRANSLATED), now=15.9)  # given up (TR8)
-    assert [round(d.seconds - mp.SCREEN_SECONDS, 3) for d in timer.translations] == [1.9]
+    assert [round(d.seconds, 3) for d in timer.translations] == [1.1]  # the same window timer shows both
     assert (timer.sent, timer.not_translated) == (2, 1)
 
 
@@ -163,7 +190,7 @@ def judged(partials=None, finals=None, notices=(), cpu=20.0, memory_mb=900.0, mi
     timer.not_translated = not_translated
     timer.sent = len(timer.translations) + not_translated
     timer.notices = list(notices)
-    return {v.name: v for v in mp.verdicts(timer, cpu, memory_mb, minutes)}
+    return {v.name: v for v in mp.verdicts(timer, cpu, memory_mb, minutes, line_closing_silence=1.2)}
 
 
 def test_every_target_passes_on_good_numbers():
@@ -173,10 +200,10 @@ def test_every_target_passes_on_good_numbers():
 
 @pytest.mark.parametrize("change, failing", [
     ({"partials": [delay(i, 0.5) for i in range(8)] + [delay(8, 1.2), delay(9, 1.3)]}, "partial"),  # 80% within
-    ({"finals": [delay(i, 1.3) for i in range(10)]}, "final"),
+    ({"finals": [delay(i, 2.3) for i in range(10)]}, "final"),  # past the 1.2 s silence plus 1.0 s
     ({"notices": [(1800.0, PC_AUDIO, FALLING_BEHIND)]}, "endurance"),
     ({"partials": [delay(m * 60.0, 0.3 if m < 50 else 0.7) for m in range(60)]}, "endurance"),  # its delay grew
-    ({"translations": [delay(i, 2.0) for i in range(8)] + [delay(8, 2.7), delay(9, 3.1)]}, "translation"),
+    ({"translations": [delay(i, 1.0) for i in range(8)] + [delay(8, 1.6), delay(9, 3.1)]}, "translation"),
     ({"translations": [delay(i, 1.0) for i in range(8)], "not_translated": 2}, "translation"),  # all fast, 2 of 10 lost
     ({"cpu": 55.0}, "cpu"),
     ({"memory_mb": 1600.0}, "memory"),
@@ -185,6 +212,12 @@ def test_each_target_fails_on_its_own_numbers(change, failing):
     verdicts = judged(**change)
     assert verdicts[failing].passed is False
     assert all(v.passed for name, v in verdicts.items() if name != failing)
+
+
+def test_the_final_line_target_is_the_line_closing_silence_plus_one_second():
+    assert mp.final_target(1.2) == pytest.approx(2.2)
+    assert judged(finals=[delay(i, 2.1) for i in range(10)])["final"].passed  # within 2.2 s
+    assert "within 2.2 s" in judged()["final"].detail
 
 
 def test_a_run_shorter_than_an_hour_never_passes_the_endurance_target():
@@ -227,6 +260,30 @@ class WordEngine:
         return []
 
 
+class Noted:
+    """Notes each new word at its event's end, and each line's last word at the line's end, as TimedEngine would."""
+
+    def __init__(self, engine, spoken):
+        self.engine, self.spoken = engine, spoken
+
+    def accept(self, samples):
+        events = self.engine.accept(samples)
+        for e in events:
+            self.spoken.add_words(e.source, [e.end])
+            if e.kind == FINAL:
+                self.spoken.add_line(e.source, e.end, e.end)
+        return events
+
+    def finish(self):
+        return self.engine.finish()
+
+
+def noted_run(seconds, provider=None):
+    spoken = SpokenTimes()
+    return mp.measure(seconds, load_defaults(), lambda source: Noted(WordEngine(source), spoken),
+                      np.zeros(16000, np.float32), out=lambda line: None, provider=provider, spoken=spoken)
+
+
 class SayOnce:
     """Writes one line of text as soon as it hears anything, then nothing more."""
 
@@ -257,14 +314,13 @@ class InstantProvider:
 
 
 def test_a_short_run_with_a_translator_times_each_source_s_translations():
-    result = mp.measure(2.5, load_defaults(), WordEngine, np.zeros(16000, np.float32), out=lambda line: None,
-                        provider=InstantProvider())
+    result = noted_run(2.5, provider=InstantProvider())
     assert {d.source for d in result.timer.translations} == {PC_AUDIO, MICROPHONE}
     assert result.timer.not_translated == 0 and max(d.seconds for d in result.timer.translations) < 0.5
 
 
 def test_a_short_run_through_the_real_session_times_both_sources():
-    result = mp.measure(2.5, load_defaults(), WordEngine, np.zeros(16000, np.float32), out=lambda line: None)
+    result = noted_run(2.5)
     for source in (PC_AUDIO, MICROPHONE):
         assert any(d.source == source for d in result.timer.partials)
         assert any(d.source == source for d in result.timer.finals)

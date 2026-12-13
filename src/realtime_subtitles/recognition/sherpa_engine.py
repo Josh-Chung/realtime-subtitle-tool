@@ -32,8 +32,9 @@ def load_transducer(spec: ModelSpec, folder: Path, num_threads: int = DEFAULT_TH
     """Load a streaming transducer model; endpoints use sherpa-onnx's default rules.
 
     line_closing_silence, if given, replaces the silence after speech that
-    closes a line (sherpa-onnx's rule 2, 1.2 s by default); the pipeline timing tool
-    sets it to measure other values.
+    closes a line (sherpa-onnx's rule 2, 1.2 s by default); the app gives the
+    Settings Contract's (row 19), and the pipeline timing tool can give
+    another to measure it.
     """
     if spec.kind != "transducer":
         raise ValueError(f"{spec.key} is a {spec.kind} model, not a transducer")
@@ -235,7 +236,8 @@ class EngineMaker:
     """
 
     def __init__(self, key: str, num_threads: int = DEFAULT_THREADS, line_closing_silence: float | None = None):
-        """line_closing_silence: as load_transducer's; None keeps sherpa-onnx's default, as the app does."""
+        """line_closing_silence: as load_transducer's; None keeps sherpa-onnx's default. The app always
+        gives the Settings Contract's (row 19), so a library update cannot change it."""
         self._spec = load_model_spec(key)
         if self._spec.kind != "transducer":
             raise ValueError(f"sharing one model is built for streaming transducers only, not {self._spec.kind}")
