@@ -17,15 +17,16 @@ what was measured, and the change, so it can be weighed on its own.
 | 1 | RE8; the Settings Contract row in `phase-1-discovery.md`; the M3 gate | A comma cuts at once when the part before it is wider than 30 (Josh, 2026-12-14) |
 | 2 | Step 3, partial target | 90% of words within **1.2 s**, not 1.0 s |
 | 3 | Step 3, final-line target | 90% of lines within **2.5 s of the line's last word**, a fixed number, not "the line-closing silence + 1.0 s" |
-| 4 | Step 3, translation target | Measure it first; then either set the number from the result or time the app's own part only |
+| 4 | Step 3, translation target | Keep it as written: measured 92% within 1.5 s (passes) |
 | 5 | Step 3, method | A run that another program slowed down is set aside, recorded, and run again |
 | 6 | TR7 | Say whether "about 600 finals an hour" is per stream |
 
 ## Where the numbers come from
 
-Five 10-minute sessions on 2026-12-13 and 2026-12-14, on Josh's PC (Intel
+Six 10-minute sessions on 2026-12-13 and 2026-12-14, on Josh's PC (Intel
 i7-8550U, 8 logical processors): X-ASR-zh-en, streaming, 480 ms chunks, 2
-recognition threads, one sentence per line on, translation off. The public
+recognition threads, one sentence per line on, translation off except in
+section 4's run. The public
 test slice played through a session on both streams. Tool:
 `tools/measure_pipeline.py`, which times each word from its own latest
 timestamp, as Step 3 now says. Full results: [test_report.md](test_report.md).
@@ -110,9 +111,8 @@ audio. The app did not get slower.
 **Proposal:** 90% of words within **1.2 s**. Today's p90 is 1.09-1.10 s,
 so it passes with about 0.1 s to spare, and a real slowdown still fails:
 in a run that Windows Update slowed down (section 5), p90 rose to 1.94 s.
-With translation on, partials were 0.03-0.08 s slower in the earlier run,
-which still fits under 1.2 s; the translation run (section 4) will confirm
-it.
+With translation on (section 4's run), p90 was 1.10 s and 69% were within
+1.0 s, still under 1.2 s.
 
 ## 3. The final-line target
 
@@ -156,20 +156,20 @@ on the edge.
 **Now:** 90% of translation lines within 1.5 s of their final line
 appearing (free provider, normal network).
 
-**Not yet measured in this form.** The run needs Josh's Microsoft key and
-about 6,800 characters, and is waiting for Josh's go-ahead.
+**Measured 2026-12-14** (10 minutes, Microsoft, the app as merged, at
+about 2:20 at night, UTC+8): **92% within 1.5 s; median 0.34 s, p90
+1.35 s, worst 3.00 s**; 228 lines translated, none lost, 6,775 characters
+billed.
 
-**What is known:** on 2026-12-11, about 1 in 8 requests to Microsoft took
-2-7 s (made-up sentences, `MEMORY.md`). If that still holds, at most about
-88% of lines can arrive within 1.5 s, whatever the app does.
+**Proposal:** keep this target as written. It passes, and it is reckoned
+from the right moment: the final line showing.
 
-**Options, to choose after the run:**
-
-- **a.** Time the app's own part as the target (from the final line
-  showing to the request leaving, and from the reply arriving to the
-  screen), and record Microsoft's reply time beside it without a target.
-  The tool would need to record each request's own trip; it does not yet.
-- **b.** Keep one number, and set it from the measured p90.
+**One caution:** on 2026-12-11, about 1 in 8 requests to Microsoft took
+2-7 s (made-up sentences, `MEMORY.md`). That did not show in this run, but
+it would hold the share to about 88% at most. If a later run misses, the option is to
+target the app's own part (from the final line showing to the request
+leaving, and from the reply arriving to the screen) and record Microsoft's
+reply time beside it.
 
 ## 5. A run another program slowed down
 
