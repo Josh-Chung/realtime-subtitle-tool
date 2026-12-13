@@ -95,3 +95,35 @@ lines closed about 1.5 s sooner at the median, and three more lines were
 cut at a comma. The final-line share moved by one point, within that
 difference: most misses are sentence-end lines, which this rule does not
 touch.
+
+### Experiment: a shorter line-closing silence (2026-12-14)
+
+Josh asked for 1.1 s and 1.0 s against today's 1.2 s, set for the run only
+(`--line-closing-silence`); everything else as above. Each delay is the
+time from a line's last word to the screen, so the rows compare what a
+reader sees; the target moves with the silence.
+
+| | 1.2 s (above) | 1.1 s | 1.0 s |
+|---|---|---|---|
+| All final lines: median, 90th percentile | 1.97 s, 2.27 s | 1.94 s, 2.19 s | 1.87 s, 2.11 s |
+| Lines closed by a pause: count, median | 87, 1.94 s | 99, 1.89 s | 118, 1.81 s |
+| Sentence-end lines: count, median | 128, 1.98 s | 117, 1.95 s | 101, 1.93 s |
+| Comma lines: count, median | 10, 3.73 s | 8, 3.08 s | 6, 2.63 s |
+| Lines that end at a sentence end | 57% | 52% | 45% |
+| Within the target (silence + 1.0 s) | 84% of 2.2 s | 75% of 2.1 s | 75% of 2.0 s |
+| Words within 1.0 s | 71% | 72% | 70% |
+| Mixed error rate, one pass of the slice | 10.2% | 10.2% | 10.2% |
+
+- **A shorter silence saves little:** at 1.0 s, the median line reaches the
+  screen 0.10 s sooner and the 90th percentile 0.16 s sooner. Most lines
+  end at a sentence end and close as the model writes its mark, which does
+  not wait for the silence.
+- **It cuts more lines mid-thought:** the share ending at a sentence end
+  falls from 57% to 45%, and each line closed by a pause is translated
+  without the rest of its sentence.
+- **The target share falls** (84% to 75%), because the target shrinks with
+  the silence while sentence-end lines do not get faster.
+- **A first 1.1 s run was set aside:** Windows Update began downloading 5
+  minutes in, and both streams fell behind for up to 75 s (the app showed
+  its falling-behind mark, then caught up); its worst word took 29.8 s.
+  The rerun above had no falling-behind.
