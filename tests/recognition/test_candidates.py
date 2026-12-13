@@ -134,7 +134,7 @@ def test_the_engine_maker_can_set_the_silence_that_closes_a_line_and_otherwise_k
         return round(maker.recognizer.config.endpoint_config.rule2.min_trailing_silence, 3)
 
     assert rule(EngineMaker("x-asr-zh-en-480ms")) == 1.2  # sherpa-onnx 2.0.4's default: what the app runs
-    assert rule(EngineMaker("x-asr-zh-en-480ms", trailing_silence=0.8)) == 0.8
+    assert rule(EngineMaker("x-asr-zh-en-480ms", line_closing_silence=0.8)) == 0.8
 
 
 @downloaded("zipformer-bilingual-zh-en-2023-02-20", "ct-transformer-punct-zh-en-int8")

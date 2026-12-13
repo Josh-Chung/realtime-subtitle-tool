@@ -254,6 +254,73 @@ def test_a_missing_device_keeps_the_stream_on_the_session_clock():
     assert not np.abs(engine.heard()).any()
 
 
+class GapStream:
+    """A device on the real clock: sound in 10 ms packets as session time passes, none at all from gap[0] to
+    gap[1] seconds in. Through the gap a loopback stream reads empty (nothing plays) and a microphone fails
+    to read (unplugged); a stream opened afterwards gives only what comes after it opened."""
+
+    PACKET = RATE // 100
+
+    def __init__(self, kind, session_start, gap):
+        self.device, self.closed = device(kind, channels=1), False
+        self._start, (self._gap_from, self._gap_to) = session_start, gap
+        self._given = None  # samples of session time already handed on, or passed over in the gap
+        self.resumed = None  # session time of the first sample after the gap, and when it was read
+
+    def read_ready(self) -> np.ndarray:
+        now = time.monotonic() - self._start
+        due = int(now * RATE) // self.PACKET * self.PACKET
+        if self._given is None or self._gap_from <= now < self._gap_to:
+            self._given = due
+            if self._gap_from <= now < self._gap_to and self.device.kind == INPUT:
+                raise OSError(-9999, "Unanticipated host error")  # pulled out while being read
+            return np.zeros(0, np.float32)
+        if due > self._given and now >= self._gap_to and self.resumed is None:
+            self.resumed = (self._given / RATE, now)
+        frames, self._given = np.full(due - self._given, LEVEL, np.float32), max(due, self._given)
+        return frames
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class Unplugged:
+    """Opens a microphone that is pulled out at gap[0] seconds into the session and back at gap[1]."""
+
+    def __init__(self, session_start, gap):
+        self._start, self._gap, self.streams = session_start, gap, []
+
+    def __call__(self):
+        if self._gap[0] <= time.monotonic() - self._start < self._gap[1]:
+            raise DeviceMissing("Test device")
+        self.streams.append(GapStream(INPUT, self._start, self._gap))
+        return self.streams[-1]
+
+
+@pytest.mark.parametrize("source", [PC_AUDIO, MICROPHONE])
+def test_after_a_10_second_gap_the_stream_s_time_at_capture_matches_the_session_s_within_50_ms(source):
+    # PC audio: loopback silence, nothing played. Microphone: unplugged, then plugged back in.
+    started, gap, tap = time.monotonic(), (0.3, 10.3), Tap()
+    if source == PC_AUDIO:
+        stream = GapStream(LOOPBACK, started, gap)
+        streams, opener = [stream], Opener(stream)
+    else:
+        opener = Unplugged(started, gap)
+        streams = opener.streams
+    worker = StreamWorker(source, opener, RecordingEngine(), queue.Queue(), retry_seconds=0.05, tap=tap)
+    worker.start(started)
+    time.sleep(gap[1] + 0.6)
+    worker.stop()
+    resumed = [stream.resumed for stream in streams if stream.resumed is not None]
+    assert resumed, "the sound after the gap was never read"
+    sound_time, read_at = resumed[0]
+    after = [(position, samples) for _, position, samples in tap.pieces if position >= gap[1] * RATE - RATE]
+    position, samples = next((position, samples) for position, samples in after if samples.any())
+    captured_at = (position + int(np.flatnonzero(samples)[0])) / RATE  # the stream's time for that sound
+    assert abs(captured_at - sound_time) < 0.05, f"{captured_at:.3f} s on the stream, {sound_time:.3f} s in the session"
+    assert tap.contiguous_from(0)
+
+
 class SlowEngine(RecordingEngine):
     """Slower than the audio arrives: a partial every chunk, a final every fourth."""
 
@@ -277,6 +344,33 @@ def test_a_slow_recognizer_shows_the_mark_and_drops_partials_until_it_catches_up
     assert any(isinstance(item, RecognitionEvent) and item.kind == FINAL for item in behind)
     notice = items[kinds.index(FALLING_BEHIND)]
     assert notice.message == "Microphone is falling behind"
+
+
+class SlowSentencesEngine(RecordingEngine):
+    """Slower than the audio arrives, and never closes a line itself: each chunk's partial adds a sentence."""
+
+    def accept(self, samples):
+        super().accept(samples)
+        time.sleep(0.02)
+        n = len(self.samples)
+        text = "".join(f"第{i}句。" for i in range(1, n + 1))
+        return [RecognitionEvent(PARTIAL, text, MICROPHONE, 0.0, n * 0.48, "zh")]
+
+
+def test_a_stream_falling_behind_still_cuts_its_lines():
+    out = queue.Queue()
+    chunk = np.full(int(0.48 * RATE), 0.1, np.float32)
+    stream = FakeStream(device(INPUT, 1), [chunk] * 13)  # about 6 s, ready faster than it is decoded
+    run(StreamWorker(MICROPHONE, Opener(stream), SlowSentencesEngine(), out), 1.0)
+    items = drain(out)
+    kinds = [getattr(item, "kind", None) for item in items]
+    assert FALLING_BEHIND in kinds and CAUGHT_UP in kinds
+    behind = [item for item in items[kinds.index(FALLING_BEHIND) + 1 : kinds.index(CAUGHT_UP)]
+              if isinstance(item, RecognitionEvent)]
+    # The engine gives partials only, and those are dropped while behind (RE7): every final here is a cut (RE8)
+    assert behind and all(item.kind == FINAL for item in behind)
+    finals = [item.text for item in items if isinstance(item, RecognitionEvent) and item.kind == FINAL]
+    assert finals == [f"第{i}句。" for i in range(1, len(finals) + 1)]  # one sentence each, none lost or doubled
 
 
 class BrokenEngine(RecordingEngine):

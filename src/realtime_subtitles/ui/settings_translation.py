@@ -20,8 +20,8 @@ from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
 
 from realtime_subtitles.app.translate import translate_test_command, usage_file
 from realtime_subtitles.translation.keys import PROVIDERS, load_key, masked, save_key
-from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_SENTENCE, OUTPUT_TOKENS_PER_SENTENCE, PRESETS, PRICES,
-                                                    SENTENCES_PER_HOUR, hourly_cost, prices_with)
+from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_FINAL, OUTPUT_TOKENS_PER_FINAL, PRESETS, PRICES,
+                                                    FINALS_PER_HOUR, hourly_cost, prices_with)
 from realtime_subtitles.translation.quota import FREE_CHARACTERS, MICROSOFT, WARN_SHARE, Usage
 from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText, measure
 
@@ -35,8 +35,8 @@ REGIONS_NOTE = ("Providers serve different countries and regions. Check your pro
 KEY_NOTE = "Keys are kept in Windows Credential Manager, never in a file."
 CLAUDE_NOTE = " With no key kept, Claude uses the Claude SDK's own sign-in."
 REGION_HELP = "Region: only for a regional Microsoft resource; leave it empty for a Global one."
-COST_NOTE = (f"Estimates assume about {SENTENCES_PER_HOUR} sentences an hour, each about {INPUT_TOKENS_PER_SENTENCE} "
-             f"input and {OUTPUT_TOKENS_PER_SENTENCE} output tokens, at the prices each provider's pricing page "
+COST_NOTE = (f"Estimates assume about {FINALS_PER_HOUR} finished lines an hour, each about {INPUT_TOKENS_PER_FINAL} "
+             f"input and {OUTPUT_TOKENS_PER_FINAL} output tokens, at the prices each provider's pricing page "
              f"listed when this version was built, or your own.")
 NO_KEY = "None kept"
 MAX_PRICE = 10_000.0  # $ per million tokens: far above any listed price, so only a typing slip is refused

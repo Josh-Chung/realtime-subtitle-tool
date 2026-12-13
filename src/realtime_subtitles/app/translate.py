@@ -19,8 +19,8 @@ from realtime_subtitles.infra.paths import settings_root
 from realtime_subtitles.pipeline.stumbles import CHINESE
 from realtime_subtitles.translation.direction import ENGLISH, direction
 from realtime_subtitles.translation.keys import PROVIDERS, load_key
-from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_SENTENCE, OUTPUT_TOKENS_PER_SENTENCE, PRESETS,
-                                                    SENTENCES_PER_HOUR, build_provider, hourly_cost)
+from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_FINAL, OUTPUT_TOKENS_PER_FINAL, PRESETS,
+                                                    FINALS_PER_HOUR, build_provider, hourly_cost)
 from realtime_subtitles.translation.provider import Provider, ProviderError, TranslationRequest
 from realtime_subtitles.translation.quota import FREE_CHARACTERS, MICROSOFT, Usage
 from realtime_subtitles.translation.translator import ATTEMPT_SECONDS
@@ -62,8 +62,8 @@ def _cost(provider: str, model: str) -> str:
     cost = hourly_cost(model)
     if cost is None:
         return f"Cost: no price is known for {model or 'this model'}."
-    return (f"Estimated cost: about ${cost:.3f} an hour, assuming {SENTENCES_PER_HOUR} sentences an hour of "
-            f"about {INPUT_TOKENS_PER_SENTENCE} input and {OUTPUT_TOKENS_PER_SENTENCE} output tokens each.")
+    return (f"Estimated cost: about ${cost:.3f} an hour, assuming {FINALS_PER_HOUR} finished lines an hour of "
+            f"about {INPUT_TOKENS_PER_FINAL} input and {OUTPUT_TOKENS_PER_FINAL} output tokens each.")
 
 
 def translate_test_command(provider: str, model: str = "", region: str = "", base_url: str = "",

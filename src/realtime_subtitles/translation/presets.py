@@ -6,7 +6,7 @@ from the provider's own page on the date shown, never from memory. A preset
 whose source is empty is unverified and ships disabled: build_provider
 refuses it. "Custom" has no preset: the user gives its base URL and model.
 
-The hourly cost estimate assumes about 600 sentences an hour (TR7), each one
+The hourly cost estimate assumes about 600 finals an hour (TR7), each one
 request of about 200 input tokens (the instructions, three context lines and
 the line) and 30 output tokens -- an estimate, checked against the tokens
 the M4 live test reports. Opus 5.5 always thinks a little before it
@@ -21,9 +21,9 @@ from realtime_subtitles.translation.microsoft import ENDPOINT, MicrosoftTranslat
 from realtime_subtitles.translation.openai_compat import DEEPSEEK, GPT, GROK, OpenAICompatibleTranslator
 from realtime_subtitles.translation.provider import Provider
 
-SENTENCES_PER_HOUR = 600
-INPUT_TOKENS_PER_SENTENCE = 200
-OUTPUT_TOKENS_PER_SENTENCE = 30
+FINALS_PER_HOUR = 600
+INPUT_TOKENS_PER_FINAL = 200
+OUTPUT_TOKENS_PER_FINAL = 30
 
 
 class Preset(NamedTuple):
@@ -80,8 +80,8 @@ def hourly_cost(model: str, prices: dict[str, Price] = PRICES) -> float | None:
     price = prices.get(model)
     if price is None:
         return None
-    tokens = SENTENCES_PER_HOUR / 1_000_000
-    return tokens * (INPUT_TOKENS_PER_SENTENCE * price.input + OUTPUT_TOKENS_PER_SENTENCE * price.output)
+    tokens = FINALS_PER_HOUR / 1_000_000
+    return tokens * (INPUT_TOKENS_PER_FINAL * price.input + OUTPUT_TOKENS_PER_FINAL * price.output)
 
 
 OWN_PRICE = "your own price, entered in Settings"
