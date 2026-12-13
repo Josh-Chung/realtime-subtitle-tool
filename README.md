@@ -212,8 +212,9 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
    It plays the public test slice through a real session from stand-in
-   devices, with translation off; results are in
-   [docs/performance-report.md](docs/performance-report.md).
+   devices, with translation off; `--trailing-silence 0.8` tries another
+   silence after speech before a line closes, for that run only. Results
+   are in [docs/performance-report.md](docs/performance-report.md).
 
 7. Run the desktop app (milestone M5): with no command, the subtitle window
    opens with its tray icon. If your data folder is not the default, set

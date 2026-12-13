@@ -6,9 +6,10 @@ This report holds the numbers, the method and its limits; `MEMORY.md` holds
 only the outcome and a link here.
 
 **Status: measured 2026-12-13; one target fails.** Partials, endurance, CPU
-and memory pass. The final line misses its 1.0 s target by design of the
-end-of-sentence rule (below); what to do about it is Josh's decision. The
-translation line is not measured yet: it needs Josh's Microsoft key.
+and memory pass. The final line misses its 1.0 s target, and a shorter
+silence after speech makes it miss by more (below); whether to accept the
+miss is Josh's decision. The translation line is not measured yet: it needs
+Josh's Microsoft key.
 
 ## The PC
 
@@ -73,22 +74,66 @@ CPU 14.9%, 860 MB).
 
 ## Why the final line misses
 
-A line closes in one of two ways. With one sentence per line on (the
-default), a line that ends at a sentence end closes as soon as the model
-writes it. A line that ends only because the speaker stopped waits for the
-model's end-of-sentence rule: sherpa-onnx's default needs **1.2 s of
-silence** after speech (`rule2_min_trailing_silence = 1.2`, read from the
-installed sherpa-onnx 2.0.4 on 2026-12-13), and the app hears audio in
-480 ms chunks, so such a line can never arrive within 1.0 s of the pause.
+The tool tags each line by its last mark (the text itself is never kept).
+At the app's settings, in the 10-minute control run below:
 
-The tool does not record which way each line closed, so this explanation is
-inferred, not measured: 57% of the lines arrived within 1 s, while the
-slowest tenth took 2.02 s or more, up to 2.38 s.
+| How the line ends | Share of lines | Within 1 s | Median | 90th percentile |
+|---|---|---|---|---|
+| A sentence end (。？！?! or an English full stop) | 57% | 66% | 0.92 s | 1.09 s |
+| A comma (a sentence wider than 40, cut) | 4% | 100% | 0.79 s | 0.92 s |
+| No mark | 39% | 18% | 1.94 s | 2.19 s |
 
-What the user sees: the words are already on screen, as a partial, within
-about 1 s; it is the line's closing -- and with it the start of its
-translation -- that comes later. So the translation line's 2.5 s target is
-at risk too.
+- **A sentence end** closes the line as soon as the model writes the mark,
+  and the mark reaches the screen about as late as any word does: a
+  partial's median is 0.79-0.80 s. So even these lines sit right at 1.0 s.
+- **No mark** means the model's end-of-sentence rule closed the line: after a
+  pause, once there has been **1.2 s of silence** after speech
+  (`rule2_min_trailing_silence = 1.2`, sherpa-onnx's default, read from the
+  installed sherpa-onnx 2.0.4 on 2026-12-13), or mid-speech at its 20 s
+  limit on one utterance (rule 3, also its default). Across the runs below,
+  these lines' median sits 0.74-0.85 s above the silence setting. Part of
+  that is the model hearing audio in 480 ms chunks (`CHUNK_SECONDS`, RE2's
+  smallest); how the rest divides was not measured.
+
+What the user sees: the words are on screen as a partial within about 1 s;
+it is the line's closing -- and with it the start of its translation -- that
+comes later. So the translation line's 2.5 s target is at risk too.
+
+## A shorter silence after speech (measured 2026-12-13)
+
+Three 10-minute runs, one after another, with the same audio from the same
+start, set by `--trailing-silence` (the app itself was not changed): 0.8 s,
+1.0 s, and 1.2 s as the control.
+
+| Silence after speech | 0.8 s | 1.0 s | 1.2 s (the app's) |
+|---|---|---|---|
+| Final lines within 1 s | 26% | 35% | 49% |
+| Final: median / 90th percentile / worst | 1.59 / 1.87 / 1.97 s | 1.11 / 1.97 / 2.11 s | 1.01 / 2.05 / 2.34 s |
+| Lines ending at a sentence end | 29% | 45% | 57% |
+| Lines with no mark: median | 1.65 s | 1.79 s | 1.94 s |
+| Lines in 10 minutes | 234 | 225 | 225 |
+| Partials within 1 s | 92% | 92% | 91% |
+| Mixed error rate, one pass of the slice | 10.0% | 10.2% | 10.2% |
+| CPU / peak memory | 14.3% / 862 MB | 14.3% / 862 MB | 14.3% / 860 MB |
+
+- **A shorter silence makes the final target worse, not better:** fewer
+  lines arrive within 1 s, because fewer end at a sentence end. That fits
+  the model writing a sentence's closing mark only after some silence, so a
+  shorter wait closes the line first, without it; when the mark arrives was
+  not measured.
+- The slowest lines get a little faster (90th percentile 2.05 to 1.87 s),
+  the number of lines barely changes, and accuracy, partials and load do
+  not move.
+- **No value of this setting meets the target:** lines closed by a pause
+  stay well above 1 s even at 0.8 s (median 1.65 s), and sentence-end lines
+  sit at 1.0 s whatever the setting.
+
+The share within 1 s also depends on which part of the slice plays, and with
+many lines near 1.0 s small shifts move it: the hour gave 57%, this
+10-minute control 49%, the first 2-minute trial 40%, all at 1.2 s. So only
+runs of the same length and start compare. The three runs' numbers are in
+the data folder's `pc-test` as `pipeline-timing-2026-12-13_13-40-30.json`
+(0.8 s), `_13-51-44.json` (1.0 s) and `_14-02-59.json` (1.2 s).
 
 ## Limits of the method
 
