@@ -240,7 +240,7 @@ Scratch work never outlives the task that created it.
 |------|----------|-------------|
 | `.workflow-references/phase-1-discovery.md` | PHASE 1: the Settings Contract and the feature-iteration steps | Entering PHASE 1 |
 | `.workflow-references/phase-2-execution.md` | PHASE 2: stack, milestones M1-M6 with gates, performance targets, QA, handoff | Entering PHASE 2 |
-| `.workflow-references/audio-and-recognition.md` | CA1-CA6 capture, SE1-SE3 sessions, RE1-RE7 recognition and the PC test | Before code or tests that open a device, run a session, recognize speech or choose a model; when re-running the PC test |
+| `.workflow-references/audio-and-recognition.md` | CA1-CA6 capture, SE1-SE3 sessions, RE1-RE8 recognition, sentence lines and the PC test | Before code or tests that open a device, run a session, recognize speech or choose a model; when re-running the PC test |
 | `.workflow-references/translation.md` | TR1-TR9: finals only, language pair, direction rule, providers, connectors and presets, regions, quota, failures, keys | Before translation code or tests, a provider change, or key storage |
 | `.workflow-references/subtitle-output.md` | DI1-DI4 window, themes, layout, tray; TF1-TF5 transcript file; AF1-AF5 audio file; SF1-SF3 save folder | Before window, tray, settings or saved-file work |
 | `.workflow-references/packaging-and-release.md` | PK1-PK7: build, installer, first run, licenses, sandbox test, unsigned builds, friends' README | Before building the exe or installer, and before any release |
@@ -293,7 +293,7 @@ commits).
 | Re-run the PC test (a new PC, a new candidate model) | `.workflow-references/audio-and-recognition.md` RE4 -- run directly, no phase entry; record the result and the chosen model. Another person's PC uses Test my PC (RE6) in the built app, and its result never changes the project's default model |
 | Switch translator or model, or add a preset to an existing connector | `.workflow-references/translation.md` TR5, then the M4 connector checks for that provider; record it in the Settings Contract |
 | Release a build | `.workflow-references/packaging-and-release.md` PK1-PK7, then the M6 gate |
-| Setting change (language pair, devices, window, hotkeys, saving, save folder) | **PHASE 1** Settings Contract, changed rows only |
+| Setting change (language pair, devices, window, hotkeys, saving, save folder, one sentence per line) | **PHASE 1** Settings Contract, changed rows only |
 | A request outside v1 (B6) | **PHASE 1** as a separate task |
 | Consultation / refactor / docs / chore | Answer directly or enter PHASE 2 Step 2 with a brief plan |
 

@@ -54,7 +54,7 @@ icon and a text label, never color alone.
 
 **If building the tray menu** -> it offers start/stop session, start/stop
 each source, lock/unlock, reset position, transcript and audio saving on/off,
-Open save folder, settings, Test my PC, and quit. There are two global
+one sentence per line on/off, Open save folder, settings, Test my PC, and quit. There are two global
 hotkeys, both configurable: show/hide the window, and start/stop session. A
 combination Windows refuses to register is reported, and the user picks
 another.
@@ -98,8 +98,9 @@ mark, the original line, and the translation beneath it.
 final's start and end, counted from the session's start, in `HH:MM:SS,mmm`
 form. The cue text is the original line, then the translation line;
 microphone cues start with "[Mic]". A cue lasts at least 1 second, so a short
-phrase stays readable. Cues from the two sources may overlap in time; SRT
-allows it.
+phrase stays readable; a cue lengthened this way may overlap the next cue,
+which short sentence lines (`audio-and-recognition.md` RE8) make common. Cues
+from the two sources may overlap in time; SRT allows it.
 
 ```
 1

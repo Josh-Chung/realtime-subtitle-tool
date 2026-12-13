@@ -5,6 +5,14 @@ The performance targets of PHASE 2 Step 3
 This report holds the numbers, the method and its limits; `MEMORY.md` holds
 only the outcome and a link here.
 
+> **Targets since restated.** Everything below was measured against Step 3's
+> targets as they stood on 2026-12-13. Later that day the instruction files'
+> manager restated them, in answer to this report's last section (commit
+> `2ae8ccf`). The partial and final targets now name a 90% share, the final
+> line is timed after the line-closing silence, and the translation line
+> from its final line appearing, within 1.5 s. A re-measure against them,
+> recorded in `docs/test_report.md` as Step 3 now asks, is pending.
+
 **Status: measured 2026-12-13; with translation on, the app's default,
 three targets miss.** Endurance, CPU and memory pass.
 

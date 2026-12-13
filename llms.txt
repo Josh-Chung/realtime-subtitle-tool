@@ -26,7 +26,7 @@ Read these points before answering questions about the project:
 - [Glossary](.workflow-references/glossary.md): Canonical terms and the variants not to use
 - [PHASE 1: discovery](.workflow-references/phase-1-discovery.md): The Settings Contract (per-user defaults) and the feature-iteration steps
 - [PHASE 2: execution](.workflow-references/phase-2-execution.md): Stack, milestones M1-M6 with their gates, performance targets, QA and handoff
-- [Audio and recognition](.workflow-references/audio-and-recognition.md): Capture CA1-CA6, sessions SE1-SE3, recognition RE1-RE7 and the PC test
+- [Audio and recognition](.workflow-references/audio-and-recognition.md): Capture CA1-CA6, sessions SE1-SE3, recognition RE1-RE8 (including one sentence per line) and the PC test
 - [Translation](.workflow-references/translation.md): TR1-TR9: finals only, language pair, direction rule, providers, connectors and presets, regions, quota, failures, keys
 - [Subtitle output](.workflow-references/subtitle-output.md): Window, themes, layout and tray DI1-DI4; transcript file TF1-TF5; audio file AF1-AF5; save folder SF1-SF3
 - [Packaging and release](.workflow-references/packaging-and-release.md): PK1-PK7: build, installer, first run, licenses, sandbox test, unsigned builds, the friends' README

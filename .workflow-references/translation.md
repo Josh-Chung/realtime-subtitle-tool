@@ -18,9 +18,11 @@ tags: [translation, providers, connectors, quota, keys]
 ### TR1. Finals only
 
 **If a recognizer event reaches the translator queue** -> translate only
-finals, never partials. A partial changes until the speaker pauses, so
+finals, never partials. A partial changes until its final closes, so
 translating it would spend quota on text that is about to change and make the
-translation line flicker.
+translation line flicker. A piece RE8 has closed is a final
+(`audio-and-recognition.md`): its text no longer changes, though the
+engine line goes on.
 
 ### TR2. Language pair mode
 
@@ -92,7 +94,7 @@ limit (requests fail with 403), the tool pauses translation with a visible notic
 request is sent, so saved files never wait on it. For AI models, show the estimated cost from a per-preset price taken
 from the provider's pricing page at build time and editable by the user.
 Settings show each provider's estimated hourly cost (assume about 600
-sentences an hour and state the assumption).
+finals an hour and state the assumption).
 
 ### TR8. Failures
 

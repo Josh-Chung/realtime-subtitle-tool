@@ -70,9 +70,10 @@ never downgraded to a J-check and called passed.
   for a feature, `docs/PRD.md` in the repository.
 - **Business data flow diagram (mandatory, before any code):** write it as
   Mermaid source in `docs/data_flow_diagram.md`. Cover: both streams from
-  device to 16 kHz copy to recognizer; partial and final events; the echo
-  guard; the translator queue and its providers; the subtitle store, the
-  window and the transcript file; the mixer and the audio file; and the state
+  device to 16 kHz copy to recognizer; partial and final events; sentence
+  lines (RE8); the echo guard; the translator queue and its providers; the
+  subtitle store, the window and the transcript file; the mixer and the
+  audio file; and the state
   machines -- session (stopped, running, stopping), device (open, busy,
   disconnected), a final's translation (pending, translated, not translated),
   quota (ok, warned, paused). It is a **living document**: update it whenever
@@ -158,14 +159,17 @@ BLOCKED per RE4.
 ### M3. Live pipeline
 
 Two streams, sessions (Start and Stop), endpoints, silence watchdog, device
-changes, echo guard, input channel, busy device, falling behind (CA1-CA6,
-SE1-SE3, RE7).
+changes, echo guard, input channel, busy device, falling behind, sentence
+lines (CA1-CA6, SE1-SE3, RE7-RE8).
 **Gate:** each test was seen failing first --
 - silence watchdog: a loopback stream that stops sending still closes its
-  open sentence within the set time;
+  open sentence (Step 3 times how soon); after a 10-second gap on either
+  stream -- loopback silence, the microphone unplugged -- the stream's time
+  at capture matches the session's time within 50 ms;
 - echo guard: a duplicated microphone final is dropped; a fragment of a
   longer PC sentence is dropped; a microphone final that closes while its PC
-  sentence is still open is dropped; a different sentence inside the same
+  sentence is still open is dropped, with a model that shows partial text; a
+  different sentence inside the same
   window is kept; a short reply that also occurs inside a longer PC line is
   kept; a short PC line repeated whole is dropped;
 - input channel: a synthetic two-channel stream, voice on channel 1 and
@@ -185,6 +189,20 @@ SE1-SE3, RE7).
   start-at-launch off, launching opens no device;
 - falling behind: a slowed stub recognizer shows the mark, never a growing
   hidden backlog;
+- sentence lines: the RE8 cut examples -- partials "A" then "A。B" give the
+  final "A。" and the partial "B"; "Hello." ending a partial is not cut, and
+  is cut at the engine's final; "3.5" and "1,000" are never cut; "Really?!"
+  arriving in one partial is one piece; a sentence 50 wide with commas at 25
+  and 35 is cut after the comma at 35, and one with no comma is not cut; a
+  final from a model that punctuates only when its line closes is cut, its
+  time shared by width; a partial that rewrites closed text stops early
+  closing -- a rewrite the final undoes loses or doubles no word, and a
+  rewrite the final keeps leaves the closed pieces as sent and the rest
+  starting after as many words as they hold; joined, the lines equal the
+  engine's text when the final keeps the closed text; an echo spanning two
+  PC lines is still dropped; a stream falling behind still cuts its lines;
+  the setting changed inside an engine line ends that engine line as it
+  began, and the next follows it;
 - the log line of a device switch (O-check: quote it).
 
 ### M4. Translation
@@ -234,6 +252,9 @@ its direction rule.
   in no file under the app's folders (logs, crash reports, settings, temp) --
   with transcript saving off; with it on, outside the save folder; and after a
   crash forced mid-session;
+- one sentence per line: the tray and Settings show the same one sentence
+  per line state, and a flip in either takes effect at the end of the
+  engine line in progress;
 - saving marks: switching audio saving on mid-session shows no REC dot and
   shows "applies from the next session"; the next Start shows REC; switching
   it off mid-session removes REC at once;
@@ -281,12 +302,35 @@ the model manifest; uninstalling leaves the save folder.
 
   | Measure | Target |
   |---|---|
-  | Partial text on screen | within 1.0 s of the word being spoken |
-  | Final line | within 1.0 s of the speaker pausing |
-  | Translation line | within 2.5 s of the sentence ending (free provider, normal network) |
+  | Partial text on screen | 90% of words within 1.0 s of the word being spoken |
+  | Final line | 90% of lines within the line-closing silence + 1.0 s of the line's last word |
+  | Translation line | 90% of lines within 1.5 s of their final line appearing (free provider, normal network) |
   | Endurance | both streams for 60 minutes with no growing backlog |
   | Load | average CPU at most 50%, memory at most 1.5 GB (design target: an Intel i7-8550U laptop) |
   | Accuracy | mixed error rate reported per candidate; no fixed pass mark -- no public baseline exists for this CPU and mix, so the PC test picks the best |
+
+  A delay target is measured over a session of 10 minutes or more with both
+  streams; record what played and for how long, and the median, the 90th
+  percentile and the worst next to each share, in `docs/test_report.md`. A
+  partial's or a final line's delay starts when its word was spoken -- for a
+  line, its last word -- taken as the stream's capture start plus that word's
+  position in the stream's audio: its latest timestamp from the model,
+  converted if the model counts from the line's start. A translation line's
+  starts when the window shows its final line. Every delay ends when the
+  window shows the text. A word counts once, when it first appears, with
+  each English word and each Chinese character as one (`translation.md`
+  TR3); a line the window never shows (an echo-guard drop) is not counted.
+  The line-closing silence is the silence after speech that ends the open
+  sentence, on either stream: take its number from the Settings Contract and
+  record it with the result, and whether one sentence per line (RE8) was on:
+  a piece closed early does not wait for the silence. Waiting for a pause is
+  a setting, not a delay, so the final-line target counts only the delay
+  after it; a piece cut from an engine line's final -- with a model that
+  punctuates only when its line closes, or after early closing stopped --
+  counts from the engine line's last word. If the user
+  accepted a phrase-by-phrase model (`audio-and-recognition.md` RE4), the
+  partial target does not apply: record that, and the decision, with the
+  result.
 
 - **Error handling:** real edge cases only -- network loss, the PC sleeping
   and waking mid-session, a device unplugged, a full disk, the quota reached,

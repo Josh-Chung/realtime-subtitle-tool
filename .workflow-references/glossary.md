@@ -28,10 +28,14 @@ tags: [vocabulary, consistency, ai-readability]
 | stream | The capture and recognition path of one source; there are two, independent | pipeline (for one source), feed |
 | input channel | Which input of a multi-channel interface feeds the microphone stream: Input 1, Input 2, or Both | track, input (unqualified) |
 | partial | Recognized text that may still change while the speaker talks; never translated or saved | interim result, hypothesis, draft line |
-| final | The fixed text of one sentence, closed when the speaker pauses; the unit that is translated and saved | segment, utterance, result |
+| final | The fixed text of one line, closed when the recognizer ends it (after the line-closing silence or at its length limit), at a sentence end or a comma cut while one sentence per line is on (RE8), or at Stop (SE3); the unit that is translated and saved | segment, utterance, result |
+| piece | One line that one sentence per line (RE8) cuts from an engine line; each piece is a final | sub-line, sub-sentence, split line |
+| engine line | The recognizer's own line, from one close to the next: after the line-closing silence, at its length limit, or at Stop; while it is open, its text is the open sentence | raw line, recognizer line |
+| one sentence per line | The rule (RE8) and its switch that end a line at each sentence end and a long one at a comma; its step in the pipeline is "sentence lines" | sentence splitting, segmentation |
 | session | The span from Start to Stop; saved files and their times belong to one session | recording (when a session is meant), run |
 | echo guard | The rule that drops a microphone final repeating recent PC text (CA6) | echo cancellation, AEC -- the tool does not process the audio |
 | silence watchdog | The capture rule that feeds silence when loopback packets stop (CA4) | heartbeat, keep-alive |
+| line-closing silence | The silence after speech that ends the open sentence as a final, on either stream; its number is a Settings Contract row | trailing silence, endpoint silence, silence setting |
 | engine interface | The one interface every recognition model sits behind (RE1) | ASR adapter, backend |
 | real-time factor | Processing time divided by audio time; at most 0.5 per stream passes the speed bar | speed score, RTF (without the full term on first use) |
 | mixed error rate | Character error rate on Chinese plus word error rate on English, over one test set | accuracy score, WER (when the mixed rate is meant) |
