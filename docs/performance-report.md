@@ -5,13 +5,17 @@ The performance targets of PHASE 2 Step 3
 This report holds the numbers, the method and its limits; `MEMORY.md` holds
 only the outcome and a link here.
 
-**Status: measured 2026-12-13; one target fails, accepted.** Partials,
-endurance, CPU and memory pass. The final line misses its 1.0 s target, and
-a shorter silence after speech makes it miss by more (below). Josh decided
-on 2026-12-13 to keep the silence at 1.2 s and accept the miss, and to pass
-the target's conflict with the instruction files to their manager (the last
-section). The translation line is not measured yet: it needs Josh's
-Microsoft key.
+**Status: measured 2026-12-13; with translation on, the app's default,
+three targets miss.** Endurance, CPU and memory pass.
+
+- **Final line:** misses its 1.0 s target, and a shorter silence after
+  speech makes it miss by more. Josh decided on 2026-12-13 to keep the
+  silence at 1.2 s and accept the miss, and to pass the target's conflict
+  with the instruction files to their manager (the last section).
+- **Translation line:** misses its 2.5 s target (67% within), measured with
+  Microsoft and Josh's key. Open.
+- **Partials:** pass with translation off (92% within 1 s), but miss by a
+  hair with it on (85%). Open.
 
 ## The PC
 
@@ -37,7 +41,8 @@ minutes with the app closed:
 - **The devices are stand-ins:** each hands out 10 ms packets of 48 kHz
   stereo as fast as a device would capture them, so the app's own
   conversion to 16 kHz is part of the load. No device is opened, nothing is
-  played or recorded, and translation is off.
+  played or recorded, and translation is off, except in the run "With
+  translation on" below.
 - **What is timed,** from the UI queue as the window reads it, plus the
   window's whole 40 ms timer (the worst case for the screen):
   - a partial: when a new word's partial arrives, against the time of that
@@ -54,9 +59,9 @@ minutes with the app closed:
 
 | Target | Result | Numbers |
 |---|---|---|
-| Partial text on screen within 1.0 s of the word | **Pass** | 92% within; median 0.79 s, 90th percentile 0.99 s, worst 1.15 s; 11,214 words |
+| Partial text on screen within 1.0 s of the word | **Pass** with translation off; **fail** with it on (85% within, below) | 92% within; median 0.79 s, 90th percentile 0.99 s, worst 1.15 s; 11,214 words |
 | Final line within 1.0 s of the speaker pausing | **Fail** | 57% within; median 0.99 s, 90th percentile 2.02 s, worst 2.38 s; 1,348 lines |
-| Translation line within 2.5 s of the sentence ending | Not measured | needs Josh's Microsoft key |
+| Translation line within 2.5 s of the sentence ending | **Fail** | 67% within; median 1.64 s, 90th percentile 3.76 s, worst 6.10 s; 223 lines, none lost (10 minutes, Microsoft; below) |
 | Endurance: both streams, 60 minutes, no growing backlog | **Pass** | no falling-behind or stopped notice; the partial delay's 90th percentile moved -0.02 s from the first ten minutes to the last |
 | Load: average CPU at most 50% | **Pass** | 14.5% of all cores |
 | Load: memory at most 1.5 GB | **Pass** | 862 MB peak |
@@ -99,7 +104,7 @@ At the app's settings, in the 10-minute control run below:
 
 What the user sees: the words are on screen as a partial within about 1 s;
 it is the line's closing -- and with it the start of its translation -- that
-comes later. So the translation line's 2.5 s target is at risk too.
+comes later. The run with translation on, below, shows what that costs.
 
 ## A shorter silence after speech (measured 2026-12-13)
 
@@ -137,6 +142,52 @@ runs of the same length and start compare. The three runs' numbers are in
 the data folder's `pc-test` as `pipeline-timing-2026-12-13_13-40-30.json`
 (0.8 s), `_13-51-44.json` (1.0 s) and `_14-02-59.json` (1.2 s).
 
+## With translation on (measured 2026-12-13)
+
+One 10-minute run with `--translate`, using the same audio from the same
+start as the 10-minute control above:
+
+- **Translator:** Microsoft Translator, free tier, with Josh's key read from
+  Windows Credential Manager.
+- **Sent:** only final text, as the app sends it.
+- **Billed:** 6,771 characters.
+
+| | Translation off (control) | Translation on |
+|---|---|---|
+| Partials within 1 s | 91% | **85%** |
+| Partial: median / 90th percentile / worst | 0.79 / 0.99 / 1.15 s | 0.84 / 1.03 / 1.21 s |
+| Final lines within 1 s | 49% | 41% |
+| Final: median / 90th percentile / worst | 1.01 / 2.05 / 2.34 s | 1.06 / 2.08 / 2.42 s |
+| Translation lines within 2.5 s | -- | **67%** |
+| Translation: median / 90th percentile / worst | -- | 1.64 / 3.76 / 6.10 s |
+| Lines translated / given up | -- | 223 / 0 (225 sent; 2 still waiting when the run ended) |
+| CPU / peak memory | 14.3% / 860 MB | 17.4% / 869 MB |
+| Mixed error rate, one pass of the slice | 10.2% | 10.2% |
+
+- **The translation line fails: 67% within 2.5 s.** A translation is
+  reckoned from the same moment as its line: the end of the last word. It
+  cannot start until the line closes, and a line with no mark (closed by a
+  pause or the 20 s limit) arrived at a median of 1.97 s in this run,
+  leaving about 0.5 s for the trip to
+  Microsoft and back. The run did not record each request's own trip, so how
+  the misses divide between late lines and slow replies was not measured.
+  The slowest (6.10 s) fit what was seen on 2026-12-11, when about 1 in 8
+  requests to Microsoft took 2-7 s (`MEMORY.md`, the slow Microsoft replies
+  in "Feature iterations waiting").
+- **Partials slow down with translation on.** Both runs with translation
+  (this one, and a 30-second trial: 83%) kept fewer partials within 1 s than
+  every run without it (91-92%, six runs from 1 to 60 minutes). The
+  medians, 90th percentiles and worst cases each moved by 0.03-0.08 s, and
+  CPU rose 3 points. Why was not measured. A likely cause: the translator's
+  threads compete with recognition for Python's global interpreter lock
+  (one Python thread runs Python code at a time). The CPU itself had room:
+  17.4% in use.
+- Accuracy and memory did not move.
+
+Translation is on by default, so this run is closer to real use than the
+others. The run's numbers are in the data folder's `pc-test` as
+`pipeline-timing-2026-12-13_15-23-22.json`.
+
 ## Limits of the method
 
 - The capture threads read stand-in devices: the real WASAPI path is not in
@@ -145,6 +196,8 @@ the data folder's `pc-test` as `pipeline-timing-2026-12-13_13-40-30.json`
 - The test slice is a recording of conversation, not this user's speech.
 - A delay is counted from the model's time for the last token, which can sit
   slightly before the word's acoustic end.
+- One 10-minute run with translation, at one time of day, through this
+  PC's proxy (`MEMORY.md`, Network): replies vary with the network.
 - The tool's own feeding and its copy of the slice count in CPU and memory,
   so both read a little high; the session's clock starts a few milliseconds
   before the tool's, so each delay reads that much low.
@@ -220,6 +273,8 @@ Step 3: "Translation line | within 2.5 s of the sentence ending (free
 provider, normal network)". Translation starts only when a line closes. At
 the 1.2 s silence, the slowest tenth of lines closed 2.05 s or more after
 the pause (10-minute control), leaving under 0.5 s for the trip to
-Microsoft and back. Not measured yet. Option: decide this target together
+Microsoft and back. Measured with Microsoft on 2026-12-13: 67% of
+translations within 2.5 s (the section "With translation on"). Option:
+decide this target together
 with the final line's, from the same moment; one way is a target for the
 translation reckoned from the line's closing.
