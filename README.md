@@ -104,8 +104,10 @@ with a human owner making the decisions.
 - **Licenses** -- [`docs/third-party-licenses.md`](docs/third-party-licenses.md)
   records every library, model and tool with its license, before it is added.
 - **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
-  with the alternatives considered, and lessons learned; errors already fixed
-  move to [`MEMORY-archive.md`](MEMORY-archive.md).
+  with the alternatives considered, and lessons learned; what a session
+  rarely needs (decisions about one finished area, the milestones' gate
+  evidence, errors already fixed) moves to
+  [`MEMORY-archive.md`](MEMORY-archive.md).
 
 ## Development setup
 
@@ -202,6 +204,21 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
    Results are summed up in [docs/pc-test-report.md](docs/pc-test-report.md).
+
+   To time the live pipeline against the performance targets (partial text
+   and final lines on screen, an hour with both streams, CPU and memory),
+   close the app and run
+
+   ```sh
+   .venv/Scripts/python tools/measure_pipeline.py --minutes 60
+   ```
+
+   It plays the public test slice through a real session from stand-in
+   devices. Translation is off unless you add `--translate`, which uses
+   your kept key and counts toward the month's usage; `--trailing-silence
+   0.8` tries another silence after speech before a line closes, for that
+   run only. Results
+   are in [docs/performance-report.md](docs/performance-report.md).
 
 7. Run the desktop app (milestone M5): with no command, the subtitle window
    opens with its tray icon. If your data folder is not the default, set

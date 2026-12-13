@@ -27,10 +27,17 @@ VAD_BUFFER_SECONDS = 30
 LANGUAGE_TAG = re.compile(r"<\|(zh|en)\|>")
 
 
-def load_transducer(spec: ModelSpec, folder: Path, num_threads: int = DEFAULT_THREADS):
-    """Load a streaming transducer model; endpoints use sherpa-onnx's default rules."""
+def load_transducer(spec: ModelSpec, folder: Path, num_threads: int = DEFAULT_THREADS,
+                    trailing_silence: float | None = None):
+    """Load a streaming transducer model; endpoints use sherpa-onnx's default rules.
+
+    trailing_silence, if given, replaces the silence after speech that closes
+    a line (sherpa-onnx's rule 2, 1.2 s by default); the pipeline timing tool
+    sets it to measure other values.
+    """
     if spec.kind != "transducer":
         raise ValueError(f"{spec.key} is a {spec.kind} model, not a transducer")
+    rules = {} if trailing_silence is None else {"rule2_min_trailing_silence": trailing_silence}
     return sherpa_onnx.OnlineRecognizer.from_transducer(
         tokens=str(spec.path_of(folder, "tokens")),
         encoder=str(spec.path_of(folder, "encoder")),
@@ -42,6 +49,7 @@ def load_transducer(spec: ModelSpec, folder: Path, num_threads: int = DEFAULT_TH
         decoding_method="greedy_search",
         model_type=spec.model_type,
         enable_endpoint_detection=True,
+        **rules,
     )
 
 
@@ -226,12 +234,13 @@ class EngineMaker:
     while the two sources' threads run at once.
     """
 
-    def __init__(self, key: str, num_threads: int = DEFAULT_THREADS):
+    def __init__(self, key: str, num_threads: int = DEFAULT_THREADS, trailing_silence: float | None = None):
+        """trailing_silence: as load_transducer's; None keeps sherpa-onnx's default, as the app does."""
         self._spec = load_model_spec(key)
         if self._spec.kind != "transducer":
             raise ValueError(f"sharing one model is built for streaming transducers only, not {self._spec.kind}")
         self._folder, self._num_threads = model_dir(self._spec), num_threads
-        self.recognizer = load_transducer(self._spec, self._folder, num_threads)
+        self.recognizer = load_transducer(self._spec, self._folder, num_threads, trailing_silence)
         self._punctuation: dict[str, object] = {}
 
     def __call__(self, source: str) -> Engine:

@@ -29,6 +29,6 @@ python-preference = "only-system"
 python-downloads = "never"
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "packaging"]
+pythonpath = ["src", "packaging", "tools"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --import-mode=importlib"
