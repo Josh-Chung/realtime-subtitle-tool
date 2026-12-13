@@ -11,11 +11,12 @@ import pytest
 
 from realtime_subtitles.app.main import decode_wav
 from realtime_subtitles.app.record import default_folder
-from realtime_subtitles.pipeline.sentence_lines import COMMAS, LIMIT, SentenceLines, cut_points, width
+from realtime_subtitles.pipeline.sentence_lines import COMMAS, EARLY_COMMA, LIMIT, SentenceLines, cut_points, width
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import FINAL, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import create_engine
 
+WORDS_16 = " ".join(["word"] * 16)  # 32 wide
 WORDS_25_COMMA_AFTER_15 = " ".join([f"w{i}" for i in range(1, 16)]) + ", " + " ".join([f"w{i}" for i in range(16, 26)])
 
 CUTS = [
@@ -25,7 +26,12 @@ CUTS = [
     ("Hello.", ["Hello."]),  # the period may still grow into 3.5: no cut until a space follows
     ("It costs 3.5 dollars. OK", ["It costs 3.5 dollars.", "OK"]),
     ("Really?! Yes", ["Really?!", "Yes"]),
-    # wider than 40: cut after the last comma that keeps the first part within 40
+    # a comma cuts at once when the part before it is wider than 30, before the sentence passes 40
+    ("一" * 31 + "，" + "二" * 5, ["一" * 31 + "，", "二" * 5]),
+    ("四" * 50 + "，" + "五" * 5, ["四" * 50 + "，", "五" * 5]),  # past 40 with no comma before: the first comma after
+    (WORDS_16 + ", next", [WORDS_16 + ",", "next"]),
+    (WORDS_16 + ",", [WORDS_16 + ","]),  # an English comma waits for the space after it
+    # otherwise, wider than 40: cut after the last comma that keeps the first part within 40
     ("一" * 25 + "，" + "二" * 10 + "，" + "三" * 15, ["一" * 25 + "，" + "二" * 10 + "，", "三" * 15]),
     ("四" * 50, ["四" * 50]),  # no comma: stays whole
     ("一" * 40 + "，" + "二" * 5, ["一" * 40 + "，", "二" * 5]),  # exactly 40 fits
@@ -33,7 +39,7 @@ CUTS = [
     ("好。，" + "一" * 45, ["好。", "，" + "一" * 45]),  # a comma with no words before it is no place to cut
     ("！你好", ["！你好"]),  # nor is an end mark: it joins the sentence after it
     ("一" * 30 + "，" + "二" * 30 + "，" + "三" * 30, ["一" * 30 + "，", "二" * 30 + "，", "三" * 30]),
-    ("五" * 30 + "，" + "六" * 5, ["五" * 30 + "，" + "六" * 5]),  # within 40: the comma stays inside
+    ("五" * 30 + "，" + "六" * 5, ["五" * 30 + "，" + "六" * 5]),  # 30 before it, within 40: the comma stays inside
     # an English word is 2 wide; an English comma counts only before a space
     (WORDS_25_COMMA_AFTER_15, [WORDS_25_COMMA_AFTER_15.split(", ")[0] + ",", WORDS_25_COMMA_AFTER_15.split(", ")[1]]),
     (" ".join(["word"] * 12 + ["1,000"] + ["word"] * 12), [" ".join(["word"] * 12 + ["1,000"] + ["word"] * 12)]),
@@ -54,6 +60,17 @@ def test_a_line_is_cut_at_each_sentence_end_and_a_long_sentence_at_its_last_comm
 @pytest.mark.parametrize(("text", "expected"), CUTS)
 def test_cutting_never_drops_adds_or_changes_a_word(text, expected):
     assert "".join("".join(pieces(text)).split()) == "".join(text.split())  # spaces aside
+
+
+def test_a_cut_never_moves_as_the_text_grows():
+    text = ("一" * 31 + "，" + "二" * 20 + "，" + "三" * 25 + "。" + "四" * 45 + "，" + "五" * 5 + "，" + "六" * 3 + "。"
+            + WORDS_16 + ", and then more words come")
+    whole = cut_points(text)
+    for end in range(1, len(text) + 1):
+        found = cut_points(text[:end])
+        assert whole[:len(found)] == found, end
+    # past 30 at once; past 40 at its last comma; an end; the first comma after 45 with none; an end; an English comma
+    assert whole == [32, 53, 79, 125, 135, 135 + len(WORDS_16) + 1]
 
 
 def p(text, start, end):
@@ -141,6 +158,15 @@ def test_a_long_sentence_is_cut_at_its_comma_while_it_streams():
     text = "一" * 30 + "，" + "二" * 15
     out = run([[p(text, 0.0, 4.0)]])
     assert shape(out[0]) == [(FINAL, "一" * 30 + "，", 0.0, 4.0), (PARTIAL, "二" * 15, 0.0, 4.0)]
+
+
+def test_a_comma_past_30_closes_its_piece_the_moment_it_appears():
+    out = run([[p("一" * 31, 0.0, 3.0)], [p("一" * 31 + "，二", 0.0, 3.5)]])
+    assert [shape(step) for step in out] == [
+        [(PARTIAL, "一" * 31, 0.0, 3.0)],
+        [(FINAL, "一" * 31 + "，", 0.0, 3.5), (PARTIAL, "二", 3.0, 3.5)],  # 二 starts where the last partial ended
+        [],
+    ]
 
 
 def test_a_final_from_an_engine_without_partials_is_cut_and_shares_its_time_by_width():
@@ -249,21 +275,29 @@ def _comma_fits(text: str) -> bool:
                for k, ch in enumerate(text))
 
 
+def _comma_past_early(text: str) -> bool:
+    """A comma inside the line, not at its end, with the part before it wider than EARLY_COMMA."""
+    return any((ch in COMMAS or (ch in ",;:" and text[k + 1:k + 2].isspace())) and width(text[:k + 1]) > EARLY_COMMA
+               and text[k + 1:].strip() for k, ch in enumerate(text))
+
+
 def check_lines(events) -> tuple:
-    """(same words, lines with two sentences, too-wide lines with a comma that fits, times out of order)."""
+    """(same words, lines with two sentences, too-wide lines with a comma that fits,
+    lines holding a comma past EARLY_COMMA, times out of order)."""
     replay = SentenceLines(ScriptedEngine([events]))
     lines = [e for e in replay.accept(None) + replay.finish() if e.kind == FINAL]
     before = "".join("".join(e.text for e in events if e.kind == FINAL).split())
     after = "".join("".join(e.text for e in lines).split())
     two = sum(bool(INNER_END.search(e.text)) for e in lines)
     wide = sum(_comma_fits(e.text) for e in lines if width(e.text) > LIMIT)
+    late = sum(_comma_past_early(e.text) for e in lines)
     disorder = sum(e.end < e.start for e in lines) + sum(b.start < a.start for a, b in zip(lines, lines[1:]))
-    return before == after, two, wide, disorder
+    return before == after, two, wide, late, disorder
 
 
 def test_on_a_public_conversation_each_line_is_one_sentence_and_no_word_changes(chosen_model_events_on_slice):
     _, events = chosen_model_events_on_slice
-    assert check_lines(events) == (True, 0, 0, 0)
+    assert check_lines(events) == (True, 0, 0, 0, 0)
 
 
 def test_on_the_public_test_wav_each_line_is_one_sentence_and_no_word_changes():
@@ -271,7 +305,7 @@ def test_on_the_public_test_wav_each_line_is_one_sentence_and_no_word_changes():
     if models.check_files(spec, models.model_dir(spec)):
         pytest.skip("the chosen model is not in the data folder")
     events = decode_wav(Path(__file__).parents[1] / "fixtures" / "zh_en_librivox.wav", create_engine(spec.key, PC_AUDIO))
-    assert check_lines(events) == (True, 0, 0, 0)
+    assert check_lines(events) == (True, 0, 0, 0, 0)
 
 
 def test_on_the_pc_test_recordings_each_line_is_one_sentence_and_no_word_changes():
@@ -289,4 +323,4 @@ def test_on_the_pc_test_recordings_each_line_is_one_sentence_and_no_word_changes
     with ThreadPoolExecutor() as pool:  # the recognizer lets go of Python's lock while it decodes
         found = pool.map(lambda path: check_lines(decode_wav(path, create_engine(spec.key, PC_AUDIO))), recordings)
     results = dict(zip((path.name for path in recordings), found))
-    assert results == {name: (True, 0, 0, 0) for name in results}
+    assert results == {name: (True, 0, 0, 0, 0) for name in results}

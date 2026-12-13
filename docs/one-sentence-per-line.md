@@ -62,9 +62,12 @@ is.
    words after it start the next line. An English period counts only before
    a space or at the end, so 3.5 stays whole (an abbreviation such as "e.g."
    can still end a line early; recognized speech rarely writes one).
-2. **A long sentence is split at a comma.** When a sentence grows wider than
-   40, it is split at its last comma (，, 、；; ：:) that keeps the first part
-   within 40; the rest goes on, split again the same way if needed.
+2. **A long sentence is split at a comma.** A comma (，, 、；; ：:) splits
+   it at once when the part before it is wider than 30 (added 2026-12-14,
+   see [the early comma cut](#the-early-comma-cut-2026-12-14)). Otherwise,
+   when a sentence grows wider than 40, it is split at its last comma that
+   keeps the first part within 40; the rest goes on, split again the same
+   way if needed.
 3. **Each line is a final:** translated on its own, checked by the echo guard
    and the repeated-word cleanup on its own, and saved on its own -- one TXT
    line and one SRT cue per line, each with its own start and end times.
@@ -94,8 +97,9 @@ checked by tests in seconds.
    "B" starts the next line.
 2. A sentence 50 wide, with commas at widths 25 and 35, splits after the
    comma at 35; the rest becomes its own line.
-3. On the three PC-test recordings: no line holds two sentences, and no line
-   is wider than 40 unless it is one sentence with no comma.
+3. On the three PC-test recordings: no line holds two sentences, no line
+   is wider than 40 unless it is one sentence with no comma, and no line
+   holds a comma past 30 (added 2026-12-14).
 4. Joined back together, the lines of each recording give exactly the text
    of today's finals.
 5. Each translation request carries one line only, and no text that may
@@ -152,10 +156,11 @@ and 20 s rules, which requirement 6 keeps.
    - An English period ends one only once a space follows it, or when the
      engine closes the line: a "." at the end of the text may still grow
      into "3.5".
-   - A sentence wider than 40 is cut after its last comma (，、；： at once;
-     English , ; : only before a space, so 1,000 stays whole) that keeps the
-     first part within 40. Width: a Chinese character 1, an English word or
-     number 2.
+   - A comma (，、；： at once; English , ; : only before a space, so 1,000
+     stays whole) cuts at once when the part before it is wider than 30.
+     Otherwise, a sentence wider than 40 is cut after its last comma that
+     keeps the first part within 40. Width: a Chinese character 1, an
+     English word or number 2.
 2. **`SentenceLines`**, in the same module: wraps any engine and keeps its
    `accept` and `finish`.
    - It remembers how much of the open utterance it has already closed. On
@@ -234,8 +239,8 @@ Every value below is stated before the code exists.
 - **Model tests** (skipped when the data folder is missing, like the
   repeated-word ones): the public test WAV (`tests/fixtures/zh_en_librivox.wav`)
   and the three PC-test recordings give no line with two sentences, none
-  wider than 40 unless it has no comma, and joined text equal to today's
-  finals -- asserted, never printed (B1).
+  wider than 40 unless it has no comma, none holding a comma past 30, and
+  joined text equal to today's finals -- asserted, never printed (B1).
 
 ## The on/off switch (Settings Contract row 17)
 
@@ -258,3 +263,38 @@ the cuts fall inside song phrases. The switch is on by default.
   session reads it at Start, a switch reaches its running streams, and a
   source joining later follows the switch as it is then; the tray and the
   settings window take one path and show the same state.
+
+## The early comma cut (2026-12-14)
+
+**Status: confirmed by Josh, 2026-12-14**, after a measured run. It is a
+change to RE8, which still says the cut waits until the sentence is wider
+than 40; the instruction files are read-only to agents, so the change is
+recorded in `MEMORY.md` and proposed to the instructions manager
+([instruction-file-proposals-2026-12-14.md](instruction-file-proposals-2026-12-14.md)).
+
+- **The rule:** a comma cuts its sentence the moment it appears when the
+  part before it is wider than 30 -- a Chinese character 1, an English word
+  or number 2, as before. That includes a comma after a stretch wider than
+  40 with no comma, which used to stay whole until its sentence ended. The
+  40 rule stays as the fallback: a sentence that passes 40 with no comma
+  past 30 is still cut at its last comma within 40.
+- **Why:** a comma piece used to close only once its sentence passed 40,
+  so its translation waited for whatever was spoken between the comma and
+  the 41st unit. In one of the two PC-test videos the median sentence is
+  31 wide (Evidence above), so long sentences are common in talks.
+- **Measured** on this PC, with the public test slice through a 10-minute
+  session, translation off ([test_report.md](test_report.md)): comma lines
+  reached the screen a median of 2.19 s after their last word instead of
+  3.73 s (54% within 2.2 s instead of 10%), with 13 comma lines in 10
+  minutes instead of 10. The final-line share moved from 84% to 85%, within
+  two runs' difference: most late lines end at a sentence end, which this
+  rule does not touch.
+- **The cost:** a few more sentences are split, each piece translated
+  without the rest of its sentence. A piece wider than 30 is a whole clause
+  (15 or more English words or 30 or more Chinese characters), so Josh
+  judged the translation no worse.
+- **Tests:** a comma past 30 cuts at once, and one at exactly 30 waits; a
+  comma after a stretch wider than 40 cuts there; an English comma waits
+  for its space; the wrapper closes the piece in the partial where the
+  comma appears; a cut never moves as the text grows; and the model tests
+  find no line holding a comma past 30.
