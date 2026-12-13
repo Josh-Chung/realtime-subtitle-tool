@@ -266,11 +266,11 @@ the cuts fall inside song phrases. The switch is on by default.
 
 ## The early comma cut (2026-12-14)
 
-**Status: confirmed by Josh, 2026-12-14**, after a measured run. It is a
-change to RE8, which still says the cut waits until the sentence is wider
-than 40; the instruction files are read-only to agents, so the change is
-recorded in `MEMORY.md` and proposed to the instructions manager
-([instruction-file-proposals-2026-12-14.md](instruction-file-proposals-2026-12-14.md)).
+**Status: confirmed by Josh, 2026-12-14**, after a measured run, and part
+of RE8 since the same day: the instructions manager adopted it from
+[instruction-file-proposals-2026-12-14.md](instruction-file-proposals-2026-12-14.md)
+(`21c1a58`), with one more M3 example -- a sentence 60 wide with commas at
+20 and 45 is cut after 20, and not at 45, streamed or in one final.
 
 - **The rule:** a comma cuts its sentence the moment it appears when the
   part before it is wider than 30 -- a Chinese character 1, an English word
