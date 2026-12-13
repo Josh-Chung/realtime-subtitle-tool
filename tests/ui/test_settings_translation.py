@@ -174,7 +174,7 @@ def test_every_provider_s_hourly_cost_is_shown_with_its_assumption(make):
     page = make()
     text = page.cost_table.text()
     assert "Microsoft Translator: free" in text and "DeepSeek" in text and "an hour" in text
-    assert "600 sentences an hour" in page.cost_note.text()
+    assert "600 finished lines an hour" in page.cost_note.text()
 
 
 def test_the_regions_advice_is_on_the_page(make):

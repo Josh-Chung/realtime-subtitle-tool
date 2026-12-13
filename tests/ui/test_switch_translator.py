@@ -43,7 +43,7 @@ def test_each_paid_provider_is_offered_with_its_estimated_cost_and_the_assumptio
     deepseek = PRESETS["deepseek"].model
     assert "microsoft" not in window.costs  # the free one is what ran out
     assert window.costs["deepseek"].text() == f"{deepseek}: about ${hourly_cost(deepseek):.3f} an hour"
-    assert "600 sentences an hour" in window.cost_note.text()
+    assert "600 finished lines an hour" in window.cost_note.text()
 
 
 def test_only_a_provider_with_a_key_kept_can_be_switched_to_and_one_without_says_where_to_add_it(make):

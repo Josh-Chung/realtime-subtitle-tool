@@ -69,11 +69,11 @@ def test_an_unverified_preset_ships_disabled(monkeypatch):
 
 def test_the_hourly_cost_assumes_600_sentences():
     prices = {"model-a": Price(1.0, 2.0, "test")}
-    expected = 600 * (presets.INPUT_TOKENS_PER_SENTENCE * 1.0 + presets.OUTPUT_TOKENS_PER_SENTENCE * 2.0) / 1_000_000
+    expected = 600 * (presets.INPUT_TOKENS_PER_FINAL * 1.0 + presets.OUTPUT_TOKENS_PER_FINAL * 2.0) / 1_000_000
     assert hourly_cost("model-a", prices) == pytest.approx(expected)
     assert hourly_cost("no-price", prices) is None
     assert hourly_cost("claude-haiku-5-5") == pytest.approx(
-        600 * (presets.INPUT_TOKENS_PER_SENTENCE * 0.10 + presets.OUTPUT_TOKENS_PER_SENTENCE * 0.50) / 1_000_000)
+        600 * (presets.INPUT_TOKENS_PER_FINAL * 0.10 + presets.OUTPUT_TOKENS_PER_FINAL * 0.50) / 1_000_000)
 
 
 def test_switching_provider_takes_effect_without_a_restart(stub_server, monkeypatch):
