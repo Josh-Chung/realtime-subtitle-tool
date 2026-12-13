@@ -9,8 +9,8 @@ targets as first written, are in [performance-report.md](performance-report.md).
 ## Step 3 performance (2026-12-13)
 
 **Status: partial text and final lines miss their targets; load passes.
-The translation line and endurance were not run under the restated
-targets.**
+The translation line passes (measured 2026-12-14, "With translation on"
+below). Endurance was not run under the restated targets.**
 
 ### What played
 
@@ -67,7 +67,8 @@ The final lines, by their last mark:
   showed the line's end. The earlier method timed such a line from that
   partial's newest word, and found a median of 0.92 s; timed from the
   line's own last word, the median is 1.98 s.
-- **A comma cut cannot meet the target.** RE8 makes the cut in the first
+- **A comma cut cannot meet the target** (before the early comma cut of
+  2026-12-14, below). RE8 makes the cut in the first
   partial where the sentence grows wider than 40, so the words past the
   comma up to that width are spoken before its line can close.
 - **Lines closed by a pause** sit near the target: 92% within 2.2 s.
@@ -133,3 +134,38 @@ reader sees; the target moves with the silence.
 Josh kept 1.2 s (2026-12-14). Proposals to restate the delay targets, so
 they measure what a reader waits for, are in
 [instruction-file-proposals-2026-12-14.md](instruction-file-proposals-2026-12-14.md).
+
+## With translation on (2026-12-14)
+
+**Status: the translation line passes: 92% within 1.5 s of its final
+line.** Partial text and final lines still miss, by the same amounts as
+with translation off.
+
+The app as merged on 2026-12-14 (`8747b65`): the comma cut at 30, the
+1.2 s line-closing silence, one sentence per line on. Everything else as in
+"What played" above, with `--translate`: Microsoft Translator, its key read
+from Windows Credential Manager, at about 2:20 at night (UTC+8).
+
+| Measure | Target | Within | Median | 90th percentile | Worst | Timed | Result |
+|---|---|---|---|---|---|---|---|
+| Partial text on screen | 90% of words within 1.0 s | 69% | 0.91 s | 1.10 s | 1.88 s | 3,404 words | FAIL |
+| Final line | 90% of lines within 2.2 s | 85% | 1.97 s | 2.23 s | 3.82 s | 228 lines | FAIL |
+| Translation line | 90% within 1.5 s of its final line | 92% | 0.34 s | 1.35 s | 3.00 s | 228 lines | PASS |
+| Load | CPU at most 50%, memory at most 1.5 GB | -- | -- | -- | -- | -- | PASS: 15.3% CPU, 868 MB |
+| Accuracy | reported, no pass mark | -- | -- | -- | -- | -- | 10.2% mixed error rate on one pass of the slice |
+
+- **Sent:** 228 final lines, 6,775 characters billed; every line was
+  translated, and no notice was shown.
+- **Microsoft's slow replies did not show** in this run: the worst
+  translation came 3.00 s after its line. On 2026-12-11, about 1 in 8
+  requests took 2-7 s; that would have held the share to about 88% at
+  most. One run at
+  one time of night is not proof that they are gone.
+- **Translating barely slowed partials this time:** 69% within 1.0 s and a
+  90th percentile of 1.10 s, against 70-73% and 1.09-1.10 s in the four
+  runs with translation off. The earlier report saw 0.03-0.08 s.
+- **Final lines** match the run without translation (85% within 2.2 s,
+  90th percentile 2.23 s).
+
+The run's numbers are in the data folder's `pc-test` as
+`pipeline-timing-2026-12-14_02-27-20.json`.
