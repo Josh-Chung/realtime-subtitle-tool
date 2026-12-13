@@ -122,6 +122,14 @@ line, as the run printed it:
   SenseVoice gives one per phrase.
 - **RE4 open item:** X-ASR's text-format setting does not change its
   punctuation (settled at M1, 2026-12-09).
+- **X-ASR punctuates as it streams (RE4, RE8; measured 2026-12-13):** its
+  sentence-end marks appear in its partials, before its line closes, so one
+  sentence per line can close pieces early. On the public slice, decoded in
+  the app's 480 ms chunks, 20 of its 28 lines held a sentence end in the
+  final, and all 20 already showed one in a partial before the line closed;
+  the other 8 held none. Of the 69 sentence lines cut from them, 41 closed
+  early from a partial and 28 with the engine's final. Counts only; no text
+  was printed or kept.
 - **Two bugs the gate found, fixed before the final run:**
   - `--record` lost sound when the data folder sat on a USB hard disk: each
     write ran in the thread that reads the device, so a waking or busy disk
