@@ -5,11 +5,13 @@ The performance targets of PHASE 2 Step 3
 This report holds the numbers, the method and its limits; `MEMORY.md` holds
 only the outcome and a link here.
 
-**Status: measured 2026-12-13; one target fails.** Partials, endurance, CPU
-and memory pass. The final line misses its 1.0 s target, and a shorter
-silence after speech makes it miss by more (below); whether to accept the
-miss is Josh's decision. The translation line is not measured yet: it needs
-Josh's Microsoft key.
+**Status: measured 2026-12-13; one target fails, accepted.** Partials,
+endurance, CPU and memory pass. The final line misses its 1.0 s target, and
+a shorter silence after speech makes it miss by more (below). Josh decided
+on 2026-12-13 to keep the silence at 1.2 s and accept the miss, and to pass
+the target's conflict with the instruction files to their manager (the last
+section). The translation line is not measured yet: it needs Josh's
+Microsoft key.
 
 ## The PC
 
@@ -146,3 +148,78 @@ the data folder's `pc-test` as `pipeline-timing-2026-12-13_13-40-30.json`
 - The tool's own feeding and its copy of the slice count in CPU and memory,
   so both read a little high; the session's clock starts a few milliseconds
   before the tool's, so each delay reads that much low.
+
+## For the instruction files
+
+Agents in this project may not change the instruction files (`CLAUDE.md`,
+`AGENTS.md`, `GEMINI.md`, `.workflow-references/`). This section is for
+their manager to weigh. It lists where the measurements above run into the
+rules as written, and options for each. Nothing here has been changed.
+
+### 1. The final-line target cannot be met under RE2 and the glossary
+
+The rules involved:
+
+- `phase-2-execution.md`, Step 3: "Final line | within 1.0 s of the speaker
+  pausing".
+- `audio-and-recognition.md`, RE2: "feed chunks of 480-960 ms, not 160 ms".
+- `glossary.md`, final: "closed when the speaker pauses".
+
+The conflict: closing a line at a pause means waiting until the silence is
+long enough to count as one. On this PC, a line closed that way arrived
+0.74-0.85 s (median) after the silence wait itself ended. To land within
+1.0 s, the wait would have to be about 0.2 s. A wait that short was not
+measured, but the shorter waits that were, 0.8 and 1.0 s, already did
+worse than 1.2 s (the section above). Even lines that close at a sentence end, with no wait
+at all, arrive at about 0.92 s (median) and 1.09 s (90th percentile). That
+is the model's delay for any word: partials show the same 0.8 s median. So
+with X-ASR at 480 ms chunks, no setting meets the target. A faster path
+would need a different model or smaller chunks, and smaller chunks are
+what RE2 rules out.
+
+Options, for the manager to choose from or combine:
+
+- **a. Split the target by how a line closes.** For example: a line that
+  closes at a sentence end, within a stated time of its last word; a line
+  closed by a pause, within a stated time of the silence setting plus the
+  model's delay. What the measured system does today, for comparison
+  (10-minute control, 1.2 s silence, 90th percentile): sentence end 1.09 s,
+  comma 0.92 s, no mark (a pause or the 20 s limit) 2.19 s.
+- **b. One looser number.** For example, "within N s of the speaker
+  pausing", with N set from what users find acceptable. Today's whole-line
+  numbers: 90th percentile 2.02 s and worst 2.38 s over an hour.
+- **c. Keep 1.0 s as a goal, not a gate**, and route any work toward it
+  through RE4 (a new candidate through the PC test). Note that RE2 would
+  then need to allow smaller chunks, at the accuracy cost its own reason
+  names.
+- Whichever is chosen, the target needs to **say what it is reckoned from.**
+  "The speaker pausing" has no measured moment; this tool uses the model's
+  time for the line's last word (its last token).
+
+### 2. The delay targets name no share
+
+Step 3's three delay targets say "within N s" but not for how many words or
+lines. The tool assumed 90% within, and reports the median, the 90th
+percentile and the worst beside it. The partial target passes at 92%,
+with its 90th percentile at 0.99 s, so the share chosen decides whether it
+passes at all. Option: state the share in the table (for example "90% of
+words within 1.0 s"), or state that the worst case must be within the
+target.
+
+### 3. The glossary's "final" predates one sentence per line
+
+The glossary says a final is "closed when the speaker pauses". Since the
+one-sentence-per-line decision (Decision Memory, 2026-12-11; its own row
+notes this gap), a final also closes at each sentence end, and in the
+control run 57% of lines closed that way. Option: add "or at a sentence
+end, when one sentence per line is on" to the definition.
+
+### 4. The translation target hangs on the final's
+
+Step 3: "Translation line | within 2.5 s of the sentence ending (free
+provider, normal network)". Translation starts only when a line closes. At
+the 1.2 s silence, the slowest tenth of lines closed 2.05 s or more after
+the pause (10-minute control), leaving under 0.5 s for the trip to
+Microsoft and back. Not measured yet. Option: decide this target together
+with the final line's, from the same moment; one way is a target for the
+translation reckoned from the line's closing.

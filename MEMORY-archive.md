@@ -49,3 +49,4 @@
 | 2026-12-12 | Size trigger: nine promoted Error rows merged into one, four resolved into another |
 | 2026-12-12 | Archive (Josh's request): `MEMORY-archive.md` created; 15 Error rows moved there, the 13 merged earlier today restored to their full text from before that merge (`86cef9f`), with every earlier Cleanup Log line |
 | 2026-12-12 | Size trigger: the threads-setting decision would have passed 32 KB; the promoted certificate Error row moved to the archive |
+| 2026-12-13 | Size trigger (Step 3): Milestone row's repeat of a decision dropped, M6 text tightened |
