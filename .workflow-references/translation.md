@@ -94,7 +94,8 @@ limit (requests fail with 403), the tool pauses translation with a visible notic
 request is sent, so saved files never wait on it. For AI models, show the estimated cost from a per-preset price taken
 from the provider's pricing page at build time and editable by the user.
 Settings show each provider's estimated hourly cost (assume about 600
-finals an hour and state the assumption).
+finals an hour from each source that is on, so 1,200 with both, and state
+the assumption).
 
 ### TR8. Failures
 
