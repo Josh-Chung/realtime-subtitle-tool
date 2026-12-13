@@ -94,7 +94,9 @@ sentence-end and no-mark lines moved by as much. Against that, the comma
 lines closed about 1.5 s sooner at the median, and three more lines were
 cut at a comma. The final-line share moved by one point, within that
 difference: most misses are sentence-end lines, which this rule does not
-touch.
+touch. Josh adopted the rule on 2026-12-14
+([one-sentence-per-line.md](one-sentence-per-line.md), "The early comma
+cut").
 
 ### Experiment: a shorter line-closing silence (2026-12-14)
 
@@ -127,3 +129,7 @@ reader sees; the target moves with the silence.
   minutes in, and both streams fell behind for up to 75 s (the app showed
   its falling-behind mark, then caught up); its worst word took 29.8 s.
   The rerun above had no falling-behind.
+
+Josh kept 1.2 s (2026-12-14). Proposals to restate the delay targets, so
+they measure what a reader waits for, are in
+[instruction-file-proposals-2026-12-14.md](instruction-file-proposals-2026-12-14.md).
