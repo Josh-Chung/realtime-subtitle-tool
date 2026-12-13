@@ -10,8 +10,8 @@ only the outcome and a link here.
 > manager restated them, in answer to this report's last section (commit
 > `2ae8ccf`). The partial and final targets now name a 90% share, the final
 > line is timed after the line-closing silence, and the translation line
-> from its final line appearing, within 1.5 s. A re-measure against them,
-> recorded in `docs/test_report.md` as Step 3 now asks, is pending.
+> from its final line appearing, within 1.5 s. The re-measure against them
+> is in [test_report.md](test_report.md).
 
 **Status: measured 2026-12-13; with translation on, the app's default,
 three targets miss.** Endurance, CPU and memory pass.

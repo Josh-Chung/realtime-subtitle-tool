@@ -218,7 +218,8 @@ Windows 10 22H2 or Windows 11, x64.
    your kept key and counts toward the month's usage; `--line-closing-silence
    0.8` tries another line-closing silence (the silence after speech before a
    line closes), for that run only. Results are in
-   [docs/performance-report.md](docs/performance-report.md).
+   [docs/test_report.md](docs/test_report.md); runs against the targets as
+   first written are in [docs/performance-report.md](docs/performance-report.md).
 
 7. Run the desktop app (milestone M5): with no command, the subtitle window
    opens with its tray icon. If your data folder is not the default, set
