@@ -63,7 +63,7 @@ def test_a_missing_speech_model_is_named_and_nothing_is_loaded(monkeypatch, tmp_
     monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path))
     told = []
     with pytest.raises(ModelNotReady, match="speech model") as raised:
-        SpeechModel().ready(told.append, 2)
+        SpeechModel().ready(told.append, 2, 1.2)
     assert told == [] and isinstance(raised.value, FileNotFoundError)
     assert raised.value.failing == {"encoder-480ms.onnx", "decoder-480ms.onnx", "joiner-480ms.onnx", "tokens.txt"}
 
@@ -71,37 +71,61 @@ def test_a_missing_speech_model_is_named_and_nothing_is_loaded(monkeypatch, tmp_
 class Loaded:
     """Stands in for EngineMaker: a loaded model, counted while it is alive."""
 
-    def __init__(self, key, num_threads):
-        self.num_threads = num_threads
+    def __init__(self, key, num_threads, line_closing_silence):
+        self.num_threads, self.line_closing_silence = num_threads, line_closing_silence
 
 
 def test_the_model_loads_with_the_chosen_threads_and_again_only_when_they_change(monkeypatch):
     # Settings Contract row 18: read when a session starts; the threads are fixed when the model loads.
     alive, loads = weakref.WeakSet(), []
     monkeypatch.setattr(gui.models, "check_files", lambda spec, folder: [])
-    monkeypatch.setattr(gui, "EngineMaker", lambda key, num_threads: loads.append((num_threads, len(alive))) or
-                        alive.add(loaded := Loaded(key, num_threads)) or loaded)
+    monkeypatch.setattr(gui, "EngineMaker", lambda key, num_threads, silence: loads.append((num_threads, len(alive))) or
+                        alive.add(loaded := Loaded(key, num_threads, silence)) or loaded)
     told, speech = [], SpeechModel()
-    first = speech.ready(told.append, 2)
-    assert first.num_threads == 2 and speech.ready(told.append, 2) is first  # the same threads keep the loaded model
+    first = speech.ready(told.append, 2, 1.2)
+    assert first.num_threads == 2 and speech.ready(told.append, 2, 1.2) is first  # the same threads keep the loaded model
     del first
-    assert speech.ready(told.append, 1).num_threads == 1
+    assert speech.ready(told.append, 1, 1.2).num_threads == 1
     assert loads == [(2, 0), (1, 0)]  # the 2-thread model was let go before the 1-thread one loaded
     assert len(told) == 2  # "loading" said for each load
 
 
-def test_a_session_loads_the_model_with_the_threads_in_its_settings(settings, monkeypatch, tmp_path):
+def test_the_model_loads_with_the_line_closing_silence_asked_and_again_only_when_it_changes(monkeypatch):
+    # Settings Contract row 19: the app sets the silence itself, so a library update cannot change it (RE4).
+    loads = []
+    monkeypatch.setattr(gui.models, "check_files", lambda spec, folder: [])
+    monkeypatch.setattr(gui, "EngineMaker", lambda key, num_threads, silence: loads.append(silence) or
+                        Loaded(key, num_threads, silence))
+    speech = SpeechModel()
+    first = speech.ready(lambda text: None, 2, 1.2)
+    assert first.line_closing_silence == 1.2 and speech.ready(lambda text: None, 2, 1.2) is first
+    assert speech.ready(lambda text: None, 2, 0.9).line_closing_silence == 0.9
+    assert loads == [1.2, 0.9]
+
+
+def test_a_session_loads_the_model_with_the_threads_and_line_closing_silence_in_its_settings(settings, monkeypatch,
+                                                                                              tmp_path):
     monkeypatch.setattr(gui, "LiveSession", lambda *args, **kwargs: None)
     monkeypatch.setattr(gui, "provider_for", lambda translator: (None, "No key."))
     asked = []
 
     class Ready:
-        def ready(self, tell, threads):
-            asked.append(threads)
+        def ready(self, tell, threads, line_closing_silence):
+            asked.append((threads, line_closing_silence))
 
+    assert settings["recognition"]["line_closing_silence"] == 1.2  # Settings Contract row 19 (Josh, 2026-12-13)
     settings["recognition"]["threads"] = 1
     gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, lambda text: None)
-    assert asked == [1]
+    assert asked == [(1, 1.2)]
+
+
+def test_the_loaded_model_closes_lines_after_the_silence_the_app_asks_for():
+    # A value other than sherpa-onnx's own 1.2 s shows the app's number is the one in force.
+    spec = gui.models.load_model_spec()
+    if gui.models.check_files(spec, gui.models.model_dir(spec)):
+        pytest.skip("the chosen model is not in the data folder")
+    engines = SpeechModel().ready(lambda text: None, 1, 0.9)
+    assert round(engines.recognizer.config.endpoint_config.rule2.min_trailing_silence, 3) == 0.9
 
 
 def test_the_program_with_no_command_opens_the_app(monkeypatch):
@@ -118,7 +142,7 @@ def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and
     monkeypatch.setattr(gui, "LiveSession", lambda *args, **kwargs: None)
 
     class Ready:
-        def ready(self, tell, threads):
+        def ready(self, tell, threads, line_closing_silence):
             return None
 
     settings["translator"].update(provider="custom", models={"custom": "local-model", "openai": "another-model"},

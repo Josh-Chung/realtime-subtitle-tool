@@ -71,6 +71,11 @@ one_sentence_per_line = true
 # CPU threads the speech model uses, shared by both sources: 1 or 2 (RE4, RE6,
 # RE7). Test my PC recommends 1 for a PC too slow at 2. Read at each Start
 threads = 2
+# Seconds of silence after speech that close a line (Settings Contract row 19):
+# X-ASR's default in sherpa-onnx 2.0.4, read 2026-12-10, kept by Josh 2026-12-13
+# (docs/performance-report.md). The app sets it itself, so a library update
+# cannot change it (RE4). Not in Settings; read at each Start
+line_closing_silence = 1.2
 
 [window]
 # DI1-DI3

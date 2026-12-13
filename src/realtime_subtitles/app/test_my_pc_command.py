@@ -22,6 +22,7 @@ from realtime_subtitles.app import model_download
 from realtime_subtitles.app.model_download import DownloadPlan, disk_free, megabytes
 from realtime_subtitles.infra import pinned
 from realtime_subtitles.infra.paths import data_root
+from realtime_subtitles.infra.settings import load_settings
 from realtime_subtitles.pctest import test_my_pc as check
 from realtime_subtitles.pctest.runner import TestItem, stream_seconds
 from realtime_subtitles.pctest.test_set import SLICE_WAV, load_slice, read_wav_16k, slice_dir, slice_files, slice_reference
@@ -48,11 +49,12 @@ def cpu_name() -> str:
         return platform.processor() or "an unknown processor"
 
 
-def app_engines(key: str) -> Callable[[int, tuple[str, ...]], dict[str, Engine]]:
-    """The engines as the app makes them: the model loaded once with the threads asked, a decoder per source."""
+def app_engines(key: str, line_closing_silence: float) -> Callable[[int, tuple[str, ...]], dict[str, Engine]]:
+    """The engines as the app makes them: the model loaded once with the threads asked and the app's
+    line-closing silence (Settings Contract row 19), a decoder per source."""
 
     def engines_for(threads: int, sources: tuple[str, ...]) -> dict[str, Engine]:
-        maker = EngineMaker(key, threads)
+        maker = EngineMaker(key, threads, line_closing_silence)
         return {source: maker(source) for source in sources}
 
     return engines_for
@@ -96,7 +98,7 @@ def command(out=sys.stdout, minutes: float = check.MINUTES, report: Path | None 
         folder = slice_dir()
         item = TestItem("ascend", read_wav_16k(folder / SLICE_WAV), slice_reference(folder))
         played = stream_seconds([item], seconds)  # never less than one whole pass of the slice, so it is all scored
-        engines_for = app_engines(spec.key)
+        engines_for = app_engines(spec.key, load_settings()["recognition"]["line_closing_silence"])
 
         def measure_one(setup: check.Setup) -> check.Measurement:
             return check.measure(setup, engines_for, item, seconds)

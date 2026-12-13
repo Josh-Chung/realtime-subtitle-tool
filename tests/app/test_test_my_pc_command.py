@@ -25,6 +25,15 @@ def wav_bytes(seconds=0.5):
     return out.getvalue()
 
 
+def test_test_my_pc_loads_the_model_as_the_app_does_with_its_line_closing_silence(monkeypatch):
+    made = []
+    monkeypatch.setattr(command, "EngineMaker", lambda key, threads, silence: made.append((key, threads, silence)) or
+                        (lambda source: f"engine for {source}"))
+    engines = command.app_engines("x-asr-zh-en-480ms", 1.2)(2, (MICROPHONE, PC_AUDIO))
+    assert made == [("x-asr-zh-en-480ms", 2, 1.2)]
+    assert engines == {MICROPHONE: f"engine for {MICROPHONE}", PC_AUDIO: f"engine for {PC_AUDIO}"}
+
+
 SLICE = {"ascend-slice.wav": wav_bytes(), "references.tsv": "a\t0.00\t0.50\tgood 早上\n".encode(), "CREDIT.md": b"# credit\n"}
 
 

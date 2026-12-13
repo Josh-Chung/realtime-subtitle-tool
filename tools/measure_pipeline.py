@@ -27,8 +27,9 @@ sentence cut), or none (closed by a pause or the 20 s limit, mid-thought)
 slice through a fresh engine, unpaced, is scored as the PC test scores it.
 
 --line-closing-silence sets the silence after speech that closes a line
-(sherpa-onnx's rule 2) for this run only; the app keeps sherpa-onnx's
-default. The value in force is read back from the loaded model.
+(sherpa-onnx's rule 2) for this run only; without it, the run uses the
+Settings Contract's, as the app does (row 19). The value in force is read
+back from the loaded model.
 The session's clock starts a few milliseconds before this tool's, so each
 delay reads that much low.
 
@@ -367,7 +368,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Time the live pipeline against the Step 3 performance targets.")
     parser.add_argument("--minutes", type=float, default=ENDURANCE_MINUTES, help="how long to run (default 60)")
     parser.add_argument("--line-closing-silence", type=float, metavar="SECONDS",
-                        help="the silence after speech that closes a line, for this run (default: sherpa-onnx's)")
+                        help="the silence after speech that closes a line, for this run (default: the app's)")
     parser.add_argument("--translate", action="store_true",
                         help="translate with the Settings Contract's provider and its kept key (counts toward usage)")
     args = parser.parse_args(argv)
@@ -391,7 +392,9 @@ def main(argv=None) -> int:
         print(f"Translating with {provider.label}, its key read from Windows Credential Manager.", flush=True)
     threads = settings["recognition"]["threads"]
     print(f"Loading {spec.name} with {threads} threads ...", flush=True)
-    maker = EngineMaker(spec.key, threads, args.line_closing_silence)
+    asked = args.line_closing_silence
+    asked = settings["recognition"]["line_closing_silence"] if asked is None else asked
+    maker = EngineMaker(spec.key, threads, asked)
     silence = round(maker.recognizer.config.endpoint_config.rule2.min_trailing_silence, 3)  # what is in force
     print(f"A line closes after {silence:g} s of silence after speech.", flush=True)
     print(f"Playing the public test slice through a session for {args.minutes:g} minutes, both sources, "
