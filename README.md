@@ -215,10 +215,10 @@ Windows 10 22H2 or Windows 11, x64.
 
    It plays the public test slice through a real session from stand-in
    devices. Translation is off unless you add `--translate`, which uses
-   your kept key and counts toward the month's usage; `--trailing-silence
-   0.8` tries another silence after speech before a line closes, for that
-   run only. Results
-   are in [docs/performance-report.md](docs/performance-report.md).
+   your kept key and counts toward the month's usage; `--line-closing-silence
+   0.8` tries another line-closing silence (the silence after speech before a
+   line closes), for that run only. Results are in
+   [docs/performance-report.md](docs/performance-report.md).
 
 7. Run the desktop app (milestone M5): with no command, the subtitle window
    opens with its tray icon. If your data folder is not the default, set

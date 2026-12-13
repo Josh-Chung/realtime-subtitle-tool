@@ -106,7 +106,7 @@ At the app's settings, in the 10-minute control run below:
   (`rule2_min_trailing_silence = 1.2`, sherpa-onnx's default, read from the
   installed sherpa-onnx 2.0.4 on 2026-12-13), or mid-speech at its 20 s
   limit on one utterance (rule 3, also its default). Across the runs below,
-  these lines' median sits 0.74-0.85 s above the silence setting. Part of
+  these lines' median sits 0.74-0.85 s above the line-closing silence. Part of
   that is the model hearing audio in 480 ms chunks (`CHUNK_SECONDS`, RE2's
   smallest); how the rest divides was not measured.
 
@@ -117,7 +117,7 @@ comes later. The run with translation on, below, shows what that costs.
 ## A shorter silence after speech (measured 2026-12-13)
 
 Three 10-minute runs, one after another, with the same audio from the same
-start, set by `--trailing-silence` (the app itself was not changed): 0.8 s,
+start, set by the tool's `--line-closing-silence` (the app itself was not changed): 0.8 s,
 1.0 s, and 1.2 s as the control.
 
 | Silence after speech | 0.8 s | 1.0 s | 1.2 s (the app's) |
@@ -242,7 +242,7 @@ Options, for the manager to choose from or combine:
 
 - **a. Split the target by how a line closes.** For example: a line that
   closes at a sentence end, within a stated time of its last word; a line
-  closed by a pause, within a stated time of the silence setting plus the
+  closed by a pause, within a stated time of the line-closing silence plus the
   model's delay. What the measured system does today, for comparison
   (10-minute control, 1.2 s silence, 90th percentile): sentence end 1.09 s,
   comma 0.92 s, no mark (a pause or the 20 s limit) 2.19 s.

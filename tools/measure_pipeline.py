@@ -26,7 +26,7 @@ sentence cut), or none (closed by a pause or the 20 s limit, mid-thought)
 -- and the tag is kept, never the text. After the run, one pass of the
 slice through a fresh engine, unpaced, is scored as the PC test scores it.
 
---trailing-silence sets the silence after speech that closes a line
+--line-closing-silence sets the silence after speech that closes a line
 (sherpa-onnx's rule 2) for this run only; the app keeps sherpa-onnx's
 default. The value in force is read back from the loaded model.
 The session's clock starts a few milliseconds before this tool's, so each
@@ -366,7 +366,7 @@ def slice_error_rate(make_engine, samples: np.ndarray, reference: str) -> float:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Time the live pipeline against the Step 3 performance targets.")
     parser.add_argument("--minutes", type=float, default=ENDURANCE_MINUTES, help="how long to run (default 60)")
-    parser.add_argument("--trailing-silence", type=float, metavar="SECONDS",
+    parser.add_argument("--line-closing-silence", type=float, metavar="SECONDS",
                         help="the silence after speech that closes a line, for this run (default: sherpa-onnx's)")
     parser.add_argument("--translate", action="store_true",
                         help="translate with the Settings Contract's provider and its kept key (counts toward usage)")
@@ -391,7 +391,7 @@ def main(argv=None) -> int:
         print(f"Translating with {provider.label}, its key read from Windows Credential Manager.", flush=True)
     threads = settings["recognition"]["threads"]
     print(f"Loading {spec.name} with {threads} threads ...", flush=True)
-    maker = EngineMaker(spec.key, threads, args.trailing_silence)
+    maker = EngineMaker(spec.key, threads, args.line_closing_silence)
     silence = round(maker.recognizer.config.endpoint_config.rule2.min_trailing_silence, 3)  # what is in force
     print(f"A line closes after {silence:g} s of silence after speech.", flush=True)
     print(f"Playing the public test slice through a session for {args.minutes:g} minutes, both sources, "
@@ -420,7 +420,7 @@ def main(argv=None) -> int:
               + (", ".join(kind for _, kind in result.timer.translation_notices) or "none"))
     print(report_text(found))
     record = {"minutes": round(result.seconds / 60, 2), "cpu": cpu_name(), "logical_processors": os.cpu_count(),
-              "threads": threads, "trailing_silence": silence, "lines": lines,
+              "threads": threads, "line_closing_silence": silence, "lines": lines,
               "final_by_ending": by_ending(result.timer.finals, FINAL_TARGET), "slice_error_rate": round(error_rate, 4), "echoes_dropped": result.echoes_dropped,
               "partial": summary(result.timer.partials, PARTIAL_TARGET),
               "final": summary(result.timer.finals, FINAL_TARGET),
