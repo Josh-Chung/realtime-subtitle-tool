@@ -105,6 +105,14 @@ def test_an_english_period_waits_for_the_space_after_it():
     ]
 
 
+def test_an_english_period_ending_the_engine_line_is_cut_there():
+    out = run([[p("Yes. Hello.", 0.0, 1.0)]], [f("Yes. Hello.", 0.0, 1.2)])
+    assert [shape(step) for step in out] == [
+        [(FINAL, "Yes.", 0.0, 1.0), (PARTIAL, "Hello.", 0.0, 1.0)],  # "Hello." may still grow: not cut yet
+        [(FINAL, "Hello.", 0.0, 1.2)],
+    ]
+
+
 def test_a_partial_that_only_ends_a_sentence_closes_it_with_nothing_left_open():
     out = run([[p("你好", 0.5, 1.0)], [p("你好。", 0.5, 1.5)], [p("你好。", 0.5, 1.8)], [p("你好。我们", 0.5, 2.0)]])
     assert [shape(step) for step in out] == [
