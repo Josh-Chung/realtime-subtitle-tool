@@ -71,3 +71,27 @@ The final lines, by their last mark:
   partial where the sentence grows wider than 40, so the words past the
   comma up to that width are spoken before its line can close.
 - **Lines closed by a pause** sit near the target: 92% within 2.2 s.
+
+### Experiment: a comma cuts at once past 30 (2026-12-14)
+
+Josh's idea, tested without changing the app: a comma cuts its line the
+moment it appears if the part before it is wider than 30, instead of
+waiting for the sentence to pass 40 (RE8). Today's 40 rule stayed as the
+fallback. The same 10-minute run as above, with only the cutting rule
+patched in the measuring process.
+
+| | Today's rule | Comma past 30 |
+|---|---|---|
+| Final lines within 2.2 s | 84% (225 lines) | 85% (228 lines) |
+| Comma lines | 10, 10% within; median 3.73 s, worst 4.51 s | 13, 54% within; median 2.19 s, worst 3.81 s |
+| Sentence-end lines within 2.2 s | 84% (128) | 85% (128) |
+| No-mark lines within 2.2 s | 92% (87) | 90% (87) |
+| Words within 1.0 s | 71% | 73% |
+
+The rule does not change when words show, so the partial share's move (71%
+to 73%) is the difference between two runs of the same audio; the
+sentence-end and no-mark lines moved by as much. Against that, the comma
+lines closed about 1.5 s sooner at the median, and three more lines were
+cut at a comma. The final-line share moved by one point, within that
+difference: most misses are sentence-end lines, which this rule does not
+touch.
