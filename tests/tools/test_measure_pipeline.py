@@ -8,9 +8,11 @@ import pytest
 import measure_pipeline as mp
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK
 from realtime_subtitles.infra.settings import load_defaults
-from realtime_subtitles.pipeline.coordinator import TRANSLATED, Line
+from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, TRANSLATED, Line
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.translation.provider import ProviderReply
+from realtime_subtitles.translation.translator import TranslationNotice
 
 SLICE = np.arange(10, dtype=np.float32)  # ten 16 kHz samples, each valued by its place
 
@@ -88,6 +90,29 @@ def test_each_line_is_timed_once_from_its_last_word_even_when_its_translation_co
     assert [(d.source, round(d.seconds - mp.SCREEN_SECONDS, 3)) for d in timer.finals] == [(MICROPHONE, 0.8)]
 
 
+def test_a_translation_is_timed_from_the_end_of_its_line_s_last_word():
+    timer = mp.Timer()
+    line = Line(1, event(FINAL, 3.0))
+    timer.take(line, now=3.8)
+    timer.take(replace(line, translation="译文", status=TRANSLATED), now=4.9)
+    timer.take(replace(Line(2, event(FINAL, 5.0)), status=PENDING), now=5.9)
+    timer.take(replace(Line(2, event(FINAL, 5.0)), status=NOT_TRANSLATED), now=15.9)  # given up (TR8)
+    assert [round(d.seconds - mp.SCREEN_SECONDS, 3) for d in timer.translations] == [1.9]
+    assert (timer.sent, timer.not_translated) == (2, 1)
+
+
+def test_with_translation_off_no_line_counts_as_untranslated():
+    timer = mp.Timer()
+    timer.take(Line(1, event(FINAL, 3.0), status=NOT_TRANSLATED), now=3.8)  # the only time it comes
+    assert (timer.sent, timer.not_translated, timer.translations) == (0, 0, [])
+
+
+def test_translation_notices_are_kept_with_their_time():
+    timer = mp.Timer()
+    timer.take(TranslationNotice("paused", "Translation paused"), now=9.0)
+    assert timer.translation_notices == [(9.0, "paused")]
+
+
 def test_stream_notices_are_kept_with_their_time():
     timer = mp.Timer()
     timer.take(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"), now=7.0)
@@ -129,17 +154,21 @@ def test_delays_are_grouped_in_ten_minute_windows_by_when_they_arrived():
     assert [(w["from_minute"], w["count"]) for w in found] == [(0, 2), (10, 1), (20, 1)]
 
 
-def judged(partials=None, finals=None, notices=(), cpu=20.0, memory_mb=900.0, minutes=60.0):
+def judged(partials=None, finals=None, notices=(), cpu=20.0, memory_mb=900.0, minutes=60.0, translations=None,
+           not_translated=0):
     hour = [delay(minute * 60.0, 0.5) for minute in range(60)]
     timer = mp.Timer()
     timer.partials, timer.finals = list(partials or hour), list(finals or hour)
+    timer.translations = list(hour if translations is None else translations)
+    timer.not_translated = not_translated
+    timer.sent = len(timer.translations) + not_translated
     timer.notices = list(notices)
     return {v.name: v for v in mp.verdicts(timer, cpu, memory_mb, minutes)}
 
 
 def test_every_target_passes_on_good_numbers():
     assert all(v.passed for v in judged().values())
-    assert set(judged()) == {"partial", "final", "endurance", "cpu", "memory"}
+    assert set(judged()) == {"partial", "final", "translation", "endurance", "cpu", "memory"}
 
 
 @pytest.mark.parametrize("change, failing", [
@@ -147,6 +176,8 @@ def test_every_target_passes_on_good_numbers():
     ({"finals": [delay(i, 1.3) for i in range(10)]}, "final"),
     ({"notices": [(1800.0, PC_AUDIO, FALLING_BEHIND)]}, "endurance"),
     ({"partials": [delay(m * 60.0, 0.3 if m < 50 else 0.7) for m in range(60)]}, "endurance"),  # its delay grew
+    ({"translations": [delay(i, 2.0) for i in range(8)] + [delay(8, 2.7), delay(9, 3.1)]}, "translation"),
+    ({"translations": [delay(i, 1.0) for i in range(8)], "not_translated": 2}, "translation"),  # all fast, 2 of 10 lost
     ({"cpu": 55.0}, "cpu"),
     ({"memory_mb": 1600.0}, "memory"),
 ])
@@ -160,6 +191,15 @@ def test_a_run_shorter_than_an_hour_never_passes_the_endurance_target():
     verdicts = judged(minutes=2)
     assert verdicts["endurance"].passed is None  # not run, never PASS (Step 5)
     assert "NOT RUN" in mp.report_text(list(verdicts.values()))
+
+
+def test_with_translation_off_the_translation_target_is_not_run():
+    verdicts = judged(translations=[])
+    assert verdicts["translation"].passed is None
+
+
+def test_a_translation_target_with_every_line_lost_fails():
+    assert judged(translations=[], not_translated=3)["translation"].passed is False
 
 
 def test_the_report_names_each_verdict():
@@ -206,6 +246,21 @@ class SayOnce:
 def test_accuracy_is_one_pass_of_the_slice_scored_against_its_reference():
     rate = mp.slice_error_rate(SayOnce, np.zeros(16000, np.float32), "hello world again")
     assert rate == pytest.approx(1 / 3)  # one of three words missed
+
+
+class InstantProvider:
+    """Answers every line at once; bills its characters as Microsoft does."""
+    name, label = "stub", "Stub"
+
+    def translate(self, request, timeout):
+        return ProviderReply("译文" if request.target == "zh" else "words", characters=len(request.text))
+
+
+def test_a_short_run_with_a_translator_times_each_source_s_translations():
+    result = mp.measure(2.5, load_defaults(), WordEngine, np.zeros(16000, np.float32), out=lambda line: None,
+                        provider=InstantProvider())
+    assert {d.source for d in result.timer.translations} == {PC_AUDIO, MICROPHONE}
+    assert result.timer.not_translated == 0 and max(d.seconds for d in result.timer.translations) < 0.5
 
 
 def test_a_short_run_through_the_real_session_times_both_sources():
