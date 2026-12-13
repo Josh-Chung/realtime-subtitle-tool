@@ -6,7 +6,7 @@ import time
 import pytest
 
 from realtime_subtitles.infra.settings import load_defaults
-from realtime_subtitles.translation.presets import PRESETS, Preset
+from realtime_subtitles.translation.presets import PRESETS, Preset, hourly_cost
 from realtime_subtitles.translation.provider import ProviderReply
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.ui.settings_translation import NEXT_SESSION, TranslationPage
@@ -174,7 +174,17 @@ def test_every_provider_s_hourly_cost_is_shown_with_its_assumption(make):
     page = make()
     text = page.cost_table.text()
     assert "Microsoft Translator: free" in text and "DeepSeek" in text and "an hour" in text
-    assert "600 finished lines an hour" in page.cost_note.text()
+    assert "600 finished lines an hour from each source that is on" in page.cost_note.text()
+
+
+def test_the_hourly_cost_counts_the_sources_that_are_on_and_follows_their_switches(make):
+    page = make()
+    deepseek = PRESETS["deepseek"].model
+    assert f"({deepseek}): about ${hourly_cost(deepseek, 2):.3f} an hour with both sources on" in page.cost_table.text()
+    page.reflect("sources", "microphone", False)  # switched off on the Sources page or from the tray
+    assert f"({deepseek}): about ${hourly_cost(deepseek, 1):.3f} an hour with one source on" in page.cost_table.text()
+    page.reflect("sources", "pc_audio", False)
+    assert f"({deepseek}): about $0.000 an hour with no source on" in page.cost_table.text()
 
 
 def test_the_regions_advice_is_on_the_page(make):
@@ -212,8 +222,8 @@ def test_a_typed_price_is_kept_for_that_model_and_every_cost_uses_it(make):
     Usage(page.usage_path).add("deepseek", ProviderReply("x", input_tokens=1_000_000, output_tokens=0))
     page.refresh_usage()
     assert "$2.00" in page.usage_line.text()
-    hourly = 600 * (200 * 2.0 + 30 * PRICES[model].output) / 1_000_000
-    assert f"about ${hourly:.3f} an hour" in page.cost_table.text()
+    hourly = 1_200 * (200 * 2.0 + 30 * PRICES[model].output) / 1_000_000  # both sources on: 600 from each
+    assert f"about ${hourly:.3f} an hour with both sources on" in page.cost_table.text()
 
 
 def test_reset_returns_to_the_preset_s_price(make):

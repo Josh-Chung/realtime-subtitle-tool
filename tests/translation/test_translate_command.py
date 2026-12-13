@@ -9,7 +9,7 @@ from realtime_subtitles.app import translate
 from realtime_subtitles.app.main import main
 from realtime_subtitles.app.translate import TEST_LINES, chosen_provider, translate_test_command
 from realtime_subtitles.translation import keys
-from realtime_subtitles.translation.presets import PRESETS
+from realtime_subtitles.translation.presets import PRESETS, hourly_cost
 from realtime_subtitles.translation.quota import Usage
 
 KEY = "stub-test-key-0123456789"
@@ -54,6 +54,16 @@ def test_a_faithful_model_passes_and_both_lines_are_quoted(stub_server, tmp_path
     assert first == {"context": [], "line": TEST_LINES[0]}  # TR3's example, Chinese into English
     assert second == {"context": [TEST_LINES[0]], "line": TEST_LINES[1]}
     assert Usage(tmp_path / "RealtimeSubtitles" / "usage.json").counts("custom")["input_tokens"] == 140
+
+
+def test_the_estimated_cost_is_given_for_one_source_and_for_both(stub_server):
+    server = stub_server(model(faithful))
+    priced = PRESETS["deepseek"].model
+    report, code = translate_test_command("custom", model=priced, base_url=f"{server.url}/v1")
+    assert code == 0
+    assert (f"about ${hourly_cost(priced, 1):.3f} an hour with one source on, ${hourly_cost(priced, 2):.3f} with both"
+            in report)
+    assert "600 finished lines an hour from each source that is on" in report
 
 
 @pytest.mark.parametrize("reply", ["OK", " ok.\n", "Ok"])

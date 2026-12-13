@@ -19,7 +19,7 @@ from realtime_subtitles.translation.keys import PROVIDERS, load_key
 from realtime_subtitles.translation.presets import PRESETS, hourly_cost, prices_with
 from realtime_subtitles.translation.quota import MICROSOFT
 from realtime_subtitles.ui.settings_parts import HelpText, Page, style_sheet
-from realtime_subtitles.ui.settings_translation import CLAUDE, COST_NOTE, CUSTOM
+from realtime_subtitles.ui.settings_translation import CLAUDE, COST_NOTE, CUSTOM, per_hour, sources_on
 from realtime_subtitles.ui.tray import APP_NAME, app_icon
 
 INTRO = ("Translation is paused until next month; the original subtitles continue. You can switch to a paid "
@@ -72,13 +72,14 @@ class SwitchTranslatorWindow(Page):
     def _show(self) -> None:
         translator = self._settings["translator"]
         prices = prices_with(translator.get("prices", {}))
+        sources = sources_on(self._settings["sources"])
         for provider in self.costs:
             model = translator["models"].get(provider, "") or (PRESETS[provider].model if provider in PRESETS else "")
             offered = provider != CUSTOM or bool(model and translator["base_url"])
             for widget in self._rows[provider]:
                 widget.setVisible(offered)
-            cost = hourly_cost(model, prices) if model else None
-            self.costs[provider].setText(f"{model}: about ${cost:.3f} an hour" if cost is not None
+            cost = hourly_cost(model, sources, prices) if model else None
+            self.costs[provider].setText(f"{model}: {per_hour(cost, sources)}" if cost is not None
                                          else f"{model}: no price known")
             kept = bool(self._kept(provider))
             self.switches[provider].setEnabled(kept or provider == CLAUDE)

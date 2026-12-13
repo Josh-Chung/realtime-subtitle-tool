@@ -67,12 +67,14 @@ def test_an_unverified_preset_ships_disabled(monkeypatch):
         build_provider("xai", "a-key")
 
 
-def test_the_hourly_cost_assumes_600_sentences():
+def test_the_hourly_cost_assumes_600_finals_an_hour_from_each_source_that_is_on():
     prices = {"model-a": Price(1.0, 2.0, "test")}
-    expected = 600 * (presets.INPUT_TOKENS_PER_FINAL * 1.0 + presets.OUTPUT_TOKENS_PER_FINAL * 2.0) / 1_000_000
-    assert hourly_cost("model-a", prices) == pytest.approx(expected)
-    assert hourly_cost("no-price", prices) is None
-    assert hourly_cost("claude-haiku-5-5") == pytest.approx(
+    one = 600 * (presets.INPUT_TOKENS_PER_FINAL * 1.0 + presets.OUTPUT_TOKENS_PER_FINAL * 2.0) / 1_000_000
+    assert hourly_cost("model-a", 1, prices) == pytest.approx(one)
+    assert hourly_cost("model-a", 2, prices) == pytest.approx(2 * one)  # 1,200 finals an hour with both (TR7)
+    assert hourly_cost("model-a", 0, prices) == 0.0  # no source on: nothing is translated
+    assert hourly_cost("no-price", 2, prices) is None
+    assert hourly_cost("claude-haiku-5-5", 1) == pytest.approx(
         600 * (presets.INPUT_TOKENS_PER_FINAL * 0.10 + presets.OUTPUT_TOKENS_PER_FINAL * 0.50) / 1_000_000)
 
 
