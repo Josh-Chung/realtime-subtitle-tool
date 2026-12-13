@@ -91,8 +91,8 @@ def test_a_sentence_closes_as_a_final_the_moment_its_end_mark_appears_and_the_re
     out = run([[p("你好", 0.5, 1.0)], [p("你好。我们", 0.5, 1.5)]], [f("你好。我们走。", 0.5, 2.5)])
     assert [shape(step) for step in out] == [
         [(PARTIAL, "你好", 0.5, 1.0)],
-        [(FINAL, "你好。", 0.5, 1.5), (PARTIAL, "我们", 1.5, 1.5)],
-        [(FINAL, "我们走。", 1.5, 2.5)],
+        [(FINAL, "你好。", 0.5, 1.5), (PARTIAL, "我们", 1.0, 1.5)],  # 我们 starts where "你好" ended (RE8)
+        [(FINAL, "我们走。", 1.0, 2.5)],
     ]
 
 
@@ -100,7 +100,7 @@ def test_an_english_period_waits_for_the_space_after_it():
     out = run([[p("Hello.", 0.0, 1.0)], [p("Hello. World", 0.0, 1.5)]])
     assert [shape(step) for step in out] == [
         [(PARTIAL, "Hello.", 0.0, 1.0)],
-        [(FINAL, "Hello.", 0.0, 1.5), (PARTIAL, "World", 1.5, 1.5)],
+        [(FINAL, "Hello.", 0.0, 1.5), (PARTIAL, "World", 1.0, 1.5)],
         [],
     ]
 
@@ -125,13 +125,14 @@ def test_cutting_a_20_second_line_takes_under_a_millisecond():
 
 def test_sentences_closing_at_once_share_their_time_by_width():
     out = run([[p("好。你好。我们", 0.0, 3.0)]])
-    assert shape(out[0]) == [(FINAL, "好。", 0.0, 1.0), (FINAL, "你好。", 1.0, 3.0), (PARTIAL, "我们", 3.0, 3.0)]
+    # no earlier partial bounds 我们: it starts no earlier than the piece before it, so spoken order holds
+    assert shape(out[0]) == [(FINAL, "好。", 0.0, 1.0), (FINAL, "你好。", 1.0, 3.0), (PARTIAL, "我们", 1.0, 3.0)]
 
 
 def test_a_long_sentence_is_cut_at_its_comma_while_it_streams():
     text = "一" * 30 + "，" + "二" * 15
     out = run([[p(text, 0.0, 4.0)]])
-    assert shape(out[0]) == [(FINAL, "一" * 30 + "，", 0.0, 4.0), (PARTIAL, "二" * 15, 4.0, 4.0)]
+    assert shape(out[0]) == [(FINAL, "一" * 30 + "，", 0.0, 4.0), (PARTIAL, "二" * 15, 0.0, 4.0)]
 
 
 def test_a_final_from_an_engine_without_partials_is_cut_and_shares_its_time_by_width():
@@ -140,19 +141,40 @@ def test_a_final_from_an_engine_without_partials_is_cut_and_shares_its_time_by_w
 
 
 def test_once_a_partial_changes_closed_text_lines_close_only_with_the_engines_final():
-    out = run([[p("你好。我们", 0.0, 1.5)], [p("您好。我们去", 0.0, 2.0)], [p("您好。我们去。他们", 0.0, 2.5)]],
-              [f("您好。我们去。他们来。", 0.0, 3.0)])
+    out = run([[p("你好", 0.0, 1.0)], [p("你好。我们", 0.0, 1.5)], [p("您好。我们去", 0.0, 2.0)],
+               [p("您好。我们去。他们", 0.0, 2.5)]], [f("您好。我们去。他们来。", 0.0, 3.0)])
     assert [shape(step) for step in out] == [
-        [(FINAL, "你好。", 0.0, 1.5), (PARTIAL, "我们", 1.5, 1.5)],
-        [(PARTIAL, "我们去", 1.5, 2.0)],
-        [(PARTIAL, "我们去。他们", 1.5, 2.5)],  # no early close: that text may not be fixed
-        [(FINAL, "我们去。", 1.5, 2.25), (FINAL, "他们来。", 2.25, 3.0)],
+        [(PARTIAL, "你好", 0.0, 1.0)],
+        [(FINAL, "你好。", 0.0, 1.5), (PARTIAL, "我们", 1.0, 1.5)],
+        [(PARTIAL, "我们去", 1.0, 2.0)],
+        [(PARTIAL, "我们去。他们", 1.0, 2.5)],  # no early close: that text may not be fixed
+        [(FINAL, "我们去。", 1.0, 2.0), (FINAL, "他们来。", 2.0, 3.0)],
+    ]
+
+
+def test_a_rewrite_the_final_undoes_loses_or_doubles_no_word():
+    out = run([[p("你好", 0.0, 1.0)], [p("你好。我们", 0.0, 1.5)], [p("您好。我们去", 0.0, 2.0)]],
+              [f("你好。我们去。", 0.0, 2.5)])
+    finals = [e.text for step in out for e in step if e.kind == FINAL]
+    assert "".join(finals) == "你好。我们去。"
+
+
+def test_a_rewrite_the_final_keeps_leaves_the_sent_pieces_and_the_rest_starts_after_as_many_words():
+    # "Hello there." was sent; the engine rewords it. Its two words are skipped, with the mark after them (RE8),
+    # never as many characters, which here would cut into "We".
+    out = run([[p("Hello", 0.0, 1.0)], [p("Hello there. We", 0.0, 1.5)], [p("Hi there. We go", 0.0, 2.0)]],
+              [f("Hi there. We go.", 0.0, 2.5)])
+    assert [shape(step) for step in out] == [
+        [(PARTIAL, "Hello", 0.0, 1.0)],
+        [(FINAL, "Hello there.", 0.0, 1.5), (PARTIAL, "We", 1.0, 1.5)],
+        [(PARTIAL, "We go", 1.0, 2.0)],
+        [(FINAL, "We go.", 1.0, 2.5)],
     ]
 
 
 def test_each_utterance_starts_afresh_after_the_engines_final():
     out = run([[p("你好。我们", 0.0, 1.5)], [f("你好。我们走。", 0.0, 2.0), p("他们", 3.0, 3.5)]])
-    assert shape(out[1]) == [(FINAL, "我们走。", 1.5, 2.0), (PARTIAL, "他们", 3.0, 3.5)]
+    assert shape(out[1]) == [(FINAL, "我们走。", 0.0, 2.0), (PARTIAL, "他们", 3.0, 3.5)]
 
 
 def test_source_and_language_pass_through_and_times_never_go_back():
@@ -186,8 +208,8 @@ def switched_after_the_first_step(one_sentence: bool) -> list:
 
 def test_switched_off_mid_line_that_line_ends_one_sentence_per_line_and_the_next_comes_whole():
     assert switched_after_the_first_step(one_sentence=True) == [
-        [(FINAL, "你好。", 0.0, 1.5), (PARTIAL, "我们", 1.5, 1.5)],
-        [(FINAL, "我们走。", 1.5, 2.0)],  # no word lost or doubled
+        [(FINAL, "你好。", 0.0, 1.5), (PARTIAL, "我们", 0.0, 1.5)],
+        [(FINAL, "我们走。", 0.0, 2.0)],  # no word lost or doubled
         [(PARTIAL, "他们来。你们", 3.0, 4.0)],
         [(FINAL, "他们来。你们去。", 3.0, 5.0)],
     ]
@@ -197,8 +219,8 @@ def test_switched_on_mid_line_that_line_ends_whole_and_the_next_is_cut():
     assert switched_after_the_first_step(one_sentence=False) == [
         [(PARTIAL, "你好。我们", 0.0, 1.5)],
         [(FINAL, "你好。我们走。", 0.0, 2.0)],
-        [(FINAL, "他们来。", 3.0, 4.0), (PARTIAL, "你们", 4.0, 4.0)],
-        [(FINAL, "你们去。", 4.0, 5.0)],
+        [(FINAL, "他们来。", 3.0, 4.0), (PARTIAL, "你们", 3.0, 4.0)],
+        [(FINAL, "你们去。", 3.0, 5.0)],
     ]
 
 

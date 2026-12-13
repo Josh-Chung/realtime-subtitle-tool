@@ -166,14 +166,20 @@ and 20 s rules, which requirement 6 keeps.
      cut (a partial's end is the newest word's time), at most one 0.48 s
      chunk late, as the recognizer's own word times already run. The next
      piece starts at the end of the last partial that did not yet hold its
-     first character. For an engine that gives finals only, or a final
+     first character (RE8); when the line's first partial already holds it,
+     no partial bounds it, and it starts with the piece before it, so starts
+     never go back. For an engine that gives finals only, or a final
      punctuated afterwards, the final's time is shared out by width.
    - **The open partial carries its own piece's start**, so spoken order
      (TF5) never holds saved lines back for the whole utterance.
    - **Fixed text only (TR1):** pieces are closed early only while each new
      partial begins with the text already closed. If one does not, early
      closing stops for that utterance and its rest closes with the engine's
-     final; no word is lost or repeated either way.
+     final; no word is lost or repeated either way. If the final rewords the
+     closed text too, the pieces sent stay as they are, and the rest starts
+     after as many words as they hold -- each Chinese character and each
+     English word or number one word -- leaving out the marks after them
+     (RE8, 2026-12-13), so no reworded stretch is sent twice.
 3. **`StreamWorker` wraps its engine** with `SentenceLines`, so every session
    (window and command line) gets one-sentence lines, before the
    repeated-word cleanup. Lines are still made while a stream falls behind
@@ -217,10 +223,11 @@ Every value below is stated before the code exists.
   comma does not cut.
 - **SentenceLines with a scripted engine:** partials "A" (0.5-1.0 s) then
   "A。B" (0.5-1.5 s) give the final "A。" (0.5-1.5 s), then the partial "B"
-  starting at 1.5 s. Starts never go back; every end is at or after its
+  starting at 1.0 s, where "A" ended. Starts never go back; every end is at or after its
   start; joined, the finals equal the engine's final text.
 - **A partial that changes closed text:** early closing stops; no word lost
-  or doubled.
+  or doubled. A final that rewords "Hello there." as "Hi there. We go."
+  leaves "Hello there." as sent and gives "We go.", never "go."
 - **StreamWorker:** a fake engine's two-sentence partial reaches the queue as
   one final plus one partial.
 - **Echo guard:** a microphone echo spanning two PC lines is still dropped.

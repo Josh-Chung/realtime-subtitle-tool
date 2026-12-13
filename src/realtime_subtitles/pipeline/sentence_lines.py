@@ -9,7 +9,9 @@ is a final: translated, echo-checked and saved on its own.
 The recognizer and its pause rules are untouched, so the PC test still
 holds. Pieces close early only while the engine's text keeps what was
 already closed (X-ASR only ever adds to its text, measured 2026-12-11), so
-no text that may still change is translated (TR1).
+no text that may still change is translated (TR1). If the engine rewords
+closed text, the pieces sent stay as they are, and the rest starts after as
+many words as they hold (RE8), so no reworded stretch is sent twice.
 
 The user can switch it off, for music, whose lyrics it cuts mid-phrase
 (Settings Contract row 17); off, the engine's own lines pass unchanged. A
@@ -45,6 +47,17 @@ def _widths(text: str) -> list[int]:
 
 def width(text: str) -> int:
     return _widths(text)[-1]
+
+
+def _word_starts(text: str) -> list[int]:
+    """Where each word starts: a Chinese character, or an English word or number, each one word (RE8)."""
+    return sorted([match.start() for match in CJK.finditer(text)] + [match.start() for match in WORD.finditer(text)])
+
+
+def after_words(text: str, count: int) -> str:
+    """text after its first count words, from the next word on: the marks and spaces after them are left out."""
+    starts = _word_starts(text)
+    return text[starts[count]:] if count < len(starts) else ""
 
 
 def _before_space(text: str, i: int) -> bool:
@@ -118,6 +131,12 @@ class SentenceLines:
             self._in_line = event.kind != FINAL and bool(event.text.strip())
         return out
 
+    def _after_closed(self, text: str) -> str:
+        """The engine's text past what has gone out as finals."""
+        if text.startswith(self._closed):
+            return text[len(self._closed):]
+        return after_words(text, len(_word_starts(self._closed)))  # reworded: skip as many words (RE8)
+
     def _open_piece(self, event: RecognitionEvent, rest: str) -> None:
         if self._start is None and rest.strip():  # it starts where the last partial without it ended
             self._start = event.start if self._last_end is None else self._last_end
@@ -125,21 +144,24 @@ class SentenceLines:
     def _partial(self, event: RecognitionEvent) -> list[RecognitionEvent]:
         if not event.text.startswith(self._closed):
             self._early = False  # text already closed changed: only the engine's final is fixed now
-        rest = event.text[len(self._closed):]
+        rest = self._after_closed(event.text)
         self._open_piece(event, rest)
         out = []
         if self._early and (cuts := cut_points(rest)):
             out = self._finals(event, rest, cuts)
             self._closed += rest[:cuts[-1]]
             rest = rest[cuts[-1]:]
-            self._start = event.end if rest.strip() else None
+            # The next piece starts where the last partial without its first word ended (RE8), never
+            # before the piece just closed: with no earlier partial, that is the only bound spoken order keeps.
+            before = event.start if self._last_end is None else self._last_end
+            self._start = max(before, out[-1].start) if rest.strip() else None
         self._last_end = event.end
         if rest.strip():
             out.append(replace(event, text=rest.strip(), start=self._start))
         return out
 
     def _final(self, event: RecognitionEvent) -> list[RecognitionEvent]:
-        rest = event.text[len(self._closed):]
+        rest = self._after_closed(event.text)
         self._open_piece(event, rest)
         out = self._finals(event, rest, cut_points(rest) + [len(rest)]) if rest.strip() else []
         self._reset()
