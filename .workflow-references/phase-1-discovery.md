@@ -25,7 +25,7 @@ the next. Do not skip, reorder, or combine steps.
 | Situation | Path |
 |-----------|------|
 | No subtitle tool code in this repository yet | Settings Contract (first run) |
-| A setting that changes behavior (language pair, devices, saving, save folder, window, hotkeys) | Settings Contract, changed rows only; a translator or model switch has its own route in the entry file |
+| A setting that changes behavior (language pair, devices, saving, save folder, window, hotkeys, one sentence per line) | Settings Contract, changed rows only; a translator or model switch has its own route in the entry file |
 | A new capability (a language beyond the pair, a new provider kind, a new file format) or a change to a domain rule | Feature iteration |
 
 ---
@@ -50,7 +50,9 @@ confirmed before any code:
    microphone while PC audio plays" on by default blocks the user talking over
    a video; a save folder inside OneDrive uploads every saved file (SF2);
    averaging both inputs of an interface halves the voice level (CA2); a paid
-   provider as the default spends money on every final (B2).
+   provider as the default spends money on every final (B2); turning one
+   sentence per line off holds each translation until the recognizer closes
+   its line, often at its length limit (RE8).
 4. **On Yes:** save the non-secret defaults to `config/defaults.toml`, write
    `docs/requirements.md` (the product statement plus the contract), record
    the decision in `MEMORY.md` Decision Memory, and enter PHASE 2.
@@ -65,7 +67,9 @@ confirmed before any code:
 | Input channel | Input 1 on a multi-channel interface (Input 2 or Both on request) | CA2 |
 | Sources | PC audio and microphone both on at Start | CA1, SE2 |
 | Start a session at launch | Off: the app opens stopped | SE1 |
-| Echo guard | On: containment similarity at least 0.8 within 5 seconds; a final under 4 words or characters is dropped only on a whole-line match; tuned on the PC-test recordings; "mute microphone while PC audio plays" off | CA6 |
+| Echo guard | On: containment similarity at least 0.8 within 5 seconds; a final under 4 words or characters is dropped only on a whole-line match; tuned on the PC-test recordings with one sentence per line as set; "mute microphone while PC audio plays" off | CA6 |
+| Line-closing silence | The chosen model's default silence after speech, read from its runtime's settings when the PC test picks the model (RE4); the app then sets that number explicitly, so a library update cannot change it | CA4, RE4, phase-2-execution.md Step 3 |
+| One sentence per line | On: a line ends at each sentence end, and one wider than 40 is cut at a comma; switched in Settings and the tray, at the end of the engine line in progress; better off for music | audio-and-recognition.md RE8 |
 | Window | Dark glass theme, bottom center of the main screen, three line pairs, unlocked | subtitle-output.md DI1-DI3 |
 | Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
 | Transcript saving | Off; when on, plain text on and SRT off | TF1, TF2 |

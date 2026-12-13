@@ -1,6 +1,6 @@
 ---
 id: audio-and-recognition
-scope: "Capture rules CA1-CA6 (two read-only streams, input channel, silence watchdog, device changes, echo guard), session rules SE1-SE3 (Start, Stop, what a session holds), and recognition rules RE1-RE7 (engine interface, streaming, shortlist, the PC test, model files, Test my PC, falling behind)"
+scope: "Capture rules CA1-CA6 (two read-only streams, input channel, silence watchdog, device changes, echo guard), session rules SE1-SE3 (Start, Stop, what a session holds), and recognition rules RE1-RE8 (engine interface, streaming, shortlist, the PC test, model files, Test my PC, falling behind, one sentence per line)"
 read-when: "Before code or tests that open an audio device, run a session, recognize speech or choose a model (milestones M1-M3), and when the user asks to re-run the PC test"
 depends-on: [glossary]
 priority: P0
@@ -51,8 +51,9 @@ another program", retry every few seconds, and never crash.
 
 **If loopback packets stop** -> WASAPI loopback delivers nothing while nothing
 plays, so the last sentence would never end. Feed silence into the PC stream
-whenever packets stop, so endpoint detection closes the open sentence within
-the set time.
+for as long as packets stop, so endpoint detection closes the open sentence
+after the line-closing silence and the stream keeps the session's time
+(RE1).
 
 ### CA5. Device changes
 
@@ -72,12 +73,17 @@ microphone final and its best-matching stretch of the PC text, over the
 microphone final's length. The PC text is every PC final whose end time is
 within 5 seconds before the microphone final's end, including the open PC
 sentence's current partial (a microphone final can close before the PC
-sentence it repeats). A short microphone final -- fewer than 4 units, each
+sentence it repeats); with one sentence per line on, that partial holds only
+its open piece. A short microphone final -- fewer than 4 units, each
 English word and each Chinese character counting as one, as in
 `translation.md` TR3 -- is dropped only when it matches a whole PC final or
 the whole open PC sentence, never on a fragment match: a short reply is more
-likely the user than an echo. These values are starting points, tuned on the PC-test recordings and
-recorded in the Settings Contract. With
+likely the user than an echo. With one sentence per line on (RE8), the guard
+joins the recent PC lines in spoken order before comparing, so an echo that
+spans two of them still matches. These values are starting points, tuned
+on the PC-test recordings run through the live pipeline at M3, with one
+sentence per line set as the user runs it, and recorded in the Settings
+Contract. With
 speakers, the microphone hears the PC audio again; with headphones it does
 not, so settings recommend headphones. Settings also offer "mute microphone
 while PC audio plays", off by default -- it would block the user talking over
@@ -106,8 +112,9 @@ without it -- a request to stop recording is honored immediately.
 
 ### SE3. Stop
 
-**If the user presses Stop or quits** -> end the open sentence as a final;
-wait at most 5 seconds for pending translations, then mark the rest "not
+**If the user presses Stop or quits** -> end the open sentence as a final,
+through RE8 while one sentence per line is on, so pieces already sent are not
+repeated; wait at most 5 seconds for pending translations, then mark the rest "not
 translated"; flush and close the files; release every device, so Windows shows
 the microphone as unused. The window keeps the last lines, dimmed.
 
@@ -119,8 +126,12 @@ the microphone as unused. The window keeps the last lines, dimmed.
 
 **If writing recognition code** -> put every model behind one engine
 interface: audio in; partial and final events out, each with text, source,
-start and end time, and a language guess. A model change is a configuration
-change, never a code change.
+start and end time, and a language guess. Times are the session's time: a
+gap in a stream's audio -- loopback silence (CA4), a microphone unplugged,
+busy or switched off -- counts as that much silence, so saved files line up
+(`subtitle-output.md` AF3) and the delay targets in `phase-2-execution.md`
+Step 3 can be timed. A model change is a configuration change, never a code
+change.
 
 ### RE2. Streaming first
 
@@ -175,7 +186,11 @@ Test my PC, RE6, and its result never changes the project's default model):
   bar, try the RE7 options (fewer threads, larger chunks, one stream only)
   and measure again; if none passes then, stop and escalate -- a missed speed
   bar is never an unclear result. A pass that needs one stream only, or
-  chunks beyond RE2's range, is a shortfall: escalate it too.
+  chunks beyond RE2's range, is a shortfall: escalate it too. A
+  phrase-by-phrase win is a shortfall too: phrase-by-phrase decoding shows no
+  partial text, so Step 3's partial target cannot be met, the echo guard
+  loses its open-sentence match (CA6), and falling behind has no partials to
+  drop (RE7); escalate it with the accuracy it gains.
 - **Open item:** whether X-ASR's text-format setting changes its punctuation;
   settle it during the PC test and record the answer in the report.
 - **Time limit:** about 2 hours of agent work. A gate that cannot run keeps
@@ -184,7 +199,12 @@ Test my PC, RE6, and its result never changes the project's default model):
 - **Record:** every candidate's error rate and real-time factor, its license,
   the chosen model and the date, in `docs/pc-test-report.md`. `MEMORY.md`
   Decision Memory holds the chosen model, the date and a link to the report;
-  the numbers stay in the report.
+  the numbers stay in the report. When the chosen model changes (the first
+  build included), write its default silence after speech, read from its
+  runtime's settings, into the Settings Contract's line-closing silence row,
+  and show the number to the user with the model choice. Record too
+  whether it punctuates as it streams or only when its line closes: one
+  sentence per line (RE8) can close pieces early only with the first.
 
 The user's time is about 10 minutes of recording plus correcting the drafted
 reference text: roughly 30-45 minutes, once.
@@ -212,6 +232,61 @@ otherwise Test my PC measures speed only and says so.
 ### RE7. Falling behind
 
 **If a stream's backlog passes 3 seconds** -> show a "falling behind" mark and
-drop partials until the stream catches up -- never a silent, growing lag. A PC
-that fails the speed bar is told its options: fewer threads, larger chunks, or
-one stream only.
+drop partials until the stream catches up -- never a silent, growing lag.
+Lines are still cut (RE8): the cut reads every partial, and only the
+window's copy is dropped. A PC that fails the speed bar is told its options:
+fewer threads, larger chunks, or one stream only.
+
+### RE8. One sentence per line
+
+**If one sentence per line is on** (the default; a Settings Contract row) ->
+a line ends at each sentence end as the text streams in, so lines stay
+short; with a model that punctuates as it streams, each sentence's
+translation also starts at once. An engine line -- what the recognizer
+closes after the line-closing silence or at its length limit -- runs to
+that limit on talks and videos, holding several sentences.
+
+- **Where to cut:** a line ends at 。？！ and ? !, and at an English "." once
+  a space follows it or when the engine line closes, so "3.5" stays whole.
+  A run of end marks ("?!") arriving in one partial stays with its
+  sentence; a mark with no words before it starts no line of its own and
+  joins the next piece. A sentence wider than 40 -- a Chinese
+  character counting as 1, an English word or a number as 2; punctuation
+  and spaces count 0 -- is cut after its last comma that keeps the first
+  part within 40 (，、；： at once; , ; : only before a space, so "1,000"
+  stays whole), and the rest is cut the same way. That cut is made in the
+  first partial where its sentence grows wider than 40, and never moves. A
+  sentence with no such comma stays whole until it ends.
+- **After the engine, for any model:** the cut reads the engine's events and
+  never resets the recognizer, so its own pause and length rules still close
+  engine lines. A model that punctuates as it streams gets each piece -- one
+  line the cut makes -- closed the moment its cut appears. A model that
+  punctuates only when its line closes, or gives finals only, has that final
+  cut, with its time shared out by width; the PC test records which kind the
+  chosen model is (RE4).
+- **Fixed text only:** a piece closes early only while each new partial
+  begins with the text already closed. If one does not, early closing stops
+  until the engine line closes, and the rest of its final is cut then.
+  Pieces already closed stay as sent; when the final does not begin with
+  them either, the rest starts after as many words as the closed text holds
+  -- each Chinese character and each English word or number counting as
+  one, punctuation and spaces ignored -- without the punctuation that
+  follows them, so a reworded stretch is never sent twice. No word is
+  dropped, added or changed by the cut, and joined back together, the lines
+  equal the engine's text whenever the final keeps the closed text.
+- **Each piece is a final:** translated (`translation.md` TR1), checked by
+  the echo guard (CA6) and saved (`subtitle-output.md` TF1-TF5) on its own.
+  A piece closed early ends where the first partial that showed its cut
+  ended; the next starts where the last partial without its first word
+  ended. The open partial carries its own piece's start, so spoken order
+  (TF5) never waits for the whole engine line. Microsoft's character count
+  is unchanged; a paid AI provider gets one request per piece, the unit
+  TR7's hourly estimate counts.
+- **The switch:** in Settings and the tray, both always showing the same
+  state. A change takes effect at the end of the engine line in progress:
+  inside one, the engine's text still holds the pieces already sent, so
+  switching there would drop or double words. Off, the engine's own lines
+  pass unchanged; it is better off for music, where the cuts fall inside
+  song phrases.
+- **Both sources** get sentence lines. The PC test and Test my PC choose a
+  model without them: recognition itself is unchanged, so RE4 is not re-run.
