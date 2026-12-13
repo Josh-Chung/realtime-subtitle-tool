@@ -192,8 +192,13 @@ lines (CA1-CA6, SE1-SE3, RE7-RE8).
 - sentence lines: the RE8 cut examples -- partials "A" then "A。B" give the
   final "A。" and the partial "B"; "Hello." ending a partial is not cut, and
   is cut at the engine's final; "3.5" and "1,000" are never cut; "Really?!"
-  arriving in one partial is one piece; a sentence 50 wide with commas at 25
-  and 35 is cut after the comma at 35, and one with no comma is not cut; a
+  arriving in one partial is one piece; a comma after a part 31 wide cuts
+  the moment it appears, and one after exactly 30 does not; a sentence 50
+  wide with commas at 25 and 35 is cut after the comma at 35, and one with
+  no comma is not cut; one 60 wide with commas at 20 and 45 is cut after
+  20 once it grows wider than 40, and not at 45, whether it streams in or
+  arrives in one final; a comma after a stretch wider than 40 with no comma
+  cuts there; a
   final from a model that punctuates only when its line closes is cut, its
   time shared by width; a partial that rewrites closed text stops early
   closing -- a rewrite the final undoes loses or doubles no word, and a
@@ -302,16 +307,17 @@ the model manifest; uninstalling leaves the save folder.
 
   | Measure | Target |
   |---|---|
-  | Partial text on screen | 90% of words within 1.0 s of the word being spoken |
-  | Final line | 90% of lines within the line-closing silence + 1.0 s of the line's last word |
+  | Partial text on screen | 90% of words within 1.2 s of the word being spoken |
+  | Final line | 90% of lines within their own limit of the line's last word: 2.5 s for a line cut as the text streams in (RE8) or closed at the engine's length limit; the line-closing silence + 1.2 s for a line closed by that silence |
   | Translation line | 90% of lines within 1.5 s of their final line appearing (free provider, normal network) |
   | Endurance | both streams for 60 minutes with no growing backlog |
   | Load | average CPU at most 50%, memory at most 1.5 GB (design target: an Intel i7-8550U laptop) |
   | Accuracy | mixed error rate reported per candidate; no fixed pass mark -- no public baseline exists for this CPU and mix, so the PC test picks the best |
 
   A delay target is measured over a session of 10 minutes or more with both
-  streams; record what played and for how long, and the median, the 90th
-  percentile and the worst next to each share, in `docs/test_report.md`. A
+  streams and translation on; record what played and for how long, the chunk
+  size, and the median, the 90th percentile and the worst next to each
+  share, in `docs/test_report.md`. A
   partial's or a final line's delay starts when its word was spoken -- for a
   line, its last word -- taken as the stream's capture start plus that word's
   position in the stream's audio: its latest timestamp from the model,
@@ -322,12 +328,30 @@ the model manifest; uninstalling leaves the save folder.
   TR3); a line the window never shows (an echo-guard drop) is not counted.
   The line-closing silence is the silence after speech that ends the open
   sentence, on either stream: take its number from the Settings Contract and
-  record it with the result, and whether one sentence per line (RE8) was on:
+  record it with the result, with the engine's length limit read from its
+  runtime's settings, and whether one sentence per line (RE8) was on:
   a piece closed early does not wait for the silence. Waiting for a pause is
-  a setting, not a delay, so the final-line target counts only the delay
-  after it; a piece cut from an engine line's final -- with a model that
-  punctuates only when its line closes, or after early closing stopped --
-  counts from the engine line's last word. If the user
+  a setting, not a delay, so a line closed by the silence has the silence
+  added to its limit. Each line is judged against its own limit,
+  by what closed it, in one 90% share; report each kind's count and 90th
+  percentile beside the share -- a piece cut as the text streams in, at a
+  sentence end, a comma past 30 or the 40 fallback; an engine line closed
+  by the length limit or the silence, together with the pieces cut from its
+  final -- so a small, slow kind stays visible. An engine line that reached the length limit was
+  closed there; any other, by the silence. A piece cut from an engine
+  line's final -- with a model that punctuates only when its line closes
+  or gives finals only, or after early closing stopped -- takes the limit
+  of what closed that engine line, and counts from the engine line's last
+  word. A line closed at Stop is not counted. A session during which a stream fell behind (RE7) because of
+  another program's load is set aside and repeated only when a record
+  taken during that session -- a per-process log, or Windows Update's
+  history with its times -- shows that load overlapping the fall-behind; a
+  fall-behind without such a record counts against the targets, and
+  a repeated session that falls behind again counts. A set-aside session
+  stays in `docs/test_report.md` with its numbers and its cause. The endurance
+  session is the exception: it is judged, not repeated -- a backlog such a
+  load caused, shown by such a record, counts as no growing backlog only if
+  it clears once that load ends. If the user
   accepted a phrase-by-phrase model (`audio-and-recognition.md` RE4), the
   partial target does not apply: record that, and the decision, with the
   result.

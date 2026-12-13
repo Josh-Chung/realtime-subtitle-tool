@@ -69,7 +69,7 @@ confirmed before any code:
 | Start a session at launch | Off: the app opens stopped | SE1 |
 | Echo guard | On: containment similarity at least 0.8 within 5 seconds; a final under 4 words or characters is dropped only on a whole-line match; tuned on the PC-test recordings with one sentence per line as set; "mute microphone while PC audio plays" off | CA6 |
 | Line-closing silence | The chosen model's default silence after speech, read from its runtime's settings when the PC test picks the model (RE4); the app then sets that number explicitly, so a library update cannot change it | CA4, RE4, phase-2-execution.md Step 3 |
-| One sentence per line | On: a line ends at each sentence end, and one wider than 40 is cut at a comma; switched in Settings and the tray, at the end of the engine line in progress; better off for music | audio-and-recognition.md RE8 |
+| One sentence per line | On: a line ends at each sentence end, a comma past 30 cuts at once, and a sentence wider than 40 with no such comma is cut at its last comma that fits; switched in Settings and the tray, at the end of the engine line in progress; better off for music | audio-and-recognition.md RE8 |
 | Window | Dark glass theme, bottom center of the main screen, three line pairs, unlocked | subtitle-output.md DI1-DI3 |
 | Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
 | Transcript saving | Off; when on, plain text on and SRT off | TF1, TF2 |

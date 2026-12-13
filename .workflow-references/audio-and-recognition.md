@@ -250,13 +250,18 @@ that limit on talks and videos, holding several sentences.
   a space follows it or when the engine line closes, so "3.5" stays whole.
   A run of end marks ("?!") arriving in one partial stays with its
   sentence; a mark with no words before it starts no line of its own and
-  joins the next piece. A sentence wider than 40 -- a Chinese
-  character counting as 1, an English word or a number as 2; punctuation
-  and spaces count 0 -- is cut after its last comma that keeps the first
-  part within 40 (，、；： at once; , ; : only before a space, so "1,000"
-  stays whole), and the rest is cut the same way. That cut is made in the
-  first partial where its sentence grows wider than 40, and never moves. A
-  sentence with no such comma stays whole until it ends.
+  joins the next piece. A comma -- ，、；： at once; , ; : only before a
+  space, so "1,000" stays whole -- cuts its sentence the moment it appears
+  when the part before it is wider than 30, a Chinese character counting
+  as 1, an English word or a number as 2; punctuation and spaces count 0.
+  A sentence that grows wider than 40 with no such comma before that point
+  is cut after its last comma that keeps the first part within 40; that
+  cut is made in the first partial where its sentence grows wider than 40.
+  Either way the rest is cut the same way, measured from the cut, and a cut
+  never moves. A stretch with no comma stays whole until its next comma or
+  its end. The text is read in order, so each cut depends only on the text
+  before it: a final cut all at once gets the same pieces as the same text
+  streamed in.
 - **After the engine, for any model:** the cut reads the engine's events and
   never resets the recognizer, so its own pause and length rules still close
   engine lines. A model that punctuates as it streams gets each piece -- one
