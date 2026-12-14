@@ -40,6 +40,8 @@ CUTS = [
     ("！你好", ["！你好"]),  # nor is an end mark: it joins the sentence after it
     ("一" * 30 + "，" + "二" * 30 + "，" + "三" * 30, ["一" * 30 + "，", "二" * 30 + "，", "三" * 30]),
     ("五" * 30 + "，" + "六" * 5, ["五" * 30 + "，" + "六" * 5]),  # 30 before it, within 40: the comma stays inside
+    # 60 wide, commas at 20 and 45: cut after 20 once past 40; the rest is measured from the cut, so 45 is only 25
+    ("一" * 20 + "，" + "二" * 25 + "，" + "三" * 15, ["一" * 20 + "，", "二" * 25 + "，" + "三" * 15]),
     # an English word is 2 wide; an English comma counts only before a space
     (WORDS_25_COMMA_AFTER_15, [WORDS_25_COMMA_AFTER_15.split(", ")[0] + ",", WORDS_25_COMMA_AFTER_15.split(", ")[1]]),
     (" ".join(["word"] * 12 + ["1,000"] + ["word"] * 12), [" ".join(["word"] * 12 + ["1,000"] + ["word"] * 12)]),
@@ -167,6 +169,16 @@ def test_a_comma_past_30_closes_its_piece_the_moment_it_appears():
         [(FINAL, "一" * 31 + "，", 0.0, 3.5), (PARTIAL, "二", 3.0, 3.5)],  # 二 starts where the last partial ended
         [],
     ]
+
+
+def test_a_sentence_60_wide_is_cut_the_same_streamed_or_in_one_final():
+    """The M3 gate's RE8 example: commas at 20 and 45 give a cut after 20, and none at 45, either way."""
+    text = "一" * 20 + "，" + "二" * 25 + "，" + "三" * 15
+    expected = ["一" * 20 + "，", "二" * 25 + "，" + "三" * 15]
+    streamed = run([[p(text[:n], 0.0, n / 4)] for n in range(1, len(text) + 1)], [f(text, 0.0, len(text) / 4)])
+    in_one_final = run([[f(text, 0.0, len(text) / 4)]])
+    for out in (streamed, in_one_final):
+        assert [e.text for step in out for e in step if e.kind == FINAL] == expected
 
 
 def test_a_final_from_an_engine_without_partials_is_cut_and_shares_its_time_by_width():

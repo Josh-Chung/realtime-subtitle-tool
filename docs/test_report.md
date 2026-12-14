@@ -1,16 +1,19 @@
 # Product testing report
 
-So far this report holds Step 3's performance measurements against its
-targets as restated on 2026-12-13 (`.workflow-references/phase-2-execution.md`
-Step 3). The milestone gates' evidence is in
+So far this report holds Step 3's performance measurements: against its
+targets as restated on 2026-12-13, and, from "Step 3 as restated on
+2026-12-14" on, against its targets as they stand now
+(`.workflow-references/phase-2-execution.md` Step 3). The milestone gates' evidence is in
 [`MEMORY-archive.md`](../MEMORY-archive.md); the earlier runs, against the
 targets as first written, are in [performance-report.md](performance-report.md).
 
 ## Step 3 performance (2026-12-13)
 
-**Status: partial text and final lines miss their targets; load passes.
+**Status: partial text and final lines miss these targets; load passes.
 The translation line passes (measured 2026-12-14, "With translation on"
-below). Endurance was not run under the restated targets.**
+below). Endurance was not run under the restated targets.** Step 3 was
+restated again on 2026-12-14; against those targets every delay passes
+(the last section).
 
 ### What played
 
@@ -169,3 +172,69 @@ from Windows Credential Manager, at about 2:20 at night (UTC+8).
 
 The run's numbers are in the data folder's `pc-test` as
 `pipeline-timing-2026-12-14_02-27-20.json`.
+
+## Step 3 as restated on 2026-12-14
+
+**Status: partial text, final lines, translation and load pass.
+Endurance was not run** (it asks for 60 minutes with both streams).
+
+Step 3 now times each word within 1.2 s, and each final line against the
+limit of what closed it: 2.5 s for a piece cut as the text streams in (at
+a sentence end, a comma past 30 or the 40 fallback) and for an engine line
+the 20 s length limit closed; the line-closing silence plus 1.2 s (2.4 s)
+for one the silence closed. A piece cut from an engine line's final takes
+the engine line's limit. All lines share one 90% share. It is measured
+with translation on.
+
+The app as on `feature/restated-step3-rules` (`8f3c704`), the same as
+merged on 2026-12-14 apart from the hourly cost estimate. The timing tool
+reads the length limit (20 s) back from the model and records it with the
+chunk size (480 ms). Everything else as in "What played" above, with
+`--translate`: Microsoft Translator, its key read from Windows Credential
+Manager, at about 3:50 at night (UTC+8).
+
+| Measure | Target | Within | Median | 90th percentile | Worst | Timed | Result |
+|---|---|---|---|---|---|---|---|
+| Partial text on screen | 90% of words within 1.2 s | 99.7% | 0.90 s | 1.09 s | 1.86 s | 3,404 words | PASS |
+| Final line | 90% of lines within their own limit | 98% | 1.96 s | 2.24 s | 3.82 s | 228 lines | PASS |
+| Translation line | 90% within 1.5 s of its final line | 98% | 0.24 s | 0.94 s | 1.88 s | 228 lines | PASS |
+| Load | CPU at most 50%, memory at most 1.5 GB | -- | -- | -- | -- | -- | PASS: 14.8% CPU, 868 MB |
+| Accuracy | reported, no pass mark | -- | -- | -- | -- | -- | 10.2% mixed error rate on one pass of the slice |
+
+**Final lines by what closed them**, each against its own limit:
+
+| Closed by | Lines | Limit | Within | Median | 90th percentile | Worst |
+|---|---|---|---|---|---|---|
+| A sentence end, as it streamed in | 128 (56%) | 2.5 s | 100% | 1.98 s | 2.25 s | 2.37 s |
+| A comma past 30, as it streamed in | 9 (4%) | 2.5 s | 100% | 2.01 s | 2.26 s | 2.35 s |
+| The 40 fallback, as it streamed in | 4 (2%) | 2.5 s | 0% | 3.44 s | 3.81 s | 3.82 s |
+| The 20 s length limit | 38 (17%) | 2.5 s | 100% | 1.05 s | 1.47 s | 1.49 s |
+| The line-closing silence | 49 (21%) | 2.4 s | 100% | 2.05 s | 2.20 s | 2.36 s |
+
+- **The 40 fallback misses its limit by its nature.** It cuts at the last
+  comma that fits only once the sentence has grown past 40 wide, so the
+  piece's last word -- the one before that comma -- was spoken several
+  words earlier. Its 4 lines are 2% of the run, so the share still
+  passes.
+- **Lines closed at the length limit show fastest.** The limit closes a
+  line the moment it has run 20 s, without waiting for a pause; on the
+  PC-test recordings such a line closed 0.5-1.4 s after its last word. A
+  line the silence closed waits 1.2 s of silence first, so most of these
+  38 lines (median 1.05 s) could not have been closed by the silence. The tool tells the two apart by how much audio the line ran
+  (`tools/spoken_times.py`); the engine counts its clock in the same
+  samples, and a test on the four PC-test recordings checks the rule
+  against what the model must have done.
+- **Translation came faster than in the run before** (98% within 1.5 s,
+  90th percentile 0.94 s, against 92% and 1.35 s at about 2:20 the same
+  night). Microsoft's speed varies; one more fast run is not proof that
+  its slow replies are gone.
+- **Sent:** 228 final lines, 6,768 characters billed; every line was
+  translated, and no notice was shown. This month's Microsoft count is
+  87,381 of the 2,000,000 free characters.
+- **No stream fell behind.** The new per-program CPU log
+  (`tools/process_load.py`) took 119 samples, one every 5 s. It put the
+  tool's own share at 14.8% on average, the same as the tool's own CPU
+  count; the busiest other program peaked at 10.1%.
+
+The run's numbers, with the per-program CPU log, are in the data folder's
+`pc-test` as `pipeline-timing-2026-12-14_03-50-57.json`.

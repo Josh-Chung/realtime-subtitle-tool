@@ -35,9 +35,11 @@ REGIONS_NOTE = ("Providers serve different countries and regions. Check your pro
 KEY_NOTE = "Keys are kept in Windows Credential Manager, never in a file."
 CLAUDE_NOTE = " With no key kept, Claude uses the Claude SDK's own sign-in."
 REGION_HELP = "Region: only for a regional Microsoft resource; leave it empty for a Global one."
-COST_NOTE = (f"Estimates assume about {FINALS_PER_HOUR} finished lines an hour, each about {INPUT_TOKENS_PER_FINAL} "
-             f"input and {OUTPUT_TOKENS_PER_FINAL} output tokens, at the prices each provider's pricing page "
-             f"listed when this version was built, or your own.")
+COST_NOTE = (f"Estimates assume about {FINALS_PER_HOUR} finished lines an hour from each source that is on "
+             f"({2 * FINALS_PER_HOUR:,} with both), each about {INPUT_TOKENS_PER_FINAL} input and "
+             f"{OUTPUT_TOKENS_PER_FINAL} output tokens, at the prices each provider's pricing page listed when this "
+             f"version was built, or your own.")
+SOURCES_ON = {0: "with no source on", 1: "with one source on", 2: "with both sources on"}
 NO_KEY = "None kept"
 MAX_PRICE = 10_000.0  # $ per million tokens: far above any listed price, so only a typing slip is refused
 PRICE_DECIMALS = 4
@@ -48,6 +50,15 @@ def _usage() -> Usage:
     return Usage(usage_file())
 
 
+def sources_on(sources: dict) -> int:
+    """How many sources are on: the paid estimate counts each one's lines (TR7)."""
+    return sum(bool(on) for on in sources.values())
+
+
+def per_hour(cost: float, sources: int) -> str:
+    return f"about ${cost:.3f} an hour {SOURCES_ON[sources]}"
+
+
 class TranslationPage(Page):
     title = "Translation"
     _tested = Signal(str)  # the test's report, from its thread
@@ -56,6 +67,7 @@ class TranslationPage(Page):
                  run_test: Callable | None = None):
         super().__init__()
         self._values = {"models": {}, "prices": {}, "base_url": "", "region": "", **settings["translator"]}
+        self._sources = dict(settings["sources"])  # the estimate follows them, wherever they are switched
         self.keys = keys or types.SimpleNamespace(load=load_key, save=save_key)
         self._usage, self._run_test = usage or _usage, run_test or translate_test_command
         self._running, self._started = False, ()
@@ -213,6 +225,9 @@ class TranslationPage(Page):
         if section == "translator":
             self._values[key] = value
             self._show()
+        elif section == "sources":
+            self._sources[key] = value
+            self._show_costs()
 
     def set_running(self, running: bool) -> None:
         self._running = running
@@ -249,8 +264,11 @@ class TranslationPage(Page):
         self.kept_key.setText(masked(kept) if kept else NO_KEY)
         self.forget_button.setEnabled(bool(kept))
         self.key_note.say(KEY_NOTE + (CLAUDE_NOTE if provider == CLAUDE else ""))
-        self.cost_table.setText("\n".join(self._cost_line(name) for name in PROVIDERS))
+        self._show_costs()
         self.refresh_usage()
+
+    def _show_costs(self) -> None:
+        self.cost_table.setText("\n".join(self._cost_line(name) for name in PROVIDERS))
 
     def _show_price(self, provider: str) -> None:
         ai, model = provider != MICROSOFT, self._model(provider)
@@ -283,10 +301,11 @@ class TranslationPage(Page):
         if provider == MICROSOFT:
             return f"{label}: free, up to {FREE_CHARACTERS:,} characters a month"
         model = self._model(provider)
-        cost = hourly_cost(model, self._prices())
+        sources = sources_on(self._sources)
+        cost = hourly_cost(model, sources, self._prices())
         if cost is None:
             return f"{label}: no price known" + (f" for {model}" if model else "")
-        return f"{label} ({model}): about ${cost:.3f} an hour"
+        return f"{label} ({model}): {per_hour(cost, sources)}"
 
     def refresh_usage(self) -> None:
         """This month's counts, read afresh: a session or a test may have added to them."""

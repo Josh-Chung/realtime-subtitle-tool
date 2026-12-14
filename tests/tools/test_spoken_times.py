@@ -1,13 +1,17 @@
 """When each word and line was spoken, for the timing tool (phase-2-execution.md Step 3)."""
 
 import threading
+import wave
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, FINAL, PARTIAL, PC_AUDIO, RecognitionEvent
-from spoken_times import SpokenTimes, TimedEngine, TokenTap, count_words, word_times
+from spoken_times import (COMMA_PAST_30, FALLBACK_40, LENGTH_LIMIT, SENTENCE_END, SILENCE, UNMATCHED, SpokenTimes,
+                          TimedEngine, TokenTap, count_words, streamed_kind, word_times)
 
 
 # --- what counts as one word (TR3) ---------------------------------------------------
@@ -61,13 +65,22 @@ def test_each_word_is_shown_once_on_its_own_source():
     assert spoken.shown("microphone", 9.0) == [0.2]
 
 
-def test_a_shown_line_finds_its_last_word_passing_over_lines_never_shown():
+def test_a_shown_line_finds_its_last_word_and_what_closed_it_passing_over_lines_never_shown():
     spoken = SpokenTimes()
-    for end, at in [(1.0, 0.8), (2.0, 1.9), (3.0, 2.7)]:
-        spoken.add_line(PC_AUDIO, end, at)
-    assert spoken.line_spoken(PC_AUDIO, 2.0) == 1.9  # the line ending at 1.0 was dropped (an echo)
-    assert spoken.line_spoken(PC_AUDIO, 9.0) == 9.0  # not found: its own end, and nothing is lost
-    assert spoken.line_spoken(PC_AUDIO, 3.0) == 2.7
+    for end, at, closed_by in [(1.0, 0.8, SENTENCE_END), (2.0, 1.9, SILENCE), (3.0, 2.7, LENGTH_LIMIT)]:
+        spoken.add_line(PC_AUDIO, end, at, closed_by)
+    assert spoken.line(PC_AUDIO, 2.0) == (1.9, SILENCE)  # the line ending at 1.0 was dropped (an echo)
+    assert spoken.line(PC_AUDIO, 9.0) == (9.0, UNMATCHED)  # not found: its own end, and nothing is lost
+    assert spoken.line(PC_AUDIO, 3.0) == (2.7, LENGTH_LIMIT)
+
+
+@pytest.mark.parametrize("text, closed_by", [
+    ("你好。", SENTENCE_END), ("Really?!", SENTENCE_END), ("We met today.", SENTENCE_END),
+    ("一" * 31 + "，", COMMA_PAST_30), (" ".join(["word"] * 16) + ",", COMMA_PAST_30),  # 32 wide
+    ("一" * 30 + "，", FALLBACK_40), ("一" * 20 + "，", FALLBACK_40),  # a comma within 30 cuts only past 40
+])
+def test_a_piece_cut_as_the_text_streams_in_is_known_by_its_cut(text, closed_by):
+    assert streamed_kind(text) == closed_by
 
 
 # --- the engine wrapper -----------------------------------------------------------------
@@ -100,18 +113,36 @@ def test_a_piece_counts_from_its_own_last_word_and_one_cut_from_the_final_from_t
              [0.5, 1.0, 1.1, 1.3, 1.5, 2.2, 2.5]),
     ])
     spoken = SpokenTimes()
-    engine = TimedEngine(script, PC_AUDIO, script, spoken, one_sentence=True)
+    engine = TimedEngine(script, PC_AUDIO, script, spoken, one_sentence=True, length_limit=20.0)
     for _ in range(3):
         engine.accept(None)
     assert spoken.shown(PC_AUDIO, 9.0) == [0.5, 1.0, 1.3, 1.5, 2.2]  # each word once, when spoken
-    assert spoken.line_spoken(PC_AUDIO, 1.5) == 1.0  # "你好。" closed early: its last word, 好
-    assert spoken.line_spoken(PC_AUDIO, 2.5) == 2.2  # "我们走。" cut from the final: the engine line's last word
+    assert spoken.line(PC_AUDIO, 1.5) == (1.0, SENTENCE_END)  # "你好。" closed early: its last word, 好
+    assert spoken.line(PC_AUDIO, 2.5) == (2.2, SILENCE)  # "我们走。" cut from the final: the engine line's last word
+
+
+@pytest.mark.parametrize("heard, closed_by", [
+    (20.0 + CHUNK_SECONDS, LENGTH_LIMIT),  # the limit, plus the chunk the model has not decoded yet
+    (20.0 + CHUNK_SECONDS - 0.32, SILENCE),  # 20.16 s: the longest a line the silence closed measured
+])
+def test_an_engine_line_the_length_limit_closed_and_the_pieces_cut_from_its_final_are_known_by_it(heard, closed_by):
+    script = Scripted([
+        step(PARTIAL, "你好。我们", 10.0, [" 你", " 好", " 。", " 我", " 们"], [1.0, 2.0, 2.1, 9.0, 10.0]),
+        step(FINAL, "你好。我们走", 19.5, [" 你", " 好", " 。", " 我", " 们", " 走"], [1.0, 2.0, 2.1, 9.0, 10.0, 19.5]),
+    ])  # the line began at 0 s
+    spoken = SpokenTimes()
+    engine = TimedEngine(script, PC_AUDIO, script, spoken, one_sentence=True, length_limit=20.0)
+    engine.accept(np.zeros(16000 * 10, np.float32))
+    engine.accept(np.zeros(round(16000 * (heard - 10)), np.float32))
+    assert spoken.line(PC_AUDIO, 10.0) == (2.0, SENTENCE_END)  # closed as it streamed in, whatever closes the rest
+    assert spoken.line(PC_AUDIO, 19.5) == (19.5, closed_by)
+    assert [kind for _, _, kind in engine.closed] == [closed_by]
 
 
 def test_times_that_the_model_counts_from_the_line_s_start_move_onto_the_stream_s_clock():
     script = Scripted([step(PARTIAL, "你好", 31.0, [" 你", " 好"], [0.5, 1.0])])  # the line began at 30 s
     spoken = SpokenTimes()
-    TimedEngine(script, PC_AUDIO, script, spoken, one_sentence=True).accept(None)
+    TimedEngine(script, PC_AUDIO, script, spoken, one_sentence=True, length_limit=20.0).accept(None)
     assert spoken.shown(PC_AUDIO, 31.0) == [30.5, 31.0]
 
 
@@ -119,8 +150,8 @@ def test_switched_off_each_engine_line_counts_from_its_last_word():
     script = Scripted([step(FINAL, "你好。我们。", 1.6, [" 你", " 好", " 。", " 我", " 们", " 。"],
                             [0.5, 1.0, 1.1, 1.3, 1.5, 1.6])])  # its last word, not its closing mark
     spoken = SpokenTimes()
-    TimedEngine(script, PC_AUDIO, script, spoken, one_sentence=False).accept(None)
-    assert spoken.line_spoken(PC_AUDIO, 1.6) == 1.5
+    TimedEngine(script, PC_AUDIO, script, spoken, one_sentence=False, length_limit=20.0).accept(None)
+    assert spoken.line(PC_AUDIO, 1.6) == (1.5, SILENCE)
 
 
 def test_on_the_public_slice_the_model_s_tokens_give_as_many_words_as_its_lines_hold():
@@ -133,10 +164,49 @@ def test_on_the_public_slice_the_model_s_tokens_give_as_many_words_as_its_lines_
     maker = EngineMaker(spec.key, 2, 1.2)
     tap = maker.recognizer = TokenTap(maker.recognizer)
     spoken = SpokenTimes()
-    engine = TimedEngine(maker(PC_AUDIO), PC_AUDIO, tap, spoken, one_sentence=True)
+    engine = TimedEngine(maker(PC_AUDIO), PC_AUDIO, tap, spoken, one_sentence=True, length_limit=20.0)
     audio, chunk = read_wav_16k(slice_dir() / "ascend-slice.wav")[: 16000 * 90], int(16000 * CHUNK_SECONDS)
     events = [e for offset in range(0, len(audio), chunk) for e in engine.accept(audio[offset:offset + chunk])]
     events += engine.finish()
     words = spoken.shown(PC_AUDIO, float("inf"))
     assert len(words) == sum(count_words(e.text) for e in events if e.kind == FINAL) > 100
     assert words == sorted(words)  # never back in time
+
+
+def test_on_the_pc_test_recordings_lines_the_length_limit_closed_stand_apart_from_lines_the_silence_closed():
+    """What TimedEngine's rule rests on, checked against what the model must have done (counts only, B1):
+    every line it says the silence closed had at least the line-closing silence after its last word, and
+    every line it says the length limit closed ran the same whole number of chunks."""
+    from realtime_subtitles.app.record import default_folder
+    from realtime_subtitles.pctest.test_set import read_wav_16k
+    from realtime_subtitles.recognition.sherpa_engine import EngineMaker
+
+    spec = models.load_model_spec()
+    if models.check_files(spec, models.model_dir(spec)):
+        pytest.skip("the chosen model is not in the data folder")
+    recordings = []
+    for path in sorted(default_folder().glob("*.wav")):
+        with wave.open(str(path), "rb") as recorded:
+            if recorded.getnframes() >= 60 * recorded.getframerate():
+                recordings.append(path)
+    if not recordings:
+        pytest.skip("no PC-test recordings in the data folder")
+
+    def closed(path):
+        maker = EngineMaker(spec.key, 2, 1.2)
+        tap = maker.recognizer = TokenTap(maker.recognizer)
+        limit = maker.recognizer.config.endpoint_config.rule3.min_utterance_length
+        engine = TimedEngine(maker(PC_AUDIO), PC_AUDIO, tap, SpokenTimes(), one_sentence=True, length_limit=limit)
+        audio, chunk = read_wav_16k(path), round(16000 * CHUNK_SECONDS)
+        for offset in range(0, len(audio), chunk):
+            engine.accept(audio[offset:offset + chunk])
+        return limit, engine.closed
+
+    with ThreadPoolExecutor() as pool:  # the recognizer lets go of Python's lock while it decodes
+        found = list(pool.map(closed, recordings))
+    limit = found[0][0]
+    lines = [line for _, each in found for line in each]
+    at_limit = {round(length, 2) for length, _, kind in lines if kind == LENGTH_LIMIT}
+    gaps = [gap for _, gap, kind in lines if kind == SILENCE]
+    assert len(at_limit) == 1 and limit + CHUNK_SECONDS <= at_limit.pop() < limit + 2 * CHUNK_SECONDS
+    assert gaps and min(gaps) >= 1.2

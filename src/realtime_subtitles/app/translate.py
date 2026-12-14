@@ -59,11 +59,12 @@ def _check(text: str, target: str, reply: str) -> tuple[bool, str]:
 def _cost(provider: str, model: str) -> str:
     if provider == MICROSOFT:
         return f"Cost: free, up to {FREE_CHARACTERS:,} characters a month."
-    cost = hourly_cost(model)
-    if cost is None:
+    one, both = hourly_cost(model, 1), hourly_cost(model, 2)
+    if one is None:
         return f"Cost: no price is known for {model or 'this model'}."
-    return (f"Estimated cost: about ${cost:.3f} an hour, assuming {FINALS_PER_HOUR} finished lines an hour of "
-            f"about {INPUT_TOKENS_PER_FINAL} input and {OUTPUT_TOKENS_PER_FINAL} output tokens each.")
+    return (f"Estimated cost: about ${one:.3f} an hour with one source on, ${both:.3f} with both, assuming about "
+            f"{FINALS_PER_HOUR} finished lines an hour from each source that is on, of about "
+            f"{INPUT_TOKENS_PER_FINAL} input and {OUTPUT_TOKENS_PER_FINAL} output tokens each.")
 
 
 def translate_test_command(provider: str, model: str = "", region: str = "", base_url: str = "",

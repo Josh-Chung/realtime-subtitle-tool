@@ -6,8 +6,8 @@ from the provider's own page on the date shown, never from memory. A preset
 whose source is empty is unverified and ships disabled: build_provider
 refuses it. "Custom" has no preset: the user gives its base URL and model.
 
-The hourly cost estimate assumes about 600 finals an hour (TR7), each one
-request of about 200 input tokens (the instructions, three context lines and
+The hourly cost estimate assumes about 600 finals an hour from each source
+that is on (TR7), so 1,200 with both, each one request of about 200 input tokens (the instructions, three context lines and
 the line) and 30 output tokens -- an estimate, checked against the tokens
 the M4 live test reports. Opus 5.5 always thinks a little before it
 answers, and those tokens bill as output, so its estimate runs low.
@@ -21,7 +21,7 @@ from realtime_subtitles.translation.microsoft import ENDPOINT, MicrosoftTranslat
 from realtime_subtitles.translation.openai_compat import DEEPSEEK, GPT, GROK, OpenAICompatibleTranslator
 from realtime_subtitles.translation.provider import Provider
 
-FINALS_PER_HOUR = 600
+FINALS_PER_HOUR = 600  # from each source that is on, so 1,200 with both (TR7)
 INPUT_TOKENS_PER_FINAL = 200
 OUTPUT_TOKENS_PER_FINAL = 30
 
@@ -75,12 +75,12 @@ def build_provider(provider: str, key: str, model: str = "", base_url: str = "",
     return OpenAICompatibleTranslator(provider, key, model or preset.model, preset.base_url)
 
 
-def hourly_cost(model: str, prices: dict[str, Price] = PRICES) -> float | None:
-    """Estimated dollars an hour, or None when the model has no known price."""
+def hourly_cost(model: str, sources: int, prices: dict[str, Price] = PRICES) -> float | None:
+    """Estimated dollars an hour with this many sources on, or None when the model has no known price."""
     price = prices.get(model)
     if price is None:
         return None
-    tokens = FINALS_PER_HOUR / 1_000_000
+    tokens = FINALS_PER_HOUR * sources / 1_000_000
     return tokens * (INPUT_TOKENS_PER_FINAL * price.input + OUTPUT_TOKENS_PER_FINAL * price.output)
 
 

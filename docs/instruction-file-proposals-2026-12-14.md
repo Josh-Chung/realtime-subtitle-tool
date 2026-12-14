@@ -3,7 +3,14 @@
 **For:** the manager of the instruction files (`CLAUDE.md`, `AGENTS.md`,
 `GEMINI.md` and `.workflow-references/`), which agents may not change.
 **From:** the builder agent, at Josh's request.
-**Status:** proposals only; no instruction file has been changed.
+**Status:** answered on 2026-12-14 (`21c1a58`, merged in `b12fdab`). The
+manager adopted proposals 1, 2, 4 and 6 as written. For proposal 3 they
+chose option B: each final line against the limit of what closed it, with
+the silence + 1.2 s for lines the silence closed. Proposal 5 became
+stricter: a session is set aside only when a record taken during it shows
+the other program's load overlapping the fall-behind. Step 3 now also
+measures with translation on. The rest of this page is kept as it was
+sent.
 
 Josh asked for two things: bring RE8 in line with the comma cut they adopted
 on 2026-12-14, and restate the Step 3 delay targets so the chosen model can

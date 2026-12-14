@@ -42,8 +42,16 @@ def test_each_paid_provider_is_offered_with_its_estimated_cost_and_the_assumptio
     window = make(kept=("deepseek",))
     deepseek = PRESETS["deepseek"].model
     assert "microsoft" not in window.costs  # the free one is what ran out
-    assert window.costs["deepseek"].text() == f"{deepseek}: about ${hourly_cost(deepseek):.3f} an hour"
-    assert "600 finished lines an hour" in window.cost_note.text()
+    assert window.costs["deepseek"].text() == f"{deepseek}: about ${hourly_cost(deepseek, 2):.3f} an hour with both sources on"
+    assert "600 finished lines an hour from each source that is on" in window.cost_note.text()
+
+
+def test_the_cost_counts_the_sources_that_are_on_when_it_opens(make):
+    window = make(kept=("deepseek",))
+    deepseek = PRESETS["deepseek"].model
+    window.settings["sources"]["microphone"] = False  # the app's own settings: each open reads them afresh
+    window.open()
+    assert window.costs["deepseek"].text() == f"{deepseek}: about ${hourly_cost(deepseek, 1):.3f} an hour with one source on"
 
 
 def test_only_a_provider_with_a_key_kept_can_be_switched_to_and_one_without_says_where_to_add_it(make):
@@ -87,7 +95,7 @@ def test_custom_is_offered_once_its_base_url_and_model_are_set(make):
 
 def test_the_user_s_own_model_and_price_set_the_cost(make):
     window = make(kept=("openai",), models={"openai": "a-bigger-model"}, prices={"a-bigger-model": [1.0, 2.0]})
-    assert window.costs["openai"].text() == "a-bigger-model: about $0.156 an hour"  # 600 x (200 x 1 + 30 x 2) / 1M
+    assert window.costs["openai"].text() == "a-bigger-model: about $0.312 an hour with both sources on"  # 1,200 x (200 x 1 + 30 x 2) / 1M
 
 
 def test_opening_again_shows_a_key_kept_since(make):
