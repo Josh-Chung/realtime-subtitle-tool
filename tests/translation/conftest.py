@@ -11,11 +11,18 @@ import pytest
 class StubServer:
     """Records each POST (path, query, headers -- case-insensitive, as in HTTP -- and JSON body); answers as respond(record) says."""
 
-    def __init__(self, respond):
+    def __init__(self, respond, keep_alive: bool = False):
         self.records = []
+        self.connections = 0  # connections accepted
         server_self = self
 
         class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1" if keep_alive else "HTTP/1.0"  # 1.1 keeps a connection open between requests
+
+            def setup(self):  # once per connection
+                server_self.connections += 1
+                super().setup()
+
             def do_POST(self):
                 url = urlparse(self.path)
                 raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
@@ -50,11 +57,12 @@ class StubServer:
 
 @pytest.fixture
 def stub_server():
-    """start(respond) -> a StubServer on 127.0.0.1; respond(record) -> (status, headers, JSON body or bytes)."""
+    """start(respond, keep_alive=False) -> a StubServer on 127.0.0.1; respond(record) -> (status, headers, JSON
+    body or bytes). With keep_alive, it answers in HTTP/1.1, so a client may send more requests on one connection."""
     servers = []
 
-    def start(respond):
-        servers.append(StubServer(respond))
+    def start(respond, keep_alive=False):
+        servers.append(StubServer(respond, keep_alive))
         return servers[-1]
 
     yield start

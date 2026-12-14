@@ -347,7 +347,9 @@ closes a connection after 5.0 s without a request (its `Limits`
 default, `keepalive_expiry = 5.0`, read from the installed package on
 2026-12-14), and the Microsoft connector uses that default. A request on
 an open connection takes about 0.27 s; one that must open a new
-connection first takes about 1.5-2 s from this PC in the daytime. An
+connection first takes about 1.5-2 s from this PC in the daytime. This PC
+has a proxy set in Windows, and `httpx2` sends the requests through it,
+so that time includes the trip through the proxy. An
 attempt made while another is still waiting needs a second connection,
 which has usually been idle longer than 5 s. The night runs, which
 kept no attempts, probably passed because a new connection was quicker
