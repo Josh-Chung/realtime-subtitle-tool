@@ -92,6 +92,7 @@ failure may matter.*
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
+| `test_a_short_run_through_the_real_session_times_both_sources` fails now and then: `cpu_percent` is 0.0 | Full suite on `fix/translation-keep-alive` (2026-12-14): failed in the suite and once alone, passed 3 reruns; the assertion dates from `57debf9` (2026-12-13) | On this PC `time.process_time()` moves in 15.62 ms steps (measured); a 2.5 s run with a stand-in engine mostly sleeps and can use less than one step | Not fixed; proposed to Josh: check `cpu_percent` on known numbers instead of a near-idle run (a separate `fix/` branch) | 2026-12-14 | Claude | Active |
 | A stub-server test of connection reuse saw a new connection per request | `fix/translation-keep-alive`: the stub answered in HTTP/1.1, yet every reply said `Connection: close` | This PC has a proxy set in Windows; `httpx2` (trust_env) reads it from the registry and sends even 127.0.0.1 requests through it, and the proxy closes them. The real Microsoft requests go through it too | A stub test that depends on connections sets `NO_PROXY=127.0.0.1` (monkeypatch). Other stub tests pass through the proxy unharmed | 2026-12-14 | Claude | Active |
 
 ## Operational Specification Rules
