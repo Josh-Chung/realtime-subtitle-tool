@@ -12,7 +12,7 @@ targets as first written, are in [performance-report.md](performance-report.md).
 **Status: partial text and final lines miss these targets; load passes.
 The translation line passes (measured 2026-12-14, "With translation on"
 below). Endurance was not run under the restated targets.** Step 3 was
-restated again on 2026-12-14; see the last three sections for those
+restated again on 2026-12-14; see the last four sections for those
 targets.
 
 ### What played
@@ -347,7 +347,9 @@ closes a connection after 5.0 s without a request (its `Limits`
 default, `keepalive_expiry = 5.0`, read from the installed package on
 2026-12-14), and the Microsoft connector uses that default. A request on
 an open connection takes about 0.27 s; one that must open a new
-connection first takes about 1.5-2 s from this PC in the daytime. An
+connection first takes about 1.5-2 s from this PC in the daytime. This PC
+has a proxy set in Windows, and `httpx2` sends the requests through it,
+so that time includes the trip through the proxy. An
 attempt made while another is still waiting needs a second connection,
 which has usually been idle longer than 5 s. The night runs, which
 kept no attempts, probably passed because a new connection was quicker
@@ -361,3 +363,44 @@ at that time of day.
 The run's numbers, with every attempt and the per-program CPU log, are
 in the data folder's `pc-test` as
 `pipeline-timing-2026-12-14_15-03-11.json`.
+
+## With the connection kept open (2026-12-14)
+
+**Status: the translation line passes in the daytime: 98% within 1.5 s.
+Partial text, final lines and load pass too.** Endurance was not rerun:
+it passed in both 60-minute runs above, and the fix changes only how the
+Microsoft connector keeps its connection.
+
+The fix (`fix/translation-keep-alive`, `697ab55`): the Microsoft
+connector keeps an idle connection open for 120 s instead of `httpx2`'s
+5 s. A 10-minute run with translation on (Microsoft), from about 16:00
+to 16:10 (UTC+8), everything else as in the runs above.
+
+| Measure | Target | Within | Median | 90th percentile | Worst | Timed | Result |
+|---|---|---|---|---|---|---|---|
+| Partial text on screen | 90% of words within 1.2 s | 99.7% | 0.92 s | 1.11 s | 1.88 s | 3,404 words | PASS |
+| Final line | 90% of lines within their own limit | 98% | 1.97 s | 2.25 s | 3.82 s | 228 lines | PASS |
+| Translation line | 90% within 1.5 s of its final line | 98% | 0.28 s | 0.70 s | 3.33 s | 228 lines | PASS |
+| Load | CPU at most 50%, memory at most 1.5 GB | -- | -- | -- | -- | -- | PASS: 16.0% CPU, 869 MB |
+| Accuracy | reported, no pass mark | -- | -- | -- | -- | -- | 10.2% mixed error rate on one pass of the slice |
+
+**The 5 s cliff is gone.** Every attempt came back; 5 of 228 (2%) took
+over 1.5 s, against 15% in the afternoon run, and the 90th percentile of
+an attempt fell from 1.93 s to 0.69 s:
+
+| Idle before the attempt | Before the fix (14:00) | With the fix (16:00) |
+|---|---|---|
+| None: another attempt was still waiting | 249 attempts, 46% over 1.5 s, median 1.41 s | 25 attempts, 8% over 1.5 s, median 0.34 s |
+| 0-5 s | 978 attempts, 0.6% over 1.5 s, median 0.27 s | 176 attempts, 1.1% over 1.5 s, median 0.28 s |
+| 5-15 s | 128 attempts, 63% over 1.5 s, median 1.77 s | 26 attempts, 0% over 1.5 s, median 0.27 s |
+
+- An attempt made while another is still waiting is fast now too: the
+  second connection it needs stays open between uses.
+- **The final lines by what closed them** matched the first 10-minute
+  run: the 40 fallback's 4 lines (2%) missed 2.5 s by nature, and every
+  other kind had all its lines within its limit.
+- **Sent:** 228 final lines, 6,772 characters billed. This month's
+  Microsoft count is 174,893 of the 2,000,000 free characters.
+
+The run's numbers, with every attempt, are in the data folder's
+`pc-test` as `pipeline-timing-2026-12-14_16-12-02.json`.

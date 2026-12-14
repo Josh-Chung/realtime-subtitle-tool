@@ -54,6 +54,21 @@ def test_a_final_is_sent_as_the_2026_06_06_api_asks(stub):
     assert (reply.text, reply.characters) == ("<zh-Hans> hello there", 11)
 
 
+def test_a_connection_stays_open_through_a_pause_in_speech(stub_server, monkeypatch):
+    """httpx2 closes an idle connection after 5 s by default, and a new one cost 1.5-2 s from this PC against 0.27 s
+    on an open one (docs/test_report.md, 2026-12-14): a pause between finals must not close it."""
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")  # a proxy set in Windows would stand between, and close it itself
+    server = stub_server(translated, keep_alive=True)
+    translator = MicrosoftTranslator(KEY, endpoint=server.url)
+    try:
+        translator.translate(request(), timeout=2.0)
+        time.sleep(6.0)  # longer than httpx2's default
+        translator.translate(request(), timeout=2.0)
+    finally:
+        translator.close()
+    assert (len(server.records), server.connections) == (2, 1)
+
+
 def test_chinese_goes_out_as_zh_hans_and_a_region_is_sent_when_set(stub):
     server = stub()
     MicrosoftTranslator(KEY, region="eastasia", endpoint=server.url).translate(request("你好", "zh", "en"), timeout=2.0)

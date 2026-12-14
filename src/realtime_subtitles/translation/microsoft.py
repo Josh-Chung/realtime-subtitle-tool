@@ -21,6 +21,16 @@ translate page, both read 2026-12-10; the translate page was updated
 
 Only the final's text and its two languages are sent (B1); the context is
 for the AI connectors.
+
+An idle connection is kept open for KEEP_ALIVE_SECONDS. httpx2's default
+(2.18.1: Limits.keepalive_expiry 5.0, read from the installed package
+2026-12-14) closed it in ordinary pauses between finals, and opening a new
+one cost 1.5-2 s from the builder's PC in the daytime, through the proxy set
+in its Windows settings, against 0.27 s on an open one (docs/test_report.md,
+the endurance rerun). A connection the
+server has closed meanwhile is noticed and replaced before it is used
+(httpcore2's idle check), so a long keep-alive costs no more than a new
+connection.
 """
 
 import json
@@ -34,6 +44,7 @@ ENDPOINT = "https://api.cognitive.microsofttranslator.com"
 API_VERSION = "2026-06-06"
 LANGUAGE_CODES = {"en": "en", "zh": "zh-Hans"}
 FREE_QUOTA_USED_UP = 403001
+KEEP_ALIVE_SECONDS = 120.0  # a pause in speech this long still finds the connection open (see above)
 
 
 class MicrosoftTranslator:
@@ -44,7 +55,9 @@ class MicrosoftTranslator:
         headers = {"Ocp-Apim-Subscription-Key": key}
         if region:
             headers["Ocp-Apim-Subscription-Region"] = region
-        self._client = httpx2.Client(base_url=endpoint, headers=headers)
+        limits = httpx2.Limits(max_connections=100, max_keepalive_connections=20,  # httpx2's own defaults
+                               keepalive_expiry=KEEP_ALIVE_SECONDS)
+        self._client = httpx2.Client(base_url=endpoint, headers=headers, limits=limits)
 
     def translate(self, request: TranslationRequest, timeout: float) -> ProviderReply:
         body = {"inputs": [{"text": request.text, "language": LANGUAGE_CODES[request.source],
