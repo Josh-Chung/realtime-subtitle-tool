@@ -12,7 +12,11 @@ Translation is off unless --translate is given: then the Settings
 Contract's provider translates each final with its kept key, as the app
 does, and the characters count toward the month's usage; only final text
 is sent, as in the app (B1). Step 3 measures its delay targets with
-translation on, so a run without it says so.
+translation on, so a run without it says so. tools/translation_record.py
+keeps every attempt the translator makes -- when, how long, and how it
+ended, by the connector's code -- and the translation line is reported
+for each ten minutes; the app's own log file is kept too, as a live
+session keeps it.
 
 What it reads from the UI queue, as the window reads it, timed as Step 3
 says (tools/spoken_times.py reads the model's own word times):
@@ -71,7 +75,7 @@ import os
 import queue
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import partial
 
 import numpy as np
@@ -81,6 +85,7 @@ from realtime_subtitles.app.test_my_pc_command import cpu_name
 from realtime_subtitles.app.translate import chosen_provider, usage_file
 from realtime_subtitles.audio.convert import RECOGNIZER_RATE
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice
+from realtime_subtitles.infra.log import start_log_file, stop_log_file
 from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.pctest.runner import TestItem, run_candidate
@@ -96,6 +101,7 @@ from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import TranslationNotice, Translator
 from realtime_subtitles.ui.qt_bridge import UI_PUMP_MS
 from process_load import ProcessLoad
+from translation_record import AttemptLog, attempt_summary, translation_windows
 from spoken_times import (COMMA_PAST_30, FALLBACK_40, LENGTH_LIMIT, SENTENCE_END, SILENCE, STREAMED, UNMATCHED,
                           SpokenTimes, TimedEngine, TokenTap)
 
@@ -210,6 +216,7 @@ class Timer:
         self.translations: list[Delay] = []
         self.sent = 0  # lines handed to the translator
         self.not_translated = 0  # of those, given up untranslated (TR8)
+        self.given_up: list[float] = []  # when each was given up, seconds into the run
         self.notices: list[tuple[float, str, str]] = []  # (seconds into the run, source, kind)
         self.translation_notices: list[tuple[float, str]] = []  # (seconds into the run, kind)
         self._pending: set[int] = set()  # line numbers waiting for their translation
@@ -238,6 +245,7 @@ class Timer:
                     self.translations.append(Delay(final.source, now, now - self._shown[item.number]))
                 else:
                     self.not_translated += 1
+                    self.given_up.append(now)
         elif isinstance(item, RecognitionEvent) and item.kind == PARTIAL:
             self._words(item.source, item.end, now)
 
@@ -352,6 +360,7 @@ class Result:
     cpu_percent: float
     memory_mb: float
     echoes_dropped: int
+    attempts: list[tuple[float, float, str]] = field(default_factory=list)  # each translation attempt (AttemptLog)
 
 
 def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, out=print,
@@ -372,9 +381,10 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
              StreamPlan(MICROPHONE, opener(MICROPHONE), partial(make_engine, MICROPHONE),
                         settings["microphone"]["input_channel"])]
     ui: queue.Queue = queue.Queue()
-    translator = None
+    translator = attempts = None
     if provider is not None:
-        translator = Translator(provider, tuple(settings["language"]["pair"]), usage=usage, notify=ui.put)
+        attempts = AttemptLog(provider, clock)
+        translator = Translator(attempts, tuple(settings["language"]["pair"]), usage=usage, notify=ui.put)
     session = Session(plans, ui, dict, translate=translator and translator.translate,
                       echo_guard=echo_guard_from(settings),
                       clean_up=settings["cleanup"]["repeats_and_fillers"],
@@ -386,6 +396,8 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
         translator.start()
     session.start()
     started, cpu_started = clock(), time.process_time()
+    if attempts is not None:
+        attempts.started = started
     if load is not None:
         load.start(clock, started)
     progress_at = PROGRESS_SECONDS
@@ -409,8 +421,9 @@ def measure(seconds: float, settings: dict, make_engine, samples: np.ndarray, ou
             if load is not None:
                 load.stop()
     wall = clock() - started
+    tried = [a for a in attempts.attempts if a[0] < seconds] if attempts else []  # not the lines Stop closed
     return Result(timer, wall, cpu_percent(time.process_time() - cpu_started, wall, os.cpu_count() or 1),
-                  peak_memory_bytes() / 2**20, session.echoes_dropped)
+                  peak_memory_bytes() / 2**20, session.echoes_dropped, tried)
 
 
 def slice_error_rate(make_engine, samples: np.ndarray, reference: str) -> float:
@@ -463,11 +476,16 @@ def main(argv=None) -> int:
     samples = read_wav_16k(wav)
     tap, spoken, load = TokenTap(maker.recognizer), SpokenTimes(), ProcessLoad()
     maker.recognizer = tap  # the model's word times, read as each step decodes (tools/spoken_times.py)
+    log_path = start_log_file(data_root() / "logs")  # as a live session does: where the translator logs give-ups
+    print(f"The app's log for this run: {log_path.name} in the data folder's logs.", flush=True)
     result = measure(args.minutes * 60, settings,
                      lambda source: TimedEngine(maker(source), source, tap, spoken, one_sentence, length_limit),
                      samples, out=lambda line: print(line, flush=True), provider=provider, usage=usage, spoken=spoken,
                      load=load)
+    stop_log_file()
     billed = usage.counts(provider.name)["characters"] - billed_before if provider else 0
+    by_ten = translation_windows(result.timer.translations, result.timer.given_up, result.attempts, TRANSLATION_TARGET)
+    tried = attempt_summary(result.attempts, TRANSLATION_TARGET)
     print("Scoring one pass of the slice ...", flush=True)
     error_rate = slice_error_rate(maker, samples, slice_reference(slice_dir()))
     found = verdicts(result.timer, result.cpu_percent, result.memory_mb, result.seconds / 60, silence)
@@ -495,6 +513,13 @@ def main(argv=None) -> int:
     if provider:
         print(f"Translation: {result.timer.sent} lines sent, {billed} characters billed; notices: "
               + (", ".join(kind for _, kind in result.timer.translation_notices) or "none"))
+        print(f"Translation by ten minutes (within {TRANSLATION_TARGET:g} s; a line not translated is a miss): "
+              + ", ".join(f"{w['from_minute']}-{w['from_minute'] + 10} min {w['within']:.0%} "
+                          f"({w['not_translated']} not translated, {w['slow']} slow, "
+                          f"{sum(w['failed'].values())} failed attempts)" for w in by_ten))
+        print(f"Translation attempts: {tried['count']}; {tried['ok']} came back (median {tried['ok_median'] or 0:.2f} s, "
+              f"90th percentile {tried['ok_p90'] or 0:.2f} s, {tried['slow']} over {TRANSLATION_TARGET:g} s); failed: "
+              + (", ".join(f"{ended} {count}" for ended, count in tried["failed"].items()) or "none"))
     if note := method_note(provider is not None):
         print(note)
     print(report_text(found))
@@ -512,6 +537,8 @@ def main(argv=None) -> int:
               "notices": result.timer.notices, "falling_behind": behind, "process_load": load.samples,
               "translation": summary(result.timer.translations, TRANSLATION_TARGET) if provider else None,
               "translation_sent": result.timer.sent, "not_translated": result.timer.not_translated,
+              "translation_windows": by_ten if provider else None, "translation_attempts": tried if provider else None,
+              "attempts": [[round(at, 2), round(took, 3), ended] for at, took, ended in result.attempts],
               "characters_billed": billed, "translation_notices": [k for _, k in result.timer.translation_notices],
               "cpu_percent": round(result.cpu_percent, 1), "memory_mb": round(result.memory_mb),
               "verdicts": [asdict(v) for v in found]}

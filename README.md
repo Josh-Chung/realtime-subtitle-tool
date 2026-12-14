@@ -216,8 +216,10 @@ Windows 10 22H2 or Windows 11, x64.
    It plays the public test slice through a real session from stand-in
    devices. Translation is off unless you add `--translate`, which uses
    your kept key and counts toward the month's usage; Step 3's delay targets
-   are measured with it on. While it runs, it notes which programs use the
-   CPU, so a stream falling behind can be laid against its cause.
+   are measured with it on, and every translation attempt is kept with how
+   long it took and how it ended, so failures can be traced to their kind.
+   While it runs, it notes which programs use the CPU, so a stream falling
+   behind can be laid against its cause.
    `--line-closing-silence
    0.8` tries another line-closing silence (the silence after speech before a
    line closes), for that run only. Results are in

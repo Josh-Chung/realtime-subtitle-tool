@@ -13,6 +13,7 @@ from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, FALLING_BEHIND,
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.provider import ProviderReply
 from realtime_subtitles.translation.translator import TranslationNotice
+from translation_record import OK
 from spoken_times import (COMMA_PAST_30, FALLBACK_40, LENGTH_LIMIT, SENTENCE_END, SILENCE, UNMATCHED,
                           SpokenTimes)
 
@@ -126,7 +127,7 @@ def test_a_translation_is_timed_from_when_its_final_line_showed():
     timer.take(replace(Line(2, event(FINAL, 5.0)), status=PENDING), now=5.9)
     timer.take(replace(Line(2, event(FINAL, 5.0)), status=NOT_TRANSLATED), now=15.9)  # given up (TR8)
     assert [round(d.seconds, 3) for d in timer.translations] == [1.1]  # the same window timer shows both
-    assert (timer.sent, timer.not_translated) == (2, 1)
+    assert (timer.sent, timer.not_translated, timer.given_up) == (2, 1, [15.9])  # when, for the ten-minute view
 
 
 def test_with_translation_off_no_line_counts_as_untranslated():
@@ -337,6 +338,7 @@ def test_a_short_run_with_a_translator_times_each_source_s_translations():
     result = noted_run(2.5, provider=InstantProvider())
     assert {d.source for d in result.timer.translations} == {PC_AUDIO, MICROPHONE}
     assert result.timer.not_translated == 0 and max(d.seconds for d in result.timer.translations) < 0.5
+    assert len(result.attempts) == result.timer.sent and {ended for _, _, ended in result.attempts} == {OK}
 
 
 def test_a_short_run_through_the_real_session_times_both_sources():
