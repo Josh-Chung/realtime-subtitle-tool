@@ -12,7 +12,7 @@ targets as first written, are in [performance-report.md](performance-report.md).
 **Status: partial text and final lines miss these targets; load passes.
 The translation line passes (measured 2026-12-14, "With translation on"
 below). Endurance was not run under the restated targets.** Step 3 was
-restated again on 2026-12-14; see the last two sections for those
+restated again on 2026-12-14; see the last three sections for those
 targets.
 
 ### What played
@@ -244,7 +244,8 @@ The run's numbers, with the per-program CPU log, are in the data folder's
 
 **Status: endurance passes, and so do partial text, final lines and load.
 The translation line fails: 83% within 1.5 s, and 34 lines were never
-translated. Why is not known: this run kept no record of the failures.**
+translated. This run kept no record of the failures; the rerun below
+did, and found why translations come late.**
 
 The same app and settings as the 10-minute run above (`main` at
 `1447889`), for 60 minutes with translation on (Microsoft), from about
@@ -296,3 +297,67 @@ The same app and settings as the 10-minute run above (`main` at
 
 The run's numbers, with the per-program CPU log, are in the data folder's
 `pc-test` as `pipeline-timing-2026-12-14_10-31-44.json`.
+
+## The endurance rerun, with every translation attempt kept (2026-12-14)
+
+**Status: endurance, partial text, final lines and load pass; the
+translation line fails again, at 85% within 1.5 s, but no line was lost.
+The cause is found: the connection to Microsoft closes after 5 s without
+a request, and opening a new one takes about 1.5-2 s.**
+
+The same app and settings (`main` at `1737197`), for 60 minutes with
+translation on (Microsoft), from about 14:00 to 15:00 (UTC+8). The timing
+tool now keeps every translation attempt (`tools/translation_record.py`)
+and the app's log.
+
+| Measure | Target | Within | Median | 90th percentile | Worst | Timed | Result |
+|---|---|---|---|---|---|---|---|
+| Endurance | 60 minutes, both streams, no growing backlog | -- | -- | -- | -- | -- | PASS: no stream fell behind or stopped; the partial delay's 90th percentile stayed between 1.05 s and 1.08 s in every ten minutes |
+| Partial text on screen | 90% of words within 1.2 s | 99.5% | 0.88 s | 1.07 s | 3.41 s | 20,627 words | PASS |
+| Final line | 90% of lines within their own limit | 97% | 1.92 s | 2.26 s | 7.15 s | 1,356 lines | PASS |
+| Translation line | 90% within 1.5 s of its final line | 85% | 0.30 s | 2.02 s | 9.80 s | 1,356 lines | FAIL |
+| Load | CPU at most 50%, memory at most 1.5 GB | -- | -- | -- | -- | -- | PASS: 15.1% CPU, 868 MB |
+| Accuracy | reported, no pass mark | -- | -- | -- | -- | -- | 10.2% mixed error rate on one pass of the slice |
+
+The final lines by what closed them were much as in the first endurance
+run: the 40 fallback's 36 lines (3%) again missed 2.5 s by nature, and
+every other kind had 99-100% within its limit.
+
+**Every line was translated.** The translator made 1,363 attempts for
+1,356 lines. Only 7 attempts failed -- 3 `ConnectTimeout`, 2
+`ConnectError` and 2 `ReadTimeout`, between minutes 14 and 34 -- and a
+retry (TR8) rescued each. So the 34 lines lost in the morning came from
+failures this afternoon did not repeat; their kind is still unknown.
+
+**Translations are late because 203 attempts (15%) took over 1.5 s,**
+spread evenly over the hour: each ten minutes had 27-40 of them and
+80-88% of lines within 1.5 s. How long an attempt took depends on how
+long the translator had been idle before it:
+
+| Idle before the attempt | Attempts | Over 1.5 s | Median |
+|---|---|---|---|
+| None: another attempt was still waiting | 249 | 46% | 1.41 s |
+| 0-3 s | 756 | 0.5% | 0.27 s |
+| 3-5 s | 222 | 0.9% | 0.27 s |
+| 5-5.5 s | 20 | 45% (all over 0.8 s) | 1.45 s |
+| 5.5-15 s | 108 | 67% (all over 0.8 s) | 1.84 s |
+
+The cliff at exactly 5 s matches the HTTP library: `httpx2` 2.18.1
+closes a connection after 5.0 s without a request (its `Limits`
+default, `keepalive_expiry = 5.0`, read from the installed package on
+2026-12-14), and the Microsoft connector uses that default. A request on
+an open connection takes about 0.27 s; one that must open a new
+connection first takes about 1.5-2 s from this PC in the daytime. An
+attempt made while another is still waiting needs a second connection,
+which has usually been idle longer than 5 s. The night runs, which
+kept no attempts, probably passed because a new connection was quicker
+at that time of day.
+
+- **Sent:** 1,356 final lines, 40,882 characters billed. This month's
+  Microsoft count is 168,121 of the 2,000,000 free characters.
+- **No other program slowed the run:** no stream fell behind, and the
+  tool's CPU share stayed between 14.4% and 16.3% in every ten minutes.
+
+The run's numbers, with every attempt and the per-program CPU log, are
+in the data folder's `pc-test` as
+`pipeline-timing-2026-12-14_15-03-11.json`.
