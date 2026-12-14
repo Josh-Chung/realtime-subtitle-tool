@@ -12,8 +12,8 @@ targets as first written, are in [performance-report.md](performance-report.md).
 **Status: partial text and final lines miss these targets; load passes.
 The translation line passes (measured 2026-12-14, "With translation on"
 below). Endurance was not run under the restated targets.** Step 3 was
-restated again on 2026-12-14; against those targets every delay passes
-(the last section).
+restated again on 2026-12-14; see the last two sections for those
+targets.
 
 ### What played
 
@@ -175,8 +175,9 @@ The run's numbers are in the data folder's `pc-test` as
 
 ## Step 3 as restated on 2026-12-14
 
-**Status: partial text, final lines, translation and load pass.
-Endurance was not run** (it asks for 60 minutes with both streams).
+**Status: partial text, final lines, translation and load pass in this
+10-minute run.** Endurance was run next ("The endurance run" below),
+where the translation line failed.
 
 Step 3 now times each word within 1.2 s, and each final line against the
 limit of what closed it: 2.5 s for a piece cut as the text streams in (at
@@ -238,3 +239,60 @@ Manager, at about 3:50 at night (UTC+8).
 
 The run's numbers, with the per-program CPU log, are in the data folder's
 `pc-test` as `pipeline-timing-2026-12-14_03-50-57.json`.
+
+## The endurance run (2026-12-14)
+
+**Status: endurance passes, and so do partial text, final lines and load.
+The translation line fails: 83% within 1.5 s, and 34 lines were never
+translated. Why is not known: this run kept no record of the failures.**
+
+The same app and settings as the 10-minute run above (`main` at
+`1447889`), for 60 minutes with translation on (Microsoft), from about
+9:30 to 10:30 in the morning (UTC+8).
+
+| Measure | Target | Within | Median | 90th percentile | Worst | Timed | Result |
+|---|---|---|---|---|---|---|---|
+| Endurance | 60 minutes, both streams, no growing backlog | -- | -- | -- | -- | -- | PASS: no stream fell behind or stopped; the partial delay's 90th percentile went from 1.09 s in the first ten minutes to 1.08 s in the last |
+| Partial text on screen | 90% of words within 1.2 s | 99.8% | 0.90 s | 1.08 s | 1.91 s | 20,616 words | PASS |
+| Final line | 90% of lines within their own limit | 97% | 1.94 s | 2.27 s | 6.65 s | 1,363 lines | PASS |
+| Translation line | 90% within 1.5 s of its final line | 83% | 0.31 s | 2.00 s | 11.86 s | 1,363 lines | FAIL |
+| Load | CPU at most 50%, memory at most 1.5 GB | -- | -- | -- | -- | -- | PASS: 14.5% CPU, 868 MB |
+| Accuracy | reported, no pass mark | -- | -- | -- | -- | -- | 10.2% mixed error rate on one pass of the slice |
+
+**Final lines by what closed them**, each against its own limit:
+
+| Closed by | Lines | Limit | Within | Median | 90th percentile | Worst |
+|---|---|---|---|---|---|---|
+| A sentence end, as it streamed in | 767 (56%) | 2.5 s | 99% | 1.96 s | 2.27 s | 2.92 s |
+| A comma past 30, as it streamed in | 67 (5%) | 2.5 s | 100% | 1.47 s | 2.21 s | 2.37 s |
+| The 40 fallback, as it streamed in | 36 (3%) | 2.5 s | 3% | 3.79 s | 5.96 s | 6.65 s |
+| The 20 s length limit | 250 (18%) | 2.5 s | 100% | 0.87 s | 1.40 s | 1.87 s |
+| The line-closing silence | 243 (18%) | 2.4 s | 100% | 2.04 s | 2.27 s | 2.37 s |
+
+- **Endurance holds.** Over the hour, the 90th percentile stayed between
+  1.07 s and 1.09 s for words and between 2.22 s and 2.30 s for final
+  lines in every ten minutes, and the tool's CPU share between 14.4% and
+14.6%. Memory peaked at 868 MB, the same as in the 10-minute runs.
+- **The translation line fails.** Of the 1,329 lines translated, 85% came
+  within 1.5 s; the 34 never translated count as misses too, giving 83%
+  of 1,363. Each of those 34 lines kept its original text with TR8's dim
+  "not translated" mark after its attempts ran out; no notice is shown
+  for them, by design. The worst line that was translated took 11.86 s.
+- **Why is not known.** The translator logs each line it gives up on,
+  with the error's kind and the attempts made (never the text), but the
+  timing tool does not start the app's log file, so those records were
+  lost. Slow replies from Microsoft (about 1 in 8 requests took 2-7 s on
+  2026-12-11), a rate limit, or the network could each explain it; this
+  run cannot tell them apart, nor whether the failures came together or
+  were spread over the hour. The two 10-minute runs that passed were at
+  night; this one was in the morning, and six times as long.
+- **The 40 fallback** misses its limit by its nature, as above; here its
+  36 lines are 3% of the run.
+- **Sent:** 1,363 final lines, 39,858 characters billed. This month's
+  Microsoft count is 127,239 of the 2,000,000 free characters.
+- **No other program slowed the run.** The per-program CPU log took 716
+  samples; it put the tool's own share at 14.5% on average, and one
+  other program rose above 10% in 2 of the samples, at most 25.6%.
+
+The run's numbers, with the per-program CPU log, are in the data folder's
+`pc-test` as `pipeline-timing-2026-12-14_10-31-44.json`.
