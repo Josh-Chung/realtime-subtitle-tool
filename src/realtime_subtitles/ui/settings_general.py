@@ -11,7 +11,8 @@ from PySide6.QtWidgets import QCheckBox, QKeySequenceEdit
 from realtime_subtitles.ui.hotkeys import from_qt, to_qt
 from realtime_subtitles.ui.settings_parts import HelpText, Page, WarningText
 
-HOTKEYS = {"start_stop_session": "Start or stop a session", "show_hide_window": "Show or hide the window"}
+HOTKEYS = {"start_stop_session": "Start or stop a session", "show_hide_window": "Show or hide the window",
+           "toggle_microphone": "Turn the microphone on or off"}
 HOW = "Click a field and press the keys: Ctrl, Alt or Win with a letter, a digit or F1 to F24."
 STOPPED_AT_LAUNCH = "Otherwise the app opens stopped, holding no microphone or speakers, until you press Start."
 

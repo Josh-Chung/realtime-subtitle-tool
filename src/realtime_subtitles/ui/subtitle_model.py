@@ -23,9 +23,9 @@ from dataclasses import dataclass
 from realtime_subtitles.output.save_folder import SAVING_STOPPED, SavingNotice
 from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, Line, SentenceClosed
-from realtime_subtitles.pipeline.session import SavingEnded, SessionStarted, SessionStopped
+from realtime_subtitles.pipeline.session import SavingEnded, SessionStarted, SessionStopped, SourceSwitched
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, LISTENING, STOPPED, StreamNotice
-from realtime_subtitles.recognition.engine import PARTIAL, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.recognition.engine import MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, RESUMED, TranslationNotice
 
 FINAL_ROW, PARTIAL_ROW = "final", "partial"
@@ -36,6 +36,8 @@ TRANSLATED_STATE, PENDING_STATE, NONE_STATE = "translated", "pending", "none"
 RECORDING, SAVING = "recording", "saving"
 STREAM_TROUBLE, STREAM_STOPPED = "stream_trouble", "stream_stopped"
 TRANSLATION_PAUSED, KEY_REJECTED_MARK = "translation_paused", "key_rejected"
+SOURCE_OFF = "source_off"  # a source the user switched off (issue #1), not a failure
+OFF_LABELS = {PC_AUDIO: "PC audio off", MICROPHONE: "Mic off"}  # PC audio first, as everywhere
 _KEEP_FINALS = 32  # more than any window shows
 
 
@@ -80,6 +82,7 @@ class SubtitleModel:
         self._streams: dict[str, StreamNotice] = {}  # a stream's latest notice, while it is not simply listening
         self._translation: TranslationNotice | None = None
         self._recording = self._saving = False
+        self._listening: set[str] | None = None  # the sources listening while a session runs; None while stopped
 
     def handle(self, item) -> None:
         """One item from the UI queue."""
@@ -109,6 +112,9 @@ class SubtitleModel:
         elif isinstance(item, SessionStarted):  # in the queue's order, so no line of the last session is lost
             self.reset()
             self.set_saving(transcript="transcript" in item.saving, audio="audio" in item.saving)
+            self._listening = set(item.sources)
+        elif isinstance(item, SourceSwitched) and self._listening is not None:
+            (self._listening.add if item.on else self._listening.discard)(item.source)
         elif isinstance(item, SavingEnded):  # switched off mid-session: that file is closed
             if item.name == "audio":
                 self._recording = False
@@ -118,6 +124,7 @@ class SubtitleModel:
             self.set_saving(transcript=False, audio=False)
             self._streams.clear()
             self._translation = None
+            self._listening = None
 
     def _stream_notice(self, notice: StreamNotice) -> None:
         if notice.kind in (LISTENING, CAUGHT_UP):
@@ -142,6 +149,8 @@ class SubtitleModel:
             marks.append(Mark(RECORDING, "REC"))
         if self._saving:
             marks.append(Mark(SAVING, "Saving"))
+        if self._listening is not None:
+            marks += [Mark(SOURCE_OFF, label) for source, label in OFF_LABELS.items() if source not in self._listening]
         for source in sorted(self._streams, key=lambda name: name != PC_AUDIO):  # PC audio first
             notice = self._streams[source]
             marks.append(Mark(STREAM_STOPPED if notice.kind == STOPPED else STREAM_TROUBLE, notice.message))
@@ -156,8 +165,9 @@ class SubtitleModel:
         self._saving, self._recording = transcript, audio
 
     def reset(self) -> None:
-        """A new session: an empty window, no stream or translation marks."""
+        """A new session: an empty window, no stream, translation or "off" marks."""
         self._finals.clear()
         self._partials.clear()
         self._streams.clear()
         self._translation = None
+        self._listening = None

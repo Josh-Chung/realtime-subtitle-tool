@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QEnterEvent, QFontMetricsF, QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionButton
 
@@ -13,7 +13,9 @@ from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, 
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, SHORT_LABELS, RecognitionEvent
 from realtime_subtitles.ui import theme, tokens
-from realtime_subtitles.ui.subtitle_model import SubtitleModel
+from realtime_subtitles.ui.subtitle_model import (
+    KEY_REJECTED_MARK, RECORDING, SAVING, SOURCE_OFF, STREAM_STOPPED, STREAM_TROUBLE, TRANSLATION_PAUSED, SubtitleModel,
+)
 from realtime_subtitles.ui.placement import setup_key
 from realtime_subtitles.ui.subtitle_window import PLACEMENT_SETTLE_MS, SubtitleWindow, screens_now
 from realtime_subtitles.ui.typeface import load_bundled_fonts
@@ -466,3 +468,113 @@ def test_every_line_starts_on_one_axis_after_the_source_marks(glide_window, qapp
     show(glide_window, FIRST, line(2, "我觉得可以", MICROPHONE, translation="I think it works.", status=TRANSLATED), SPEAKING)
     picture(glide_window, qapp)
     assert len(starts) >= 5 and len(set(starts)) == 1, starts  # two pairs and a partial: every line on one edge
+
+
+def test_every_mark_kind_has_an_icon_of_its_own(qapp):
+    """H5: a mark is told apart without its color -- the "off" mark of a source switched off too (issue #1)."""
+    kinds = (RECORDING, SAVING, SOURCE_OFF, STREAM_TROUBLE, STREAM_STOPPED, TRANSLATION_PAUSED, KEY_REJECTED_MARK)
+    shapes = {}
+    for kind in kinds:
+        image = QImage(24, 24, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        SubtitleWindow._icon_shape(painter, kind, QRectF(4, 4, 16, 16), QColor("white"), 1.5)
+        painter.end()
+        shapes[kind] = bytes(image.constBits())
+    assert [kind for kind, shape in shapes.items() if not any(shape)] == []  # none left blank
+    assert len(set(shapes.values())) == len(kinds)  # no two alike
+
+
+def test_the_pc_and_mic_buttons_follow_start_and_stop_as_a_group_of_their_own(window, qapp):
+    """Issue #1, H2: Start/Stop, then PC/Mic; the gap between the two pairs is wider than inside each."""
+    pc, mic = window.source_buttons[PC_AUDIO], window.source_buttons[MICROPHONE]
+    row = window.start_button.parentWidget().layout()
+    shown = [row.itemAt(index).widget() for index in range(row.count()) if row.itemAt(index).widget()]
+    assert shown == [window.start_button, window.stop_button, pc, mic] and (pc.text(), mic.text()) == ("PC", "Mic")
+
+    def gap(left, right):
+        return right.geometry().left() - left.geometry().right()
+
+    assert gap(window.start_button, window.stop_button) == gap(pc, mic) < gap(window.stop_button, pc)
+    assert pc.cursor().shape() == mic.cursor().shape() == Qt.CursorShape.ArrowCursor
+
+
+def test_a_click_on_pc_or_mic_switches_that_source_and_the_state_shown_is_the_app_s(window, qapp):
+    """Issue #1: a click asks for the switch; the controller's answer sets what shows, and sends nothing back."""
+    pc, mic = window.source_buttons[PC_AUDIO], window.source_buttons[MICROPHONE]
+    switched = []
+    window.source_toggled.connect(lambda source, on: switched.append((source, on)))
+    window.set_sources({PC_AUDIO: True, MICROPHONE: True})
+    assert pc.isChecked() and mic.isChecked() and switched == []
+    mic.click()
+    assert switched == [(MICROPHONE, False)]
+    window.set_sources({PC_AUDIO: False, MICROPHONE: False})
+    assert not pc.isChecked() and not mic.isChecked() and switched == [(MICROPHONE, False)]
+    window.set_running(False)  # stopped, a switch still works: it sets the next session's sources
+    pc.click()
+    assert switched[-1] == (PC_AUDIO, True)
+
+
+def test_the_pc_and_mic_buttons_show_and_hide_with_start_and_stop(window, qapp):
+    """Locked, the window lets clicks through, so no button shows; the hotkey works then (issue #1)."""
+    buttons = list(window.source_buttons.values())
+    assert all(button.isVisibleTo(window) for button in buttons)
+    window.set_locked(True)
+    assert not any(button.isVisibleTo(window) for button in buttons)
+    window.set_locked(False)
+    assert all(button.isVisibleTo(window) for button in buttons)
+
+
+def painted(button, panel: str, hovered: bool = False) -> QImage:
+    """The button drawn through its style over the panel's color, at rest or as if the mouse were over it (see #3)."""
+    option = QStyleOptionButton()
+    button.initStyleOption(option)
+    if hovered:
+        option.state |= QStyle.StateFlag.State_MouseOver
+    image = QImage(button.size(), QImage.Format.Format_ARGB32)
+    image.fill(QColor(panel))
+    painter = QPainter(image)
+    button.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, button)
+    painter.end()
+    return image
+
+
+def rgb(image: QImage) -> np.ndarray:
+    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    raw = np.frombuffer(image.constBits(), np.uint8, image.sizeInBytes()).reshape(image.height(), image.bytesPerLine())
+    return raw[:, : image.width() * 4].reshape(image.height(), image.width(), 4)[..., :3].astype(int)
+
+
+def grey(image: QImage) -> np.ndarray:
+    image = image.convertToFormat(QImage.Format.Format_Grayscale8)
+    raw = np.frombuffer(image.constBits(), np.uint8, image.sizeInBytes()).reshape(image.height(), image.bytesPerLine())
+    return raw[:, : image.width()].astype(int)
+
+
+@pytest.mark.parametrize("name", theme.THEMES)
+def test_a_source_switched_off_looks_off_without_color_and_still_answers_the_mouse(window, qapp, name):
+    """Issue #1, H5: off is outlined, on is filled, and a greyscale copy keeps them apart.
+
+    The switch never changes the button's size; the off label is not struck through (Josh, at the live check); and an
+    off button under the mouse brightens its outline (issue #3).
+    """
+    look = theme.load_look(name)
+    window.set_look(look)
+    mic = window.source_buttons[MICROPHONE]
+    window.set_sources({PC_AUDIO: True, MICROPHONE: True})
+    qapp.processEvents()
+    on, on_size = painted(mic, look.surface), mic.sizeHint()
+    window.set_sources({PC_AUDIO: True, MICROPHONE: False})
+    qapp.processEvents()
+    off = painted(mic, look.surface)
+    assert mic.sizeHint() == on_size, name
+    changed = np.abs(grey(on) - grey(off)) > 255 // 10  # a tenth of the grey range or more
+    assert changed.mean() > 0.25, (name, changed.mean())
+    edge = (0, mic.height() // 2)  # the outline's left side
+    assert close_to(off.pixelColor(*edge), look.mark), name
+    assert close_to(painted(mic, look.surface, hovered=True).pixelColor(*edge), look.original), name
+    pixels = rgb(off)[2:-2, 2:-2]  # inside the outline
+    fill, ink = pixels[0, 0], np.array(QColor(look.mark).getRgb()[:3])
+    label = np.abs(pixels - fill).sum(axis=2) > np.abs(ink - fill).sum() / 2  # mostly the label's color
+    runs = [max(map(len, "".join("1" if on else " " for on in row).split()), default=0) for row in label]
+    assert max(runs) < 0.6 * QFontMetricsF(mic.font()).horizontalAdvance(mic.text()), name  # no line across it

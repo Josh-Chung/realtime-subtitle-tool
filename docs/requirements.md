@@ -39,7 +39,7 @@ microphone on Input 1.
 | 8 | Start a session at launch | Off: the app opens stopped | SE1 |
 | 9 | Echo guard | On: containment similarity at least 0.6 within 5 seconds; a final under 4 words or characters is dropped only on a whole-line match; tuned 2026-12-10 on a speakers-on recording, then re-tuned 2026-12-11 with one sentence per line on, when Josh lowered the similarity from 0.8 to 0.6 ([pc-test-report.md](pc-test-report.md)); "mute microphone while PC audio plays" off | CA6 |
 | 10 | Window | Dark glass theme, bottom center of the main screen, three line pairs, unlocked | DI1-DI3 |
-| 11 | Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
+| 11 | Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window; Ctrl+Alt+M microphone on/off, also while the window is locked or hidden (added 2026-12-18, [source-switches.md](source-switches.md)) -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
 | 12 | Transcript saving | Off; when on, plain text on and SRT off | TF1, TF2 |
 | 13 | Audio saving | Off; when on, one mixed MP3 per session | AF1, AF2 |
 | 14 | Save folder | `Documents\Realtime Subtitles\` | SF1 |

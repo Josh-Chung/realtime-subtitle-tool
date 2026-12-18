@@ -143,12 +143,18 @@ what a switch does; the new parts only call it and show its result.
   hide with Start and Stop (requirement 1), and stay clickable while a
   session runs or not.
 - **On:** the accent fill of Start and Stop.
-  **Off:** no fill, drawn like a line's PC / Mic tag: a hairline rounded
-  box and the label in the theme's mark color, the label struck through.
-  On and off then differ in fill, outline and text, which survives a
-  greyscale copy (H5), and the off look's colors are ones each theme
-  already checks against the bar (V1). The hover step from issue #3 applies
-  to both; the pointer stays an arrow.
+  **Off:** drawn like a line's PC / Mic tag: the panel's own fill, at the
+  panel's opacity as a disabled Start or Stop is, a hairline rounded box and
+  the label in the theme's mark color. On and off then differ in fill,
+  outline and text color, which survives a greyscale copy (H5): 92-99% of
+  the button's pixels change by a tenth of the grey range or more, the least
+  in Light glass. The outline is kept, invisible, while on, so a switch never
+  changes the button's size. The label is not struck through: Josh at the
+  live check, 2026-12-18 (the first build struck it).
+- **Under the mouse** (issue #3): an on button deepens one step, as Start
+  does; an off one brightens its outline and label to the original line's
+  color. Both colors are ones each theme already checks against the bar
+  (V1), so no new color is added. The pointer stays an arrow.
 - The window gains `source_toggled(str, bool)`, the tray's own signal, and
   `set_sources(dict)`, which shows each source's state without sending a
   click back.
@@ -171,8 +177,10 @@ what a switch does; the new parts only call it and show its result.
 - They travel on the UI queue, in order with the lines, as the saving marks
   already do. `SessionStarted` also lists the sources listening at Start,
   and the session puts a new `SourceSwitched(source, on)` on the queue each
-  time a source starts or stops mid-session. So the mark appears after the
-  microphone's last line, never before it.
+  time a source starts or stops mid-session (none for a switch that changes
+  nothing, or one that comes after Stop). The mark shows within one UI tick
+  of the switch; the microphone's last line, which still passes the
+  coordinator, may reach the window a moment after it.
 - The model shows "PC audio off" and "Mic off" for each source not
   listening while a session runs (open point 1: a source already off at
   Start shows its mark too). `SessionStopped` clears them, so a stopped
@@ -230,8 +238,11 @@ what a switch does; the new parts only call it and show its result.
   same state in all three.
 - `tests/ui/test_settings_general.py` and `tests/ui/test_hotkeys.py`: three
   hotkey rows, and the default combination.
-- `tests/ui/test_theme.py`: the new mark's label meets the bar in every
-  theme; `tests/ui/test_raw_values.py` scans the new code.
+- Contrast: the new mark and the off button use the mark color, and the
+  off button under the mouse the original line's color; both are already
+  checked against every theme's panel (`tests/ui/test_theme.py`), so no new
+  contrast test is added -- it could not be seen to fail.
+  `tests/ui/test_raw_values.py` scans the new code.
 - Each new test is seen to fail before its code is written.
 
 ### How it is checked by hand

@@ -54,11 +54,20 @@ class SessionStarted:
     """On the UI queue before anything of the session: the window empties and shows what is saved (SE2)."""
 
     saving: tuple[str, ...] = ()  # the files this session writes: "transcript", "audio"
+    sources: tuple[str, ...] = ()  # the sources listening from Start; the window marks the others off (issue #1)
 
 
 @dataclass(frozen=True)
 class SessionStopped:
     """On the UI queue after everything of the session, its last lines included (SE3)."""
+
+
+@dataclass(frozen=True)
+class SourceSwitched:
+    """On the UI queue when the user starts or stops a source mid-session: its "off" mark comes or goes (issue #1)."""
+
+    source: str
+    on: bool
 
 
 @dataclass(frozen=True)
@@ -105,7 +114,8 @@ class Session:
         sinks = self._open_sinks()
         self._sink_names = list(sinks)
         self._audio = sinks.get(AUDIO)
-        self._ui.put(SessionStarted(tuple(sinks)))  # one queue serves every session: this marks where this one begins
+        sources = tuple(plan.source for plan in self._plans)
+        self._ui.put(SessionStarted(tuple(sinks), sources))  # one queue serves every session: this marks where this one begins
         for name, sink in sinks.items():
             coordinator.add_sink(name, sink)
         self._thread = threading.Thread(target=self._serve, args=(coordinator,), name="coordinator", daemon=True)
@@ -132,14 +142,18 @@ class Session:
             return
         worker = self._workers[plan.source] = self._worker(plan)
         worker.start(self._session_start, joined_at=time.monotonic() - self._session_start)
+        self._ui.put(SourceSwitched(plan.source, True))
 
     def stop_source(self, source: str) -> None:
         """A source switched off mid-session: its device is let go now, its open sentence kept (DI4)."""
+        if self._thread is None or not self._thread.is_alive():  # after Stop, nothing is listening to switch off
+            return
         worker = self._workers.pop(source, None)
         if worker is None:
             return
         worker.stop()  # its open sentence becomes a final
         self._inbox.put(SentenceClosed(source))  # and if that final was empty, nothing waits for it
+        self._ui.put(SourceSwitched(source, False))
 
     def set_one_sentence(self, on: bool) -> None:
         """The user's switch: each stream applies it at the end of its line in progress; a source joining later follows it."""

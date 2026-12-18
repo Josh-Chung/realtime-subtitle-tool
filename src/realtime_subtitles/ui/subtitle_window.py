@@ -34,8 +34,8 @@ from PySide6.QtWidgets import QGraphicsDropShadowEffect, QHBoxLayout, QPushButto
 from realtime_subtitles.recognition.engine import SHORT_LABELS
 from realtime_subtitles.ui import placement, theme, tokens
 from realtime_subtitles.ui.subtitle_model import (
-    FINAL_ROW, KEY_REJECTED_MARK, RECORDING, SAVING, STREAM_STOPPED, STREAM_TROUBLE, TRANSLATION_PAUSED, Mark, Row,
-    SubtitleModel,
+    FINAL_ROW, KEY_REJECTED_MARK, RECORDING, SAVING, SOURCE_OFF, STREAM_STOPPED, STREAM_TROUBLE, TRANSLATION_PAUSED, Mark,
+    Row, SubtitleModel,
 )
 from realtime_subtitles.ui.typeface import subtitle_font
 
@@ -89,6 +89,7 @@ class SubtitleWindow(QWidget):
     start_requested = Signal()
     stop_requested = Signal()
     placement_changed = Signal(str, list)  # the monitor setup, and [x, y, width, height] there
+    source_toggled = Signal(str, bool)  # a click on PC or Mic: the source and the state asked for (issue #1)
 
     def __init__(self, model: SubtitleModel, look: theme.Look, show_source_marks: bool = True):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
@@ -114,6 +115,14 @@ class SubtitleWindow(QWidget):
         for button, signal in ((self.start_button, self.start_requested), (self.stop_button, self.stop_requested)):
             button.setCursor(Qt.CursorShape.ArrowCursor)
             button.clicked.connect(signal.emit)
+            row.addWidget(button)
+        row.addSpacing(self._space["space_pair_gap"])  # two groups: the session, then its sources (H2)
+        self.source_buttons = {source: QPushButton(label, self._controls) for source, label in SHORT_LABELS.items()}
+        for source, button in self.source_buttons.items():
+            button.setCheckable(True)  # checked: the source is on
+            button.setProperty("switch", True)
+            button.setCursor(Qt.CursorShape.ArrowCursor)
+            button.clicked.connect(lambda on, source=source: self.source_toggled.emit(source, on))
             row.addWidget(button)
         self._settle = QTimer(self, singleShot=True, interval=PLACEMENT_SETTLE_MS)
         self._settle.timeout.connect(self._report_placement)
@@ -147,12 +156,20 @@ class SubtitleWindow(QWidget):
         radius, space = tokens.RADII["radius_small"], self._space
         disabled = QColor(look.disabled_surface)
         disabled.setAlphaF(max(look.background_opacity, tokens.OPACITY_BACKGROUND_RANGE[0]))  # as see-through as its panel
+        off = QColor(look.surface)  # a source switched off: the panel's own fill, as see-through as it (issue #1)
+        off.setAlphaF(disabled.alphaF())
         self._controls.setStyleSheet(
             f"QPushButton {{ background: {colors['accent_control']}; color: {colors['text_on_accent']}; border: none;"
             f" border-radius: {radius}px; padding: {space['space_icon_gap']}px {space['space_pair_gap']}px; }}"
             f" QPushButton:hover {{ background: {colors['accent_control_hover']}; }}"  # clickable shows by color; the arrow stays
-            f" QPushButton:disabled {{ background: {disabled.name(QColor.NameFormat.HexArgb)}; color: {look.disabled_text}; }}")
-        for button in (self.start_button, self.stop_button):
+            f" QPushButton:disabled {{ background: {disabled.name(QColor.NameFormat.HexArgb)}; color: {look.disabled_text}; }}"
+            # PC and Mic: on is filled like Start; off is outlined like a line's tag, so it reads without color (H5);
+            # the outline is always there, so a switch never changes the button's size
+            f' QPushButton[switch="true"] {{ border: {_HAIRLINE:g}px solid transparent; }}'
+            f' QPushButton[switch="true"]:!checked {{ background: {off.name(QColor.NameFormat.HexArgb)}; color: {look.mark};'
+            f" border-color: {look.mark}; }}"
+            f' QPushButton[switch="true"]:!checked:hover {{ color: {look.original}; border-color: {look.original}; }}')
+        for button in (self.start_button, self.stop_button, *self.source_buttons.values()):
             button.setFont(self._fonts["tag"])
         self._controls.adjustSize()
         self._show_controls()
@@ -186,6 +203,11 @@ class SubtitleWindow(QWidget):
         self._hovered = False
         self._show_controls()
         super().leaveEvent(event)
+
+    def set_sources(self, sources: dict) -> None:
+        """Each source's state as the app has it: shown on PC and Mic without a click going back (issue #1)."""
+        for source, button in self.source_buttons.items():
+            button.setChecked(bool(sources.get(source)))
 
     def set_running(self, running: bool) -> None:
         """Only the button that applies is enabled; stopped, the last lines stay, dimmed (SE3)."""
@@ -487,3 +509,7 @@ class SubtitleWindow(QWidget):
         elif kind == KEY_REJECTED_MARK:  # a cross
             painter.drawLine(box.topLeft(), box.bottomRight())
             painter.drawLine(box.topRight(), box.bottomLeft())
+        elif kind == SOURCE_OFF:  # a ring with a slash: switched off on purpose
+            painter.drawEllipse(box)
+            slant = box.width() * (1 - 0.5 ** 0.5) / 2  # where the slash meets the ring, at 45 degrees
+            painter.drawLine(QPointF(box.left() + slant, box.top() + slant), QPointF(box.right() - slant, box.bottom() - slant))

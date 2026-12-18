@@ -10,7 +10,7 @@ import pytest
 from realtime_subtitles.audio.devices import LOOPBACK, AudioDevice
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Translation
 from realtime_subtitles.pipeline.session import (
-    STOP_WAIT_SECONDS, SavingEnded, Session, SessionStarted, SessionStopped, StreamPlan, on_launch,
+    STOP_WAIT_SECONDS, SavingEnded, Session, SessionStarted, SessionStopped, SourceSwitched, StreamPlan, on_launch,
 )
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 
@@ -350,11 +350,29 @@ def test_the_window_hears_a_session_begin_before_anything_of_it_and_end_after_ev
     session = Session([StreamPlan(PC_AUDIO, Devices(), ClockEngine)], ui, Switches(transcript=True, audio=False))
     run(session, 0.3)
     items = items_of(ui)
-    assert items[0] == SessionStarted(saving=("transcript",))
+    assert items[0] == SessionStarted(saving=("transcript",), sources=(PC_AUDIO,))
     assert items[-1] == SessionStopped() and items.count(SessionStopped()) == 1
     lines = [item.final.text for item in items[1:-1] if hasattr(item, "final")]
     assert lines == ["这是最后一句话"]  # Stop's final comes before the end
 
+
+def test_the_window_hears_which_sources_listen_at_start_and_each_switch_while_the_session_runs():
+    """The "off" marks (issue #1): each switch that changes something, in the session's span, and no other."""
+    ui = queue.Queue()
+    session = Session([StreamPlan(PC_AUDIO, Devices(), lambda: ClockEngine(PC_AUDIO))], ui, Switches())
+    session.start()
+    microphone = StreamPlan(MICROPHONE, Devices(), lambda: ClockEngine(MICROPHONE))
+    session.start_source(microphone)
+    session.start_source(microphone)  # already on
+    session.stop_source(MICROPHONE)
+    session.stop_source(MICROPHONE)  # already off
+    session.stop()
+    session.stop_source(PC_AUDIO)  # after Stop
+    items = items_of(ui)
+    assert items[0] == SessionStarted(saving=(), sources=(PC_AUDIO,))
+    switched = [item for item in items if isinstance(item, SourceSwitched)]
+    assert switched == [SourceSwitched(MICROPHONE, True), SourceSwitched(MICROPHONE, False)]
+    assert items[-1] == SessionStopped()
 
 def test_the_window_hears_that_a_file_switched_off_is_closed():
     ui, switches = queue.Queue(), Switches(transcript=True, audio=True)

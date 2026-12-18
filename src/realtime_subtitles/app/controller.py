@@ -39,11 +39,12 @@ from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.output.save_folder import SavingNotice, resolve
 from realtime_subtitles.pipeline.session import on_launch
 from realtime_subtitles.pipeline.stream_worker import STOPPED, StreamNotice
+from realtime_subtitles.recognition.engine import MICROPHONE
 from realtime_subtitles.translation.keys import PROVIDERS
 from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
 from realtime_subtitles.ui import theme
 
-HOTKEYS = ("start_stop_session", "show_hide_window")
+HOTKEYS = ("start_stop_session", "show_hide_window", "toggle_microphone")
 SAVING = {"transcript": ("transcript", "Saving the transcript"), "audio": ("audio_file", "Saving audio")}
 NEXT_SESSION = "{} applies from the next session."
 SWITCH_HINT = " Click here to switch to a paid translator."
@@ -83,6 +84,7 @@ class Controller(QObject):
         window.placement_changed.connect(self._placed)
         tray.start_stop.connect(self.toggle_session)
         tray.source_toggled.connect(lambda source, on: self.set_source(source, on))
+        window.source_toggled.connect(lambda source, on: self.set_source(source, on))  # PC and Mic (issue #1)
         tray.one_sentence_toggled.connect(lambda on: self.set_one_sentence(on))
         tray.lock_toggled.connect(lambda on: self.set_locked(on))
         tray.reset_position.connect(window.reset_position)
@@ -286,6 +288,8 @@ class Controller(QObject):
             self.toggle_session()
         elif name == "show_hide_window":
             self.toggle_window()
+        elif name == "toggle_microphone":
+            self.set_source(MICROPHONE, not self.settings["sources"][MICROPHONE])
 
     def open_save_folder(self) -> None:
         """The chosen folder; if it is gone, the default one, made if needed -- never the chosen one (SF3)."""
@@ -331,6 +335,7 @@ class Controller(QObject):
             self.offer_switch.emit()
 
     def _show_state(self) -> None:
+        self.window.set_sources(self.settings["sources"])
         self.tray.set_state(self.running, self.settings["sources"], self.settings["window"]["locked"],
                             self.settings["transcript"]["enabled"], self.settings["audio_file"]["enabled"],
                             self.settings["lines"]["one_sentence_per_line"])
