@@ -1,0 +1,7 @@
+# Notices: the window's marks and the tray's messages (pipeline/, app/, translation/), Traditional Chinese (Taiwan).
+"{source} listening" = "{source}正在收聽"
+"{source} in use by another program" = "{source}正被其他程式佔用"
+"{source} disconnected" = "{source}已中斷連線"
+"{source} is falling behind" = "{source}處理跟不上"
+"{source} has caught up" = "{source}已跟上"
+"{source} stopped: recognition failed" = "{source}已停止：辨識失敗"

@@ -14,6 +14,15 @@ from PySide6.QtWidgets import QAbstractButton, QComboBox, QGroupBox, QLabel, QLi
 
 from realtime_subtitles.infra import wording
 from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
+from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, Line
+from realtime_subtitles.pipeline.session import SessionStarted
+from realtime_subtitles.pipeline.stream_worker import (BUSY, CAUGHT_UP, DISCONNECTED, FALLING_BEHIND, LISTENING,
+                                                       STOPPED, stream_message)
+from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice
+from realtime_subtitles.ui import theme
+from realtime_subtitles.ui.subtitle_model import SubtitleModel
+from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
 
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
@@ -82,6 +91,25 @@ def test_the_tray_menu_shows_no_english(qapp, chinese):
         tray.deleteLater()
 
 
+def test_the_subtitle_window_s_buttons_tags_marks_and_stream_notices_show_no_english(qapp, chinese):
+    model = SubtitleModel(pairs=4)
+    window = SubtitleWindow(model, theme.load_look(theme.DEFAULT_THEME), True)
+    try:
+        model.handle(SessionStarted(saving=("transcript", "audio"), sources=()))  # REC, Saving, both sources off
+        model.handle(Line(1, RecognitionEvent(FINAL, "你好", PC_AUDIO, 0.0, 1.0, ""), "", NOT_TRANSLATED))
+        marks = [mark.label for mark in model.marks()] + [row.translation for row in model.rows()]
+        for kind in (PAUSED, KEY_REJECTED):  # one translation mark at a time
+            model.handle(TranslationNotice(kind, ""))
+            marks += [mark.label for mark in model.marks()]
+        notices = [stream_message(kind, source) for source in (PC_AUDIO, MICROPHONE)
+                   for kind in (LISTENING, BUSY, DISCONNECTED, FALLING_BEHIND, CAUGHT_UP, STOPPED)]
+        assert len(marks) > 4 and len(notices) == 12
+        assert english_left(shown_texts(window) + list(window.source_tags.values()) + marks + notices) == []
+    finally:
+        window.close()
+        window.deleteLater()
+
+
 # --- the term list ---------------------------------------------------------------------------------------------
 
 def terms() -> dict[str, dict[str, str]]:
@@ -90,8 +118,9 @@ def terms() -> dict[str, dict[str, str]]:
 
 def terms_in(english: str) -> list[str]:
     """The key terms an English string uses, longest first, each span read once (so "audio file" is not also
-    "file"); a plural counts. A term written with a capital ("REC", "Saving") is a mark and matched as written."""
-    found, rest = [], english
+    "file"); a plural counts. A term written with a capital ("REC", "Saving") is a mark and matched as written.
+    A blank such as {source} is not a word."""
+    found, rest = [], re.sub(r"\{[^}]*\}", " ", english)
     for term in sorted(terms(), key=len, reverse=True):
         flags = 0 if term != term.lower() and " " not in term else re.IGNORECASE
         pattern = re.compile(rf"(?<![A-Za-z]){re.escape(term)}s?(?![A-Za-z])", flags)
@@ -113,6 +142,7 @@ def test_the_term_finder_reads_the_longest_term_and_plurals():
     assert terms_in("Saved audio files") == ["audio file"]
     assert terms_in("Two sources") == ["source"]
     assert terms_in("Saving") == ["Saving"] and "Saving" not in terms_in("Transcript saving is on")
+    assert terms_in("{source} disconnected") == []
 
 
 @pytest.mark.parametrize("script", SCRIPTS)

@@ -1,0 +1,12 @@
+# The subtitle window (ui/subtitle_window.py) and its marks (ui/subtitle_model.py), Traditional Chinese (Taiwan).
+"Start" = "開始"
+"Stop" = "停止"
+"PC" = "系統音"
+"Mic" = "麥克風"
+"REC" = "錄音"
+"Saving" = "儲存中"
+"PC audio off" = "系統音訊已關"
+"Mic off" = "麥克風已關"
+"Translation paused" = "翻譯已暫停"
+"Translator key rejected" = "翻譯服務密鑰被拒絕"
+"(not translated)" = "（未翻譯）"

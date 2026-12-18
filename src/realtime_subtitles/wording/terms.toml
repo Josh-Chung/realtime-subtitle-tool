@@ -26,8 +26,8 @@ zh_Hans = "音源"
 zh_Hant = "音源"
 
 ["PC audio"]
-zh_Hans = "电脑音频"
-zh_Hant = "電腦音訊"
+zh_Hans = "系统音频"
+zh_Hant = "系統音訊"
 
 [microphone]
 zh_Hans = "麦克风"

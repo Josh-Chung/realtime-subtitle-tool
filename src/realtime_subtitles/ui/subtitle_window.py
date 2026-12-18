@@ -31,7 +31,8 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAn
 from PySide6.QtGui import QColor, QFontInfo, QFontMetricsF, QGuiApplication, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QHBoxLayout, QPushButton, QWidget
 
-from realtime_subtitles.recognition.engine import SHORT_LABELS
+from realtime_subtitles.infra.wording import t
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui import placement, theme, tokens
 from realtime_subtitles.ui.subtitle_model import (
     FINAL_ROW, KEY_REJECTED_MARK, RECORDING, SAVING, SOURCE_OFF, STREAM_STOPPED, STREAM_TROUBLE, TRANSLATION_PAUSED, Mark,
@@ -97,6 +98,8 @@ class SubtitleWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setMouseTracking(True)
         self.model = model
+        # the source marks in the interface's language (issue #5); the saved files keep [PC] and [Mic] (TF3)
+        self.source_tags = {PC_AUDIO: t("PC"), MICROPHONE: t("Mic")}
         self.show_source_marks = show_source_marks
         self.locked = False
         self._hovered = False  # the mouse is over the window
@@ -111,13 +114,13 @@ class SubtitleWindow(QWidget):
         row = QHBoxLayout(self._controls)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(self._space["space_mark_gap"])
-        self.start_button, self.stop_button = QPushButton("Start", self._controls), QPushButton("Stop", self._controls)
+        self.start_button, self.stop_button = QPushButton(t("Start"), self._controls), QPushButton(t("Stop"), self._controls)
         for button, signal in ((self.start_button, self.start_requested), (self.stop_button, self.stop_requested)):
             button.setCursor(Qt.CursorShape.ArrowCursor)
             button.clicked.connect(signal.emit)
             row.addWidget(button)
         row.addSpacing(self._space["space_pair_gap"])  # two groups: the session, then its sources (H2)
-        self.source_buttons = {source: QPushButton(label, self._controls) for source, label in SHORT_LABELS.items()}
+        self.source_buttons = {source: QPushButton(label, self._controls) for source, label in self.source_tags.items()}
         for source, button in self.source_buttons.items():
             button.setCheckable(True)  # checked: the source is on
             button.setProperty("switch", True)
@@ -395,7 +398,7 @@ class SubtitleWindow(QWidget):
         else:
             bottom -= self._advance(self._fonts["translation"])  # a line kept for its translation: turning final moves nothing
         bottom -= self._space["space_line_gap"]
-        tag = SHORT_LABELS.get(row.source) if self.show_source_marks else None
+        tag = self.source_tags.get(row.source) if self.show_source_marks else None
         font = self._fonts["original" if final else "partial"]
         top = self._paint_block(painter, row.original, font, self.look.original if final else self.look.partial, area, bottom, tag)
         if painter is not None:
@@ -425,7 +428,7 @@ class SubtitleWindow(QWidget):
         """The source marks' column: the widest mark and its gap, so both sources' lines share one edge (H3)."""
         if not self.show_source_marks:
             return 0.0
-        return max(self._tag_width(label) for label in SHORT_LABELS.values()) + self._space["space_mark_gap"]
+        return max(self._tag_width(label) for label in self.source_tags.values()) + self._space["space_mark_gap"]
 
     def _paint_words(self, painter: QPainter, origin: QPointF, font, words: str, color: str) -> None:
         """Text at a baseline: outlined for Outline only, plain under the shadow layer otherwise."""
