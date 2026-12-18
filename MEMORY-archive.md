@@ -77,6 +77,7 @@
 | The Sandbox gate waited on an empty `exit_code.txt` | `echo %ERRORLEVEL%> file` | cmd.exe reads the digit before `>` as a handle | `> file echo %ERRORLEVEL%` | 2026-12-09 | Claude | Promoted (`tests/packaging/test_sandbox_gate.py`) |
 | First test-WAV cuts clipped words | Cut at token times | A streaming model times tokens up to 0.5 s late | Cut inside pauses found by loudness | 2026-12-09 | Claude | Resolved (`tests/fixtures/README.md`) |
 | Closing the gate's Sandbox asked Josh to confirm | `taskkill` from the host | Sandbox's "are you sure" dialog | The run script ends with `shutdown /s /t 0` inside; never close it from the host | 2026-12-09 | Claude | Promoted (`tests/packaging/test_sandbox_gate.py`) |
+| Checking the installer script deleted the local v0.1.0 installer | `feature/interface-language`: `ISCC.exe /O- /Q` on `packaging/realtime_subtitles.iss`, to check the new `[Languages]` without building | Inno Setup 7.1.1's compiler deletes the previous installer in its output folder (`build/installer`) when it starts, even with output off | Restored from the v0.1.0 GitHub release (same size, 79,649,640 bytes); the check then compiled with `--output-dir=` under `.tmp/` | 2026-12-18 | Claude | Promoted (rule 14) |
 
 ---
 
