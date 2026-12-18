@@ -150,6 +150,9 @@ class FakePopup:
     def show_state(self, state):
         self.calls.append(("show", state.kind))
 
+    def take_keyboard(self):
+        self.calls.append(("keyboard",))
+
 
 class FakeFlow:
     def __init__(self):
@@ -160,6 +163,7 @@ class FakeFlow:
 
 
 def test_a_lookup_remembers_the_program_in_front_and_opens_its_popup_by_the_pointer_once(qapp):
+    """The popup takes the keyboard only once the selection is read, so the reading never finds the popup itself."""
     from realtime_subtitles.app.lookups import READING, TRANSLATED, TRANSLATING, LookupState
 
     popup, flow, given = FakePopup(), FakeFlow(), []
@@ -169,7 +173,8 @@ def test_a_lookup_remembers_the_program_in_front_and_opens_its_popup_by_the_poin
         link.show(LookupState(1, kind, "look this up"))
 
     assert flow.looked == 1
-    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", TRANSLATING), ("show", TRANSLATED)]
+    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", TRANSLATING), ("keyboard",),
+                           ("show", TRANSLATED)]
     link.give_back()
     assert given == [4242]
 

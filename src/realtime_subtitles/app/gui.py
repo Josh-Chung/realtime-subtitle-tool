@@ -112,7 +112,8 @@ def start_interface_language(app, settings: dict):
 
 class LookupLink:
     """Joins the lookup hotkey, the flow and the popup (#7): the program in front is remembered as a lookup
-    begins, the popup opens by the pointer at the lookup's first state, and Esc gives the keyboard back."""
+    begins, the popup opens by the pointer at the lookup's first state and takes the keyboard at its second, once
+    the selection is read, and Esc gives the keyboard back."""
 
     def __init__(self, lookups, popup, pointer=None, foreground=None, give_focus=None):
         from PySide6.QtGui import QCursor
@@ -124,6 +125,7 @@ class LookupLink:
         self._foreground = foreground or front.foreground_window
         self._give_focus = give_focus or front.give_focus
         self._source = 0
+        self._has_keyboard = True  # no lookup yet
 
     def look_up(self) -> None:
         self._source = self._foreground()
@@ -134,7 +136,11 @@ class LookupLink:
 
         if state.kind == READING:
             self._popup.open_at(self._pointer())
+            self._has_keyboard = False
         self._popup.show_state(state)
+        if not self._has_keyboard and state.kind != READING:
+            self._popup.take_keyboard()
+            self._has_keyboard = True
 
     def give_back(self) -> None:
         self._give_focus(self._source)

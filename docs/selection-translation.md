@@ -393,7 +393,11 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 - A frameless window, on top, by the mouse pointer and inside the screen's
   work area. It takes the keyboard so Esc reaches it, and closes on Esc or
   when it loses focus (a click elsewhere); on Esc, focus goes back to the
-  program the lookup came from.
+  program the lookup came from. It opens at once but takes the keyboard
+  only once the selection is read: the reading asks the program that has
+  the keyboard, and a popup that took it first was read in its place
+  (Josh's first lookups in Chrome and Typora, 2026-12-19: the log named
+  `python.exe`, the tool itself).
 - Shows the selected text (at most 6 lines, the rest as "..."; whole in the
   history), the translation ("..." until it arrives) and **Copy**. In their
   turn: the privacy choice, with the private parts marked; the copy offer;

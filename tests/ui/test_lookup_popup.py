@@ -1,7 +1,7 @@
 """F4: the lookup popup (#7): what each state shows, the choices it sends, where it opens."""
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 
 from realtime_subtitles.app.lookups import (CANCEL, HIDE, NO_TRANSLATOR, NOT_TRANSLATED, NOTHING_SELECTED, PAUSED,
@@ -145,3 +145,14 @@ def test_the_selected_text_shows_at_most_six_lines(popup):
 ])
 def test_the_popup_opens_by_the_pointer_and_inside_the_work_area(pointer, size, expected):
     assert popup_place(pointer, size, (0, 0, 1000, 800), 12) == expected
+
+
+def test_the_popup_shows_at_once_but_takes_the_keyboard_only_when_told(popup, qapp):
+    """The selection is read from the program that has the keyboard: a popup that took it while the reading was under
+    way was read in its place (Josh, 2026-12-19: python.exe read instead of Chrome and Typora)."""
+    popup.open_at(QPoint(200, 200))
+    qapp.processEvents()
+    assert popup.isVisible() and not popup.isActiveWindow()
+
+    popup.take_keyboard()
+    assert QTest.qWaitForWindowActive(popup, 1000)

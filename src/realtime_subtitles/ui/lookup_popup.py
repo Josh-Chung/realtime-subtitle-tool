@@ -182,11 +182,16 @@ class LookupPopup(QFrame):
         return ""
 
     def open_at(self, pointer: QPoint) -> None:
-        """Shown by the pointer, inside its screen's work area, with the keyboard."""
+        """Shown by the pointer, inside its screen's work area, without the keyboard: the selection is still being
+        read from the program that has it, and a popup holding the keyboard would be read in its place."""
         self._pointer, self._was_active = pointer, False
         self.adjustSize()
         self._place()
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.show()
+
+    def take_keyboard(self) -> None:
+        """Once the selection is read: the keyboard comes to the popup, for Esc, and a click elsewhere closes it."""
         self.raise_()
         self.activateWindow()
 
