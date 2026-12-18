@@ -10,6 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionButton
 
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
+from realtime_subtitles.pipeline.session import SessionStarted
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, SHORT_LABELS, RecognitionEvent
 from realtime_subtitles.ui import theme, tokens
@@ -578,3 +579,90 @@ def test_a_source_switched_off_looks_off_without_color_and_still_answers_the_mou
     label = np.abs(pixels - fill).sum(axis=2) > np.abs(ink - fill).sum() / 2  # mostly the label's color
     runs = [max(map(len, "".join("1" if on else " " for on in row).split()), default=0) for row in label]
     assert max(runs) < 0.6 * QFontMetricsF(mic.font()).horizontalAdvance(mic.text()), name  # no line across it
+
+
+# --- the top band in a narrow window (issue #8) ----------------------------------------------------------
+
+
+def marked_window(qapp, width: int, locked: bool) -> SubtitleWindow:
+    """REC, Saving and both sources off -- the widest marks a session shows with nothing wrong -- over one pair."""
+    load_bundled_fonts()
+    model = SubtitleModel(pairs=3)
+    model.handle(SessionStarted(saving=("transcript", "audio"), sources=()))
+    model.handle(line(1, "这个 PR 我等下 review", MICROPHONE, translation="I'll review this PR in a moment.", status=TRANSLATED))
+    shown = SubtitleWindow(model, theme.load_look("dark_glass"))
+    shown.set_running(True)
+    shown.set_locked(locked)
+    shown.setGeometry(120, 120, width, 520)  # tall: the pair is never cut at the top
+    shown.show()
+    qapp.processEvents()
+    return shown
+
+
+def drawn_marks_and_lines(window, qapp) -> tuple[list[QRectF], float]:
+    """Each mark's icon and label as painted, and the top of the highest line painted."""
+    labels = {mark.label for mark in window.model.marks()}
+    metrics = QFontMetricsF(window._fonts["mark"])
+    boxes, tops = [], []
+    icon, words, block = window._paint_icon, window._paint_words, window._paint_block
+
+    def icon_spy(painter, kind, box):
+        boxes.append(QRectF(box))
+        icon(painter, kind, box)
+
+    def words_spy(painter, origin, font, text, color):
+        if text in labels:
+            boxes.append(QRectF(origin.x(), origin.y() - metrics.ascent(), metrics.horizontalAdvance(text), metrics.height()))
+        words(painter, origin, font, text, color)
+
+    def block_spy(painter, text, font, color, area, bottom, tag=None):
+        top = block(painter, text, font, color, area, bottom, tag)
+        if painter is not None:  # painted, not only measured for a glide
+            tops.append(top)
+        return top
+
+    window._paint_icon, window._paint_words, window._paint_block = icon_spy, words_spy, block_spy
+    picture(window, qapp)
+    window.close()
+    return boxes, min(tops)
+
+
+def inside(window) -> QRectF:
+    """The panel inside its padding, half a pixel looser for rounding."""
+    padding = window._space["space_panel_padding"] - 0.5
+    return QRectF(window.rect()).adjusted(padding, padding, -padding, -padding)
+
+
+@pytest.mark.parametrize("width", [280, 360, 440, 520])
+def test_in_a_narrow_unlocked_window_the_marks_never_touch_the_buttons_or_the_lines(qapp, width):
+    """Issue #8: below about 530 px the buttons and the marks ran into each other; with no room, the marks go below."""
+    shown = marked_window(qapp, width, locked=False)
+    controls, panel = QRectF(shown._controls.geometry()), inside(shown)
+    boxes, lines_top = drawn_marks_and_lines(shown, qapp)
+    assert len(boxes) == 2 * len(shown.model.marks()) == 8  # an icon and a label each
+    assert [box for box in boxes if box.intersects(controls)] == []
+    assert [box for box in boxes if not panel.contains(box)] == []
+    assert lines_top >= max(box.bottom() for box in boxes)
+
+
+@pytest.mark.parametrize("width", [200, 260])
+def test_in_a_narrow_locked_window_the_marks_stay_inside_and_above_the_lines(qapp, width):
+    """With no buttons, marks wider than the panel take a second row rather than run past its left edge."""
+    shown = marked_window(qapp, width, locked=True)
+    panel = inside(shown)
+    boxes, lines_top = drawn_marks_and_lines(shown, qapp)
+    assert len(boxes) == 8
+    assert [box for box in boxes if not panel.contains(box)] == []
+    assert lines_top >= max(box.bottom() for box in boxes)
+
+
+@pytest.mark.parametrize("locked", [False, True])
+def test_with_room_the_marks_keep_one_row_at_the_top_right(qapp, locked):
+    """A wide window looks as before: every mark on the band's one row, the last ending at the right edge."""
+    shown = marked_window(qapp, 900, locked)
+    panel = inside(shown)
+    row = QFontMetricsF(shown._fonts["mark"]).height()
+    boxes, _ = drawn_marks_and_lines(shown, qapp)
+    assert max(box.bottom() for box in boxes) <= panel.top() + 0.5 + row
+    assert max(box.right() for box in boxes) == pytest.approx(panel.right() - 0.5, abs=1)
+

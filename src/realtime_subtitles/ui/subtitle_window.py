@@ -375,9 +375,9 @@ class SubtitleWindow(QWidget):
         padding = space["space_panel_padding"]
         area = bounds.adjusted(padding, padding, -padding, -padding)
         marks = self.model.marks()
-        if marks:
-            self._paint_marks(painter, marks, area)
         rows_top = area.top() + self._band_height(bool(marks))  # the lines start right under the band
+        if marks:
+            rows_top = max(rows_top, self._paint_marks(painter, marks, area))  # or under marks moved below it
         painter.setClipRect(QRectF(bounds.left(), rows_top, bounds.width(), bounds.bottom() - rows_top))
         bottom = area.bottom() - self._band_height(True)  # the band's space again below, so top and bottom match
         reach = max(map(abs, self._starts.values()), default=0.0) * self._remaining  # rows still away from their places
@@ -466,18 +466,44 @@ class SubtitleWindow(QWidget):
         origin = QPointF(box.left() + self._space["space_icon_gap"], box.top() + metrics.ascent())
         self._paint_words(painter, origin, self._fonts["tag"], tag, self.look.mark)
 
-    def _paint_marks(self, painter: QPainter, marks: list[Mark], area: QRectF) -> None:
-        """Right to left from the top right corner: each mark's icon, then its label (H5)."""
+    def _mark_rows(self, marks: list[Mark], width: float) -> tuple[float, list[list[Mark]]]:
+        """Where the marks go: how far below the band's top their first row is, and their rows, in order.
+
+        One row beside the buttons while every mark fits there, as the band was drawn first. Otherwise
+        (issue #8) they start below the buttons -- at the top while locked -- and wrap onto as many rows
+        as the panel's width needs, so they never cover a button or run past the panel's left edge."""
+        space, metrics = self._space, QFontMetricsF(self._fonts["mark"])
+        widths = [metrics.capHeight() + space["space_icon_gap"] + metrics.horizontalAdvance(mark.label) for mark in marks]
+        controls = None if self.locked else self._controls.sizeHint()
+        beside = width - (controls.width() + space["space_mark_gap"] if controls else 0.0)
+        if sum(widths) + space["space_mark_gap"] * (len(widths) - 1) <= beside:
+            return 0.0, [marks]
+        rows, used = [[]], 0.0
+        for mark, need in zip(marks, widths):
+            if rows[-1] and used + space["space_mark_gap"] + need > width:
+                rows.append([])
+            used = (used + space["space_mark_gap"] + need) if rows[-1] else need
+            rows[-1].append(mark)
+        return (controls.height() + space["space_line_gap"] if controls else 0.0), rows
+
+    def _paint_marks(self, painter: QPainter, marks: list[Mark], area: QRectF) -> float:
+        """Row by row, right to left from the panel's right edge: each mark's icon, then its label (H5).
+
+        Returns where the marks end, so the lines start below them."""
         font, space = self._fonts["mark"], self._space
         metrics = QFontMetricsF(font)
         icon = metrics.capHeight()
-        right = area.right()
-        for mark in reversed(marks):
-            right -= metrics.horizontalAdvance(mark.label)
-            self._paint_words(painter, QPointF(right, area.top() + metrics.ascent()), font, mark.label, self.look.mark)
-            right -= space["space_icon_gap"] + icon
-            self._paint_icon(painter, mark.kind, QRectF(right, area.top() + metrics.ascent() - icon, icon, icon))
-            right -= space["space_mark_gap"]
+        top, rows = self._mark_rows(marks, area.width())
+        for row in rows:
+            right, baseline = area.right(), area.top() + top + metrics.ascent()
+            for mark in reversed(row):
+                right -= metrics.horizontalAdvance(mark.label)
+                self._paint_words(painter, QPointF(right, baseline), font, mark.label, self.look.mark)
+                right -= space["space_icon_gap"] + icon
+                self._paint_icon(painter, mark.kind, QRectF(right, baseline - icon, icon, icon))
+                right -= space["space_mark_gap"]
+            top += metrics.height() + space["space_line_gap"]
+        return area.top() + top - space["space_line_gap"]
 
     def _paint_icon(self, painter: QPainter, kind: str, box: QRectF) -> None:
         """A small shape per mark kind, so a mark is told apart without its color; outlined in Outline only."""
