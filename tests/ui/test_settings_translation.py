@@ -9,8 +9,9 @@ from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.translation.presets import PRESETS, Preset, hourly_cost
 from realtime_subtitles.translation.provider import ProviderReply
 from realtime_subtitles.translation.quota import Usage
-from realtime_subtitles.ui.settings_translation import NEXT_SESSION, TranslationPage
+from realtime_subtitles.ui.settings_translation import TranslationPage
 
+NEXT_SESSION = "applies from the next session"
 A_KEY = "test-key-0123456789-wxyz"  # a made-up value: no real key ever enters a test
 
 

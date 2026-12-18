@@ -1,0 +1,9 @@
+# The settings window: its title, page names and shared parts (ui/settings_window.py, settings_parts.py),
+# Traditional Chinese (Taiwan). Terms: ../terms.toml.
+"Settings - {app}" = "設定 - {app}"
+"Subtitles" = "字幕"
+"Sources" = "音源"
+"Translation" = "翻譯"
+"Saving" = "儲存"
+"General" = "一般"
+"Warning:" = "警告："

@@ -1,0 +1,12 @@
+# The subtitle window (ui/subtitle_window.py) and its marks (ui/subtitle_model.py), Simplified Chinese.
+"Start" = "开始"
+"Stop" = "停止"
+"PC" = "系统音"
+"Mic" = "麦克风"
+"REC" = "录音"
+"mark|Saving" = "保存中"
+"PC audio off" = "系统音频已关"
+"Mic off" = "麦克风已关"
+"Translation paused" = "翻译已暂停"
+"Translator key rejected" = "翻译服务密钥被拒绝"
+"(not translated)" = "（未翻译）"

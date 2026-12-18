@@ -319,6 +319,22 @@ def test_quit_stops_the_session_lets_go_of_the_hotkeys_then_finishes(app, qapp):
     assert app.sessions.log == [("start", 1), ("stop", 1)] and app.hotkeys.unregistered and finished == [True]
 
 
+def test_restart_now_takes_the_quit_path_and_marks_the_app_to_open_again(app, qapp):
+    finished = []
+    app.finished.connect(lambda: finished.append(True))
+    assert not app.restarting
+    app.start()
+    app.restart()
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("stop", 1)] and app.hotkeys.unregistered and finished == [True]
+    assert app.restarting
+
+
+def test_a_language_chosen_in_settings_is_saved(app, qapp):
+    app.apply_setting("interface", "language", "zh_Hant")
+    assert ("interface", "language", "zh_Hant") in app.saved and app.settings["interface"]["language"] == "zh_Hant"
+
+
 def test_a_theme_chosen_in_settings_reaches_the_live_window_without_a_restart(app, qapp):
     app.apply_setting("window", "theme", "light_glass")
     assert app.window.look.theme == "light_glass" and ("window", "theme", "light_glass") in app.saved

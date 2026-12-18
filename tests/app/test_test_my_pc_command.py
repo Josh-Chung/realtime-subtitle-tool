@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import re
 import time
 import wave
 
@@ -86,7 +87,7 @@ def test_a_missing_slice_is_fetched_checked_then_measured_reported_and_saved_as_
     assert command.command(out, report=report, opener=server, measure_one=fast_pc) == 0
     text = out.getvalue()
     assert len(server.asked) == 3 and "Downloading the public test slice" in text
-    assert check.run_line(1, check.Setup(2, check.BOTH), check.MINUTES * 60) in text
+    assert check.progress_line(check.run_event(1, check.Setup(2, check.BOTH))) in text.splitlines()  # fields, for the window
     assert "real-time factor 0.21" in text and "Recommendation: This PC keeps up with the default settings" in text
     assert out.flushes >= text.count("\n")  # every line reaches the window as it is printed
     saved = list((tmp_path / "pc-test").glob("test-my-pc-*.json"))
@@ -94,7 +95,9 @@ def test_a_missing_slice_is_fetched_checked_then_measured_reported_and_saved_as_
     record = json.loads(saved[0].read_text(encoding="utf-8"))
     assert record["runs"][0]["real_time_factors"] == {PC_AUDIO: 0.21, MICROPHONE: 0.21} and "早上" not in saved[0].read_text(encoding="utf-8")
     shown = json.loads(report.read_text(encoding="utf-8"))
-    assert shown["recommendation"]["threads"] == 2 and shown["advice"].startswith("This PC keeps up") and "Run 1" in shown["report"]
+    assert shown["recommendation"]["threads"] == 2 and shown["advice"].startswith("This PC keeps up")
+    assert any(line.startswith("Run 1") for line in shown["details"])
+    assert not any("Recommendation" in line or "This PC keeps up" in line for line in shown["details"])  # said once
 
 
 def test_a_slice_that_cannot_be_fetched_is_named_and_nothing_is_measured(ready):
@@ -120,7 +123,10 @@ def test_a_run_prints_how_far_it_is_while_it_measures(ready):
         time.sleep(0.3)
         return fast_pc(setup)
 
-    out = Lines()
+    out, window = Lines(), Lines()
     assert command.command(out, minutes=0.05, opener=Server(), measure_one=slow_pc, tick_seconds=0.05) == 0
-    ticks = [line for line in out.getvalue().splitlines() if (seen := check.progress_of(line)) and seen[0] is None]
-    assert ticks  # "  0:01 of 0:03" and so on, which the window turns into its progress bar
+    assert any(re.fullmatch(r"  0:0\d of 0:03", line) for line in out.getvalue().splitlines())  # a console reads these
+    assert command.command(window, minutes=0.05, report=ready / "report.json", opener=Server(), measure_one=slow_pc,
+                           tick_seconds=0.05) == 0
+    ticks = [seen for line in window.getvalue().splitlines() if (seen := check.progress_of(line)) and "elapsed" in seen]
+    assert ticks and all(tick["total"] == 3 for tick in ticks)  # the window turns these into its progress bar

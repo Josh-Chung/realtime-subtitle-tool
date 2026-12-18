@@ -35,6 +35,16 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\build\installer
 OutputBaseFilename=RealtimeSubtitles-Setup-{#AppVersion}
+; Setup speaks Windows' UI language (GetUserDefaultUILanguage, as the app's Follow Windows) when it is
+; one of the three below, and English otherwise -- the first listed -- without asking (issue #5).
+LanguageDetectionMethod=uilanguage
+ShowLanguageDialog=no
+
+[Languages]
+; Inno Setup's own message files, from its install (Inno Setup License, docs/third-party-licenses.md).
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "zh_Hans"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "zh_Hant"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
 
 [Files]
 Source: "..\build\dist\RealtimeSubtitles\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

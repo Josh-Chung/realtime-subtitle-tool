@@ -5,9 +5,11 @@ import copy
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor
 
+from realtime_subtitles.infra import wording
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.translation.quota import Usage
-from realtime_subtitles.ui import theme
+from realtime_subtitles.ui import theme, tokens
+from realtime_subtitles.ui.settings_parts import settings_font
 from realtime_subtitles.ui.settings_window import SettingsWindow
 
 
@@ -70,6 +72,15 @@ def test_a_change_on_any_page_leaves_the_window_as_one_signal(qapp):
     assert changes == [("window", "line_pairs", 2)]
 
 
+def test_restart_now_on_the_general_page_leaves_the_window_as_its_own_signal(qapp):
+    window, changes = make(qapp)
+    asked = []
+    window.restart_asked.connect(lambda: asked.append(True))
+    general = next(page for page in window.pages if page.title == "General")
+    general.restart_button.click()
+    assert asked == [True]
+
+
 def test_a_change_from_the_tray_reaches_the_open_window_s_pages(qapp):
     window, changes = make(qapp)
     window.reflect("window", "line_pairs", 6)
@@ -84,6 +95,15 @@ def test_the_window_is_its_own_dark_warm_surface_whatever_the_subtitle_theme(qap
     corner = window.grab().toImage().pixelColor(2, window.grab().height() - 3)
     assert corner == QColor(theme.settings_colors()["surface_settings"])
     window.close()
+
+
+def test_a_traditional_interface_reads_in_windows_own_traditional_face(qapp):
+    """The bundled face is the Simplified design: Traditional readers get Windows' own Traditional shapes (#5)."""
+    assert settings_font("body").families()[0] == tokens.FONT_FAMILY
+    wording.use(wording.SIMPLIFIED)
+    assert settings_font("body").families()[0] == tokens.FONT_FAMILY
+    wording.use(wording.TRADITIONAL)
+    assert settings_font("body").families() == [tokens.FONT_TRADITIONAL, tokens.FONT_FAMILY, tokens.FONT_FALLBACK]
 
 
 def test_open_shows_and_raises_it(qapp):

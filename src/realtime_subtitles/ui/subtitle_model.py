@@ -20,8 +20,8 @@ alone (H5). Qt-free, so the rules are plain tests.
 
 from dataclasses import dataclass
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.output.save_folder import SAVING_STOPPED, SavingNotice
-from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, Line, SentenceClosed
 from realtime_subtitles.pipeline.session import SavingEnded, SessionStarted, SessionStopped, SourceSwitched
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, LISTENING, STOPPED, StreamNotice
@@ -37,7 +37,6 @@ RECORDING, SAVING = "recording", "saving"
 STREAM_TROUBLE, STREAM_STOPPED = "stream_trouble", "stream_stopped"
 TRANSLATION_PAUSED, KEY_REJECTED_MARK = "translation_paused", "key_rejected"
 SOURCE_OFF = "source_off"  # a source the user switched off (issue #1), not a failure
-OFF_LABELS = {PC_AUDIO: "PC audio off", MICROPHONE: "Mic off"}  # PC audio first, as everywhere
 _KEEP_FINALS = 32  # more than any window shows
 
 
@@ -66,7 +65,7 @@ def _final_row(line: Line, age: int) -> Row:
     if line.status == PENDING:
         beneath, state = PENDING_TEXT, PENDING_STATE
     elif line.status == NOT_TRANSLATED:
-        beneath, state = NOT_TRANSLATED_MARK, NOT_TRANSLATED
+        beneath, state = t("(not translated)"), NOT_TRANSLATED  # the saved files keep theirs in English (TF3)
     else:
         beneath, state = line.translation, TRANSLATED_STATE
     return Row(line.final.source, line.final.text, beneath, FINAL_ROW, state, age, (FINAL_ROW, line.number))
@@ -146,18 +145,19 @@ class SubtitleModel:
         """The status marks, in a fixed order, each with its label."""
         marks = []
         if self._recording:
-            marks.append(Mark(RECORDING, "REC"))
+            marks.append(Mark(RECORDING, t("REC")))
         if self._saving:
-            marks.append(Mark(SAVING, "Saving"))
+            marks.append(Mark(SAVING, t("Saving", context="mark")))
         if self._listening is not None:
-            marks += [Mark(SOURCE_OFF, label) for source, label in OFF_LABELS.items() if source not in self._listening]
+            off = {PC_AUDIO: t("PC audio off"), MICROPHONE: t("Mic off")}  # PC audio first, as everywhere
+            marks += [Mark(SOURCE_OFF, label) for source, label in off.items() if source not in self._listening]
         for source in sorted(self._streams, key=lambda name: name != PC_AUDIO):  # PC audio first
             notice = self._streams[source]
             marks.append(Mark(STREAM_STOPPED if notice.kind == STOPPED else STREAM_TROUBLE, notice.message))
         if self._translation is not None:
             paused = self._translation.kind == PAUSED
             marks.append(Mark(TRANSLATION_PAUSED if paused else KEY_REJECTED_MARK,
-                              "Translation paused" if paused else "Translator key rejected"))
+                              t("Translation paused") if paused else t("Translator key rejected")))
         return marks
 
     def set_saving(self, transcript: bool, audio: bool) -> None:

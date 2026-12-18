@@ -38,6 +38,7 @@ from realtime_subtitles.audio.devices import LOOPBACK, DeviceMissing
 from realtime_subtitles.audio.host import DevicesChanged
 from realtime_subtitles.audio.watchdog import silence_frames_needed
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pipeline.sentence_lines import SentenceLines
 from realtime_subtitles.pipeline.stumbles import remove_stumbles
 from realtime_subtitles.recognition.backlog import AudioBacklog
@@ -56,15 +57,22 @@ FALLING_BEHIND = "falling_behind"
 CAUGHT_UP = "caught_up"
 STOPPED = "stopped"
 
-LABELS = {PC_AUDIO: "PC audio", MICROPHONE: "Microphone"}
-MESSAGES = {
-    LISTENING: "{} listening",
-    BUSY: "{} in use by another program",
-    DISCONNECTED: "{} disconnected",
-    FALLING_BEHIND: "{} is falling behind",
-    CAUGHT_UP: "{} has caught up",
-    STOPPED: "{} stopped: recognition failed",
-}
+def source_label(source: str) -> str:
+    """A source's name, in the interface's language (issue #5)."""
+    return {PC_AUDIO: t("PC audio"), MICROPHONE: t("Microphone")}[source]
+
+
+def stream_message(kind: str, source: str) -> str:
+    """A stream notice's words, each a whole sentence so a translation may order it its own way (issue #5)."""
+    name = source_label(source)
+    return {
+        LISTENING: t("{source} listening", source=name),
+        BUSY: t("{source} in use by another program", source=name),
+        DISCONNECTED: t("{source} disconnected", source=name),
+        FALLING_BEHIND: t("{source} is falling behind", source=name),
+        CAUGHT_UP: t("{source} has caught up", source=name),
+        STOPPED: t("{source} stopped: recognition failed", source=name),
+    }[kind]
 
 
 @dataclass(frozen=True)
@@ -131,7 +139,7 @@ class StreamWorker:
 
     def _notify(self, kind: str, **details) -> None:
         log_event(kind, self._source, **details)
-        self._out.put(StreamNotice(self._source, kind, MESSAGES[kind].format(LABELS[self._source])))
+        self._out.put(StreamNotice(self._source, kind, stream_message(kind, self._source)))
 
     def _set_state(self, kind: str, **details) -> None:
         if kind != self._state:

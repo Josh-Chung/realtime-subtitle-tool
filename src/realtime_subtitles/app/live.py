@@ -31,10 +31,11 @@ from realtime_subtitles.infra.log import log_event, start_log_file
 from realtime_subtitles.app.translate import chosen_provider, usage_file
 from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, TRANSLATED, Line
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
 from realtime_subtitles.pipeline.session import Session, StreamPlan
-from realtime_subtitles.pipeline.stream_worker import LABELS, StreamNotice
+from realtime_subtitles.pipeline.stream_worker import StreamNotice, source_label
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO, SHORT_LABELS, Engine
 from realtime_subtitles.recognition.sherpa_engine import create_engines
@@ -183,7 +184,7 @@ class LiveSession:
             return False
         self._translator.set_provider(provider)
         log_event("translation_switched", provider=provider.name)
-        self._ui.put(TranslationNotice(RESUMED, f"Translation goes on with {provider.label}."))
+        self._ui.put(TranslationNotice(RESUMED, t("Translation goes on with {provider}.", provider=provider.label)))
         return True
 
 
@@ -221,8 +222,8 @@ def run_live(seconds: float, settings: dict, engines: dict, show_text: bool = Tr
 
 
 def describe(report: LiveReport, seconds: float, log_path: Path) -> str:
-    lines = (f"Session of {seconds:g} s: {report.lines[PC_AUDIO]} {LABELS[PC_AUDIO]} lines, "
-             f"{report.lines[MICROPHONE]} {LABELS[MICROPHONE].lower()} lines, {report.echoes_dropped} echoes dropped.")
+    lines = (f"Session of {seconds:g} s: {report.lines[PC_AUDIO]} {source_label(PC_AUDIO)} lines, "
+             f"{report.lines[MICROPHONE]} {source_label(MICROPHONE).lower()} lines, {report.echoes_dropped} echoes dropped.")
     if report.device_changes:
         devices = (f"Devices changed {report.device_changes} time(s) during the session, so the before-and-after "
                    "check does not apply; run again without plugging anything to check it.")

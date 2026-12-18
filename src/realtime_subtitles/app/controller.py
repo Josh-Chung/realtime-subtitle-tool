@@ -36,18 +36,17 @@ from PySide6.QtCore import QObject, Signal
 from realtime_subtitles.app.model_download import ModelNotReady
 from realtime_subtitles.app.translate import provider_for as settings_provider
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.output.save_folder import SavingNotice, resolve
 from realtime_subtitles.pipeline.session import on_launch
 from realtime_subtitles.pipeline.stream_worker import STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import MICROPHONE
-from realtime_subtitles.translation.keys import PROVIDERS
+from realtime_subtitles.translation.keys import provider_label
 from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
 from realtime_subtitles.ui import theme
 
 HOTKEYS = ("start_stop_session", "show_hide_window", "toggle_microphone")
-SAVING = {"transcript": ("transcript", "Saving the transcript"), "audio": ("audio_file", "Saving audio")}
-NEXT_SESSION = "{} applies from the next session."
-SWITCH_HINT = " Click here to switch to a paid translator."
+SAVING = {"transcript": "transcript", "audio": "audio_file"}  # the switch -> its settings section
 LOOK = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
 
 
@@ -73,8 +72,10 @@ class Controller(QObject):
         self._provider_for = provider_for  # (translator settings) -> (Provider or None, problem)
         self._paused = False  # free translation paused: the switch is on offer
         self._last_message = ""
+        self._switch_message = None  # the paused notice last shown with its "click to switch" hint
         self.message.connect(self._said)
         self.running = False
+        self.restarting = False  # Restart now: once finished, the app opens again
         self._generation = 0  # which Start a failure belongs to
         self._live = None  # the background thread's only
         self._tasks = ThreadPoolExecutor(max_workers=1, thread_name_prefix="session")
@@ -122,6 +123,11 @@ class Controller(QObject):
         self.hotkeys.unregister_all()
         self._tasks.submit(self.finished.emit)  # after the stop, in order
 
+    def restart(self) -> None:
+        """Restart now (a new language): the Quit path, marked so the app opens again once it has finished."""
+        self.restarting = True
+        self.quit()
+
     def wait_idle(self, timeout: float = 30.0) -> None:
         """Returns once every task asked for so far is done."""
         self._tasks.submit(lambda: None).result(timeout)
@@ -152,7 +158,7 @@ class Controller(QObject):
                     live.stop()
                 except Exception:
                     pass
-            self._start_failed.emit(generation, f"The session could not start: {error}")
+            self._start_failed.emit(generation, t("The session could not start: {error}", error=error))
             return
         self._live = live
 
@@ -234,11 +240,11 @@ class Controller(QObject):
 
     def set_saving(self, name: str, on: bool) -> None:
         """name: "transcript" or "audio"."""
-        section, label = SAVING[name]
-        self._remember(section, "enabled", on)
+        self._remember(SAVING[name], "enabled", on)
         if self.running:
             if on:
-                self.message.emit(NEXT_SESSION.format(label))
+                self.message.emit(t("Saving the transcript applies from the next session.") if name == "transcript"
+                                  else t("Saving audio applies from the next session."))
             else:
                 self._tasks.submit(self._saving_off_task, name)
         self._show_state()
@@ -271,7 +277,7 @@ class Controller(QObject):
         try:
             self._save_setting(section, key, value)
         except OSError as error:
-            self.message.emit(f"Settings could not be saved: {error.strerror or error}")
+            self.message.emit(t("Settings could not be saved: {error}", error=error.strerror or error))
         self.setting_changed.emit(section, key, value)
 
     # --- the window, the folder, notices --------------------------------------------------
@@ -304,7 +310,9 @@ class Controller(QObject):
         if isinstance(item, TranslationNotice) and item.kind in (PAUSED, RESUMED):
             self._set_paused(paused)
         if isinstance(item, (SavingNotice, TranslationNotice)) or (isinstance(item, StreamNotice) and item.kind == STOPPED):
-            self.message.emit(item.message + (SWITCH_HINT if paused else ""))
+            if paused:  # remembered whole: a click on it, in any language, offers the switch
+                self._switch_message = t("{notice} Click here to switch to a paid translator.", notice=item.message)
+            self.message.emit(self._switch_message if paused else item.message)
 
     def switch_translator(self, provider: str) -> None:
         """The user's click in the switch window (B2): this provider from now on, at once in a running session."""
@@ -317,11 +325,11 @@ class Controller(QObject):
         if self.running:
             self._tasks.submit(self._switch_task, built)
         else:
-            self.message.emit(NEXT_SESSION.format(PROVIDERS[provider]))
+            self.message.emit(t("{provider} applies from the next session.", provider=provider_label(provider)))
 
     def _switch_task(self, built) -> None:
         if self._live is not None and not self._live.set_provider(built):  # this session was started untranslated
-            self.message.emit(NEXT_SESSION.format(built.label))
+            self.message.emit(t("{provider} applies from the next session.", provider=built.label))
 
     def _set_paused(self, paused: bool) -> None:
         self._paused = paused
@@ -331,7 +339,7 @@ class Controller(QObject):
         self._last_message = text
 
     def _message_clicked(self) -> None:
-        if self._paused and self._last_message.endswith(SWITCH_HINT):
+        if self._paused and self._last_message == self._switch_message:
             self.offer_switch.emit()
 
     def _show_state(self) -> None:

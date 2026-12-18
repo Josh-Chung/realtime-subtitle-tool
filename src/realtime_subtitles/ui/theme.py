@@ -19,6 +19,7 @@ import tomllib
 from dataclasses import dataclass
 from importlib import resources
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import tokens
 
 THEMES = ("dark_glass", "light_glass", "outline_only", "high_contrast")
@@ -33,7 +34,6 @@ class Look:
     """Everything the subtitle window paints with: resolved values, no names."""
 
     theme: str
-    label: str
     surface: str
     background_opacity: float
     original: str
@@ -50,6 +50,12 @@ class Look:
     size_original: int
     size_translation: int
     size_mark: int
+
+
+def theme_name(theme: str) -> str:
+    """A built-in theme's name, in the interface's language (issue #5)."""
+    return {"dark_glass": t("Dark glass"), "light_glass": t("Light glass"), "outline_only": t("Outline only"),
+            "high_contrast": t("High contrast")}[theme]
 
 
 def _read(name: str) -> dict:
@@ -74,7 +80,6 @@ def load_look(theme: str, overrides: dict | None = None) -> Look:
     family = user.get("font_family")
     return Look(
         theme=theme,
-        label=roles["label"],
         surface=tokens.COLORS[roles["surface_window"]],
         background_opacity=opacity,
         original=_color(user.get("original_color")) or tokens.COLORS[roles["text_original"]],
@@ -129,19 +134,25 @@ def worst_contrast(look: Look, color: str, alpha: float = 1.0) -> float:
 
 def contrast_problems(look: Look) -> list[str]:
     """One warning per text below the bar; empty when every text meets it (DI2)."""
-    checks = [
-        ("original line", look.original, tokens.OPACITY_OLDER),
-        ("translation line", look.translation, tokens.OPACITY_OLDER),
-        ("partial line", look.partial, (1.0,)),
-        ("source mark", look.mark, (1.0,)),
-    ]
-    problems = []
-    for what, color, alphas in checks:
-        reached = min(worst_contrast(look, color, alpha) for alpha in alphas)
-        if reached < tokens.CONTRAST_MIN:
-            problems.append(f"The {what} reaches only {reached:.1f}:1 against the background; "
-                            f"{tokens.CONTRAST_MIN}:1 keeps it readable over any video.")
-    return problems
+    checks = {
+        "original": (look.original, tokens.OPACITY_OLDER),
+        "translation": (look.translation, tokens.OPACITY_OLDER),
+        "partial": (look.partial, (1.0,)),
+        "mark": (look.mark, (1.0,)),
+    }
+    reached = {what: min(worst_contrast(look, color, alpha) for alpha in alphas) for what, (color, alphas) in checks.items()}
+    least = tokens.CONTRAST_MIN
+    sentences = {  # whole sentences, so each can be translated as a whole (issue #5)
+        "original": t("The original line reaches only {reached:.1f}:1 against the background; "
+                      "{least}:1 keeps it readable over any video.", reached=reached["original"], least=least),
+        "translation": t("The translation line reaches only {reached:.1f}:1 against the background; "
+                         "{least}:1 keeps it readable over any video.", reached=reached["translation"], least=least),
+        "partial": t("The partial line reaches only {reached:.1f}:1 against the background; "
+                     "{least}:1 keeps it readable over any video.", reached=reached["partial"], least=least),
+        "mark": t("The source mark reaches only {reached:.1f}:1 against the background; "
+                  "{least}:1 keeps it readable over any video.", reached=reached["mark"], least=least),
+    }
+    return [sentences[what] for what in checks if reached[what] < least]
 
 
 def settings_colors() -> dict[str, str]:

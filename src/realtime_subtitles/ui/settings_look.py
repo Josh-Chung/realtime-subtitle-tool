@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCheckBox, QColorDialog, QLabel, QPushButton, QSlider
 from PySide6.QtCore import Qt
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import theme, tokens
 from realtime_subtitles.ui.settings_parts import (
     HAIRLINE, Choice, FontChoice, HelpText, Number, Page, WarningText, settings_font,
@@ -19,8 +20,6 @@ from realtime_subtitles.ui.settings_parts import (
 
 PERCENT = 100
 LOOK_KEYS = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
-COLOR_KEYS = {"original_color": "Original line", "translation_color": "Translation line"}
-THEME_COLOR = "Theme color"
 
 
 def _ask_color(initial: str, title: str) -> str | None:
@@ -29,7 +28,9 @@ def _ask_color(initial: str, title: str) -> str | None:
 
 
 class LookPage(Page):
-    title = "Subtitles"
+    @property
+    def title(self) -> str:
+        return t("Subtitles")
 
     def __init__(self, shown: dict, pick_color: Callable[[str, str], str | None] | None = None):
         """shown: the window section of the settings."""
@@ -37,25 +38,25 @@ class LookPage(Page):
         self._shown = dict(shown)
         self._pick_color = pick_color or _ask_color
 
-        self.group("Theme")
+        self.group(t("Theme"))
         self.theme_box = Choice()
         for name in theme.THEMES:
-            self.theme_box.addItem(theme.load_look(name).label, name)
-        self.row("Theme", self.theme_box)
+            self.theme_box.addItem(theme.theme_name(name), name)
+        self.row(t("Theme"), self.theme_box)
 
-        self.group("Text")
-        self.font_box, self.font_reset = FontChoice(), QPushButton("Bundled font")
-        self.row("Font", self.font_box, self.font_reset)
+        self.group(t("Text"))
+        self.font_box, self.font_reset = FontChoice(), QPushButton(t("Bundled font"))
+        self.row(t("Font"), self.font_box, self.font_reset)
         self.size_box = Number()
         self.size_box.setRange(*tokens.FONT_SIZE_RANGE)
-        self.size_box.setSuffix(" pt")
-        self.row("Size", self.size_box)
-        self.full_row(HelpText("The size of the original line; the translation beneath it stays smaller, in step."))
+        self.size_box.setSuffix(t(" pt"))
+        self.row(t("Size"), self.size_box)
+        self.full_row(HelpText(t("The size of the original line; the translation beneath it stays smaller, in step.")))
 
-        self.group("Colors")
+        self.group(t("Colors"))
         self._color_buttons = {}
-        for key, label in COLOR_KEYS.items():
-            button, reset = QPushButton(), QPushButton(THEME_COLOR)
+        for key, label in {"original_color": t("Original line"), "translation_color": t("Translation line")}.items():
+            button, reset = QPushButton(), QPushButton(t("Theme color"))
             button.clicked.connect(lambda checked=False, key=key, label=label: self._choose_color(key, label))
             reset.clicked.connect(lambda checked=False, key=key: self._set(key, None))
             self._color_buttons[key] = button
@@ -65,18 +66,18 @@ class LookPage(Page):
         self.contrast_warning = WarningText()
         self.full_row(self.contrast_warning)
 
-        self.group("Window")
+        self.group(t("Window"))
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
         low, high = tokens.OPACITY_BACKGROUND_RANGE
         self.opacity_slider.setRange(round(low * PERCENT), round(high * PERCENT))
         self.opacity_value = QLabel()
-        self.row("Background", self.opacity_slider, self.opacity_value)
+        self.row(t("Background"), self.opacity_slider, self.opacity_value)
         self.opacity_help = HelpText()
         self.full_row(self.opacity_help)
         self.pairs_box = Number()
         self.pairs_box.setRange(*tokens.LINE_PAIRS_RANGE)
-        self.row("Line pairs", self.pairs_box)
-        self.marks_box = QCheckBox("Show the source mark (PC or Mic) before each line")
+        self.row(t("Line pairs"), self.pairs_box)
+        self.marks_box = QCheckBox(t("Show the source mark (PC or Mic) before each line"))
         self.full_row(self.marks_box)
 
         self._show()
@@ -125,7 +126,7 @@ class LookPage(Page):
         self.opacity_slider.setEnabled(not outline)
         self.opacity_value.setText(f"{self.opacity_slider.value()}%")
         self.opacity_value.setEnabled(not outline)
-        self.opacity_help.say("Outline only has no background: its text is outlined instead." if outline else "")
+        self.opacity_help.say(t("Outline only has no background: its text is outlined instead.") if outline else "")
         self.font_reset.setEnabled(look.font_family != tokens.FONT_FAMILY)
         for key, button in self._color_buttons.items():
             color = look.original if key == "original_color" else look.translation

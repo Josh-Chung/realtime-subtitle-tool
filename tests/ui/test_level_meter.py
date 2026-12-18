@@ -6,7 +6,7 @@ import numpy as np
 
 from realtime_subtitles.audio.devices import INPUT, AudioDevice
 from realtime_subtitles.audio.level import CLIPPING, FLOOR_DBFS, GOOD
-from realtime_subtitles.ui.level_meter import HINTS, LevelBar, MicLevel
+from realtime_subtitles.ui.level_meter import LevelBar, MicLevel, hints
 
 INTERFACE = AudioDevice("Analogue 1 + 2 (USB Interface)", INPUT, 2, 48000, True, 5)
 
@@ -100,8 +100,8 @@ def test_a_clipped_peak_reaches_the_reading(qapp):
 
 
 def test_every_hint_is_said_in_words(qapp):
-    assert set(HINTS) == {"good", "quiet", "clipping"}
-    assert "gain" in HINTS["quiet"] and "gain" in HINTS["clipping"]
+    assert set(hints()) == {"good", "quiet", "clipping"}
+    assert "gain" in hints()["quiet"] and "gain" in hints()["clipping"]
 
 
 def test_the_bar_fills_with_the_level(qapp):

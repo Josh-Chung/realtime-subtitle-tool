@@ -40,6 +40,9 @@ translation keys, Test my PC and saved files, one screen per task.
 - **Sessions and saved files.** A session runs from Start to Stop. A
   transcript file (plain text or SRT) and an audio file (MP3) are optional,
   off by default, and go to a save folder you pick.
+- **In English or Chinese.** The app's own words -- menus, settings,
+  notices, the installer -- follow Windows' display language: English,
+  Simplified or Traditional Chinese. A setting picks one instead.
 - **Easy to share.** A per-user Windows installer that runs without Python.
   Each user enters their own key.
 

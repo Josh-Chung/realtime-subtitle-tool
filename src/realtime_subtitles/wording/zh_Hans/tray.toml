@@ -1,0 +1,12 @@
+# The tray menu (ui/tray.py), Simplified Chinese. Terms: ../terms.toml.
+"Start session" = "开始会话"
+"Stop session" = "停止会话"
+"Switch translator..." = "切换翻译服务..."
+"Lock window" = "锁定窗口"
+"Reset position" = "重置位置"
+"Save transcript" = "保存文字稿"
+"Save audio (MP3)" = "保存音频 (MP3)"
+"Open save folder" = "打开保存文件夹"
+"Settings..." = "设置..."
+"Test my PC" = "测试我的电脑"
+"Quit" = "退出"

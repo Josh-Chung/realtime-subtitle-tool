@@ -104,11 +104,14 @@ def test_a_run_s_length_reads_as_people_say_it():
     assert check.run_line(1, check.Setup(2, BOTH), 369.64) == "Run 1 of up to 3: 2 threads, both sources, 6 min 10 s ..."
 
 
-def test_the_progress_lines_the_command_prints_are_the_ones_the_window_reads():
-    assert check.progress_of(check.run_line(2, check.Setup(1, BOTH), 600)) == (2, 0.0)
-    assert check.progress_of(check.tick_line(150, 600)) == (None, 0.25)
-    assert check.progress_of(check.tick_line(600, 600)) == (None, 1.0)
-    assert check.progress_of("Accuracy on the public test slice: 10.2% mixed error rate") is None
+def test_the_progress_the_window_reads_is_fields_in_any_language():
+    assert check.progress_of(check.progress_line(check.run_event(2, check.Setup(1, BOTH)))) == {
+        "run": 2, "threads": 1, "sources": list(BOTH)}
+    assert check.progress_of(check.progress_line(check.tick_event(150.4, 600))) == {"elapsed": 150, "total": 600}
+    assert check.progress_of(check.progress_line(check.tick_event(612, 600)))["elapsed"] == 600  # never past the end
+    for line in ("Accuracy on the public test slice: 10.2% mixed error rate", "12", "[1, 2]", "{}", "  2:30 of 10:00"):
+        assert check.progress_of(line) is None
+    assert check.tick_line(150, 600) == "  2:30 of 10:00"  # what a console shows instead
 
 
 def test_the_report_gives_each_run_s_speed_the_accuracy_and_the_advice_with_numbers_only():

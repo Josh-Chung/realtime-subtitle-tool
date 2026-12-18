@@ -1,11 +1,13 @@
 """The command line: --decode-wav (the clean-sandbox test, PK5)."""
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
 
 from realtime_subtitles.app import main
+from realtime_subtitles.infra.wording import ENGLISH, TRADITIONAL, language
 from realtime_subtitles.recognition import models
 from tests.recognition.test_models import tiny_model
 
@@ -98,3 +100,25 @@ def test_test_my_pc_runs_the_check_with_its_minutes_and_its_report_file(monkeypa
     assert main.main(["--test-my-pc"]) == 0 and calls == [(10, None)]
     assert main.main(["--test-my-pc", "--minutes", "1", "--report", str(tmp_path / "r.json")]) == 0
     assert calls[-1] == (1.0, tmp_path / "r.json")
+
+
+def test_restart_now_opens_the_app_again_only_once_it_has_finished(monkeypatch, tmp_path):
+    from realtime_subtitles.app import gui
+
+    started = []
+    monkeypatch.setattr(main.subprocess, "Popen", lambda command, **options: started.append(command))
+    monkeypatch.setattr(gui, "run_app", lambda: 0)
+    assert main.main([]) == 0 and started == []  # an ordinary Quit opens nothing
+    monkeypatch.setattr(gui, "run_app", lambda: gui.RESTART)
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert main.main([]) == 0 and started == [[sys.executable, "-m", "realtime_subtitles.app.main"]]
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "RealtimeSubtitles.exe"))
+    assert main.main([]) == 0 and started[-1] == [str(tmp_path / "RealtimeSubtitles.exe")]  # the installed exe
+
+
+def test_test_my_pc_speaks_the_language_its_window_gives_it(monkeypatch):
+    spoken = []
+    monkeypatch.setattr(main.test_my_pc_command, "command", lambda out, minutes=10, report=None: spoken.append(language()) or 0)
+    assert main.main(["--test-my-pc"]) == 0 and main.main(["--test-my-pc", "--language", TRADITIONAL]) == 0
+    assert spoken == [ENGLISH, TRADITIONAL]  # a console run without it stays English

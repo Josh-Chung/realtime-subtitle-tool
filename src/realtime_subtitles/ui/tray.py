@@ -14,6 +14,7 @@ from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui import theme, tokens
 
@@ -64,27 +65,27 @@ class Tray(QObject):
     def __init__(self):
         super().__init__()
         self.menu = QMenu()
-        self._session = self._item("Start session", self.start_stop.emit)
-        self._switch_item = self._item("Switch translator...", self.switch_asked.emit)
+        self._session = self._item(t("Start session"), self.start_stop.emit)
+        self._switch_item = self._item(t("Switch translator..."), self.switch_asked.emit)
         self._switch_item.setVisible(False)
         self.menu.addSeparator()
         self._sources = {
-            PC_AUDIO: self._switch("PC audio", partial(self.source_toggled.emit, PC_AUDIO)),
-            MICROPHONE: self._switch("Microphone", partial(self.source_toggled.emit, MICROPHONE)),
+            PC_AUDIO: self._switch(t("PC audio"), partial(self.source_toggled.emit, PC_AUDIO)),
+            MICROPHONE: self._switch(t("Microphone"), partial(self.source_toggled.emit, MICROPHONE)),
         }
-        self._one_sentence = self._switch("One sentence per line", self.one_sentence_toggled.emit)
+        self._one_sentence = self._switch(t("One sentence per line"), self.one_sentence_toggled.emit)
         self.menu.addSeparator()
-        self._lock = self._switch("Lock window", self.lock_toggled.emit)
-        self._item("Reset position", self.reset_position.emit)
+        self._lock = self._switch(t("Lock window"), self.lock_toggled.emit)
+        self._item(t("Reset position"), self.reset_position.emit)
         self.menu.addSeparator()
-        self._transcript = self._switch("Save transcript", self.transcript_toggled.emit)
-        self._audio = self._switch("Save audio (MP3)", self.audio_toggled.emit)
-        self._item("Open save folder", self.open_save_folder.emit)
+        self._transcript = self._switch(t("Save transcript"), self.transcript_toggled.emit)
+        self._audio = self._switch(t("Save audio (MP3)"), self.audio_toggled.emit)
+        self._item(t("Open save folder"), self.open_save_folder.emit)
         self.menu.addSeparator()
-        self._item("Settings...", self.open_settings.emit)
-        self._item("Test my PC", self.test_my_pc.emit)
+        self._item(t("Settings..."), self.open_settings.emit)
+        self._item(t("Test my PC"), self.test_my_pc.emit)
         self.menu.addSeparator()
-        self._item("Quit", self.quit.emit)
+        self._item(t("Quit"), self.quit.emit)
         self.icon = QSystemTrayIcon(app_icon(), self)
         self.icon.setToolTip(APP_NAME)
         self.icon.setContextMenu(self.menu)
@@ -115,7 +116,7 @@ class Tray(QObject):
     def set_state(self, running: bool, sources: dict, locked: bool, transcript: bool, audio: bool,
                   one_sentence: bool) -> None:
         """Show what is true now; tells the app nothing."""
-        self._session.setText("Stop session" if running else "Start session")
+        self._session.setText(t("Stop session") if running else t("Start session"))
         for source, action in self._sources.items():
             action.setChecked(bool(sources.get(source)))
         self._one_sentence.setChecked(one_sentence)

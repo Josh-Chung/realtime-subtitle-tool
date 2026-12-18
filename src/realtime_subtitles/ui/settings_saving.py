@@ -15,28 +15,22 @@ from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QLabel, QPushButton
 
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.output.save_folder import in_onedrive, resolve
 from realtime_subtitles.ui.settings_parts import HelpText, Page, WarningText, measure, settings_font
 
-NEXT_SESSION = "applies from the next session"
-WAITS = f"This {NEXT_SESSION}, so each session's files share one clock."
-SRT_NOTE = ("SRT times line up exactly with this session's audio file. With any other recording they line up only "
-            "if it started with the session; otherwise shift them in your player.")
-CONSENT_NOTE = "Recording other people can need their consent where you live."
-HEADPHONES_NOTE = ("With speakers, the microphone hears the PC audio too, so the file holds it twice, slightly "
-                   "delayed; headphones avoid that.")
-ONEDRIVE_WARNING = ("This folder is inside OneDrive, which uploads what is saved there. Choose a local folder to "
-                    "keep transcripts and audio on this PC.")
 FILES = {"transcript": "transcript", "audio_file": "audio"}  # the setting's section -> the file it opens
 
 
 def _ask_folder(current: str) -> str | None:
-    folder = QFileDialog.getExistingDirectory(None, "Choose the save folder", current)
+    folder = QFileDialog.getExistingDirectory(None, t("Choose the save folder"), current)
     return folder or None
 
 
 class SavingPage(Page):
-    title = "Saving"
+    @property
+    def title(self) -> str:
+        return t("Saving")
 
     def __init__(self, settings: dict, pick_folder: Callable[[str], str | None] | None = None):
         super().__init__()
@@ -46,29 +40,32 @@ class SavingPage(Page):
         self._open_files: set[str] = set()  # the sections whose file the running session is writing
         self._started_folder = ""
 
-        self.group("Transcript")
-        self.transcript_box = QCheckBox("Save a transcript of each session")
+        self.group(t("Transcript"))
+        self.transcript_box = QCheckBox(t("Save a transcript of each session"))
         self.full_row(self.transcript_box)
         self.transcript_note = HelpText()
         self.full_row(self.transcript_note)
-        self.plain_text_box, self.srt_box = QCheckBox("Plain text (.txt)"), QCheckBox("Subtitles (.srt)")
-        self.row("Formats", self.plain_text_box, self.srt_box)
-        self.srt_note = HelpText(SRT_NOTE)
+        self.plain_text_box, self.srt_box = QCheckBox(t("Plain text (.txt)")), QCheckBox(t("Subtitles (.srt)"))
+        self.row(t("Formats"), self.plain_text_box, self.srt_box)
+        self.srt_note = HelpText(t("SRT times line up exactly with this session's audio file. With any other recording "
+                                   "they line up only if it started with the session; otherwise shift them in your player."))
         self.full_row(self.srt_note)
 
-        self.group("Audio")
-        self.audio_box = QCheckBox("Save the session's audio as MP3, both sources mixed")
+        self.group(t("Audio"))
+        self.audio_box = QCheckBox(t("Save the session's audio as MP3, both sources mixed"))
         self.full_row(self.audio_box)
         self.audio_note = HelpText()
         self.full_row(self.audio_note)
-        self.consent_note, self.headphones_note = HelpText(CONSENT_NOTE), HelpText(HEADPHONES_NOTE)
+        self.consent_note = HelpText(t("Recording other people can need their consent where you live."))
+        self.headphones_note = HelpText(t("With speakers, the microphone hears the PC audio too, so the file holds it "
+                                          "twice, slightly delayed; headphones avoid that."))
         self.full_row(self.consent_note)
         self.full_row(self.headphones_note)
 
-        self.group("Folder")
+        self.group(t("Folder"))
         self.folder_path = QLabel()  # one line: a long path is shortened in the middle, whole in its tooltip
-        self.row("Save folder", self.folder_path)
-        self.browse_button, self.default_button = QPushButton("Browse..."), QPushButton("Default folder")
+        self.row(t("Save folder"), self.folder_path)
+        self.browse_button, self.default_button = QPushButton(t("Browse...")), QPushButton(t("Default folder"))
         self.row("", self.browse_button, self.default_button)
         self.folder_note = HelpText()
         self.full_row(self.folder_note)
@@ -119,13 +116,16 @@ class SavingPage(Page):
             box.blockSignals(False)
         self.plain_text_box.setEnabled(bool(transcript["enabled"]))
         self.srt_box.setEnabled(bool(transcript["enabled"]))
+        waits = t("This applies from the next session, so each session's files share one clock.")
         for section, note in (("transcript", self.transcript_note), ("audio_file", self.audio_note)):
-            waits = self._running and self._values[section]["enabled"] and section not in self._open_files
-            note.say(WAITS if waits else "")
+            note.say(waits if self._running and self._values[section]["enabled"] and section not in self._open_files
+                     else "")
         folder = self._values["save_folder"]["path"]
         whole = str(resolve(folder))
         shown = QFontMetrics(settings_font("body")).elidedText(whole, Qt.TextElideMode.ElideMiddle, measure() // 2)
         self.folder_path.setText(whole if shown == whole else shown)
         self.folder_path.setToolTip(whole)
-        self.folder_note.say(WAITS if self._running and folder != self._started_folder else "")
-        self.onedrive_warning.say([ONEDRIVE_WARNING] if in_onedrive(Path(resolve(folder))) else [])
+        self.folder_note.say(waits if self._running and folder != self._started_folder else "")
+        self.onedrive_warning.say([t("This folder is inside OneDrive, which uploads what is saved there. Choose a local "
+                                     "folder to keep transcripts and audio on this PC.")]
+                                  if in_onedrive(Path(resolve(folder))) else [])

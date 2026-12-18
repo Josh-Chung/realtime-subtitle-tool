@@ -1,5 +1,4 @@
 # High contrast (DI2): an opaque black panel and the brightest text.
-label = "High contrast"
 surface_window = "black"
 opacity_background = 1.0
 text_original = "white"

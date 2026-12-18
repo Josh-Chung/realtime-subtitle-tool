@@ -6,7 +6,9 @@ import pytest
 
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.output.save_folder import resolve
-from realtime_subtitles.ui.settings_saving import NEXT_SESSION, SavingPage
+from realtime_subtitles.ui.settings_saving import SavingPage
+
+NEXT_SESSION = "applies from the next session"
 
 DEFAULT_FOLDER = load_defaults()["save_folder"]["path"]
 

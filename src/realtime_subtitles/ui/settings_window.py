@@ -13,6 +13,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QListWidget, QScrollArea, QStackedWidget, QWidget
 
 from realtime_subtitles.audio.devices import list_wasapi_devices
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
@@ -25,14 +26,16 @@ from realtime_subtitles.ui.tray import APP_NAME, app_icon
 
 class SettingsWindow(QWidget):
     changed = Signal(str, str, object)
+    restart_asked = Signal()  # the General page's Restart now
 
     def __init__(self, settings: dict, pick_color: Callable | None = None, pick_folder: Callable | None = None,
                  list_devices: Callable | None = None, meter=None, keys=None, usage: Callable | None = None):
         super().__init__(None, Qt.WindowType.Window)
-        self.setWindowTitle(f"Settings - {APP_NAME}")
+        self.setWindowTitle(t("Settings - {app}", app=APP_NAME))
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
         self._general = GeneralPage(settings)
+        self._general.restart_asked.connect(self.restart_asked)
         sources = SourcesPage(settings, list_devices or list_wasapi_devices, meter)
         self.pages: list[Page] = [LookPage(settings["window"], pick_color), sources, TranslationPage(settings, keys, usage),
                                   SavingPage(settings, pick_folder), self._general]

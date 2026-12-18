@@ -86,8 +86,30 @@ def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path):
     return new_session
 
 
+def start_interface_language(app, settings: dict):
+    """Pick the run's interface language and load its words (issue #5); Qt's own standard buttons follow through
+    Qt's Chinese catalog, whose translator is returned -- None in English."""
+    from PySide6.QtCore import QLibraryInfo, QTranslator
+
+    from realtime_subtitles.infra import wording
+    from realtime_subtitles.infra.display_language import pick_language, windows_display_language
+
+    language = pick_language(settings["interface"]["language"], windows_display_language())
+    wording.use(language)
+    if language == wording.ENGLISH:
+        return None
+    translator = QTranslator(app)
+    qt_catalog = {wording.SIMPLIFIED: "qtbase_zh_CN", wording.TRADITIONAL: "qtbase_zh_TW"}[language]
+    if translator.load(qt_catalog, QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
+    return translator
+
+
+RESTART = 75  # run_app's answer after Restart now, a code Qt never gives itself: main opens the app again
+
+
 def run_app(argv: list[str] | None = None) -> int:
-    """Open the app; returns when the user quits."""
+    """Open the app; returns when the user quits, with RESTART after Restart now."""
     from PySide6.QtWidgets import QApplication
 
     from realtime_subtitles.app.controller import Controller
@@ -112,6 +134,7 @@ def run_app(argv: list[str] | None = None) -> int:
     start_log_file(data_root() / "logs")
     load_bundled_fonts()
     settings = load_settings()
+    start_interface_language(app, settings)  # before any window is built: each takes its words as it is made
     shown = settings["window"]
     model = SubtitleModel(pairs=shown["line_pairs"])
     window = SubtitleWindow(model, theme.load_look(shown["theme"], shown), shown["show_source_mark"])
@@ -122,6 +145,7 @@ def run_app(argv: list[str] | None = None) -> int:
     pump = UiPump(ui, model, window, on_notice=controller.notice)
     settings_window = SettingsWindow(settings)
     settings_window.changed.connect(controller.apply_setting)
+    settings_window.restart_asked.connect(controller.restart)
     controller.setting_changed.connect(settings_window.reflect)  # the tray's changes show in an open window
     controller.running_changed.connect(settings_window.set_running)
     controller.hotkey_problem.connect(settings_window.show_hotkey_problem)
@@ -141,7 +165,7 @@ def run_app(argv: list[str] | None = None) -> int:
     controller.setting_changed.connect(test_window.reflect)
     controller.running_changed.connect(test_window.set_running)
     controller.finished.connect(test_window.close)  # a running test ends with the app
-    controller.finished.connect(app.quit)
+    controller.finished.connect(lambda: app.exit(RESTART if controller.restarting else 0))
     pump.start()
     controller.launch()
     if plan_download().needed:  # a quick look by size; a Start checks every byte

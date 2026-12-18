@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pipeline.coordinator import Line, Translation
 from realtime_subtitles.translation.direction import direction
 from realtime_subtitles.translation.provider import KeyRejected, ProviderError, QuotaExceeded, RateLimited, TranslationRequest
@@ -173,8 +174,9 @@ class Translator:
                     self._rejected.add(provider.name)
                 if first:
                     log_event("key_rejected", provider=provider.name)
-                    self._notify(TranslationNotice(KEY_REJECTED, f"The {provider.label} key was rejected. "
-                                                                 "Check it in settings; original subtitles continue."))
+                    self._notify(TranslationNotice(KEY_REJECTED, t("The {provider} key was rejected. Check it in "
+                                                                   "settings; original subtitles continue.",
+                                                                   provider=provider.label)))
                 break
             except RateLimited as limited:
                 error = type(limited).__name__
@@ -196,8 +198,8 @@ class Translator:
         if self._usage is not None and self._usage.add(provider.name, answer):
             used, limit = self._usage.counts(provider.name)["characters"], self._usage.limit(provider.name)
             log_event("translation_warned", provider=provider.name, characters=used)
-            self._notify(TranslationNotice(WARNED, f"Free translation is 90% used this month: "
-                                                   f"{used:,} of {limit:,} characters."))
+            self._notify(TranslationNotice(WARNED, t("Free translation is 90% used this month: {used:,} of {limit:,} "
+                                                     "characters.", used=used, limit=limit)))
 
     def _pause(self, provider) -> None:
         if self._usage is None:
@@ -209,8 +211,8 @@ class Translator:
 
     @staticmethod
     def _paused_notice(until) -> TranslationNotice:
-        return TranslationNotice(PAUSED, "Free translation limit reached for this month. Translation is paused "
-                                         f"until about {until:%Y-%m-%d}; original subtitles continue.")
+        return TranslationNotice(PAUSED, t("Free translation limit reached for this month. Translation is paused until "
+                                           "about {until:%Y-%m-%d}; original subtitles continue.", until=until))
 
     def _check(self) -> None:
         """The session-start check while paused: one fixed word; an answer lifts the pause."""
@@ -226,4 +228,4 @@ class Translator:
         self._answered(provider, answer)
         if self._usage.resume(provider.name):
             log_event("translation_resumed", provider=provider.name)
-            self._notify(TranslationNotice(RESUMED, "Free translation is available again."))
+            self._notify(TranslationNotice(RESUMED, t("Free translation is available again.")))

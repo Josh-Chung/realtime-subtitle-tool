@@ -5,11 +5,15 @@ import queue
 import weakref
 
 import pytest
+from PySide6.QtCore import QCoreApplication
 
 from realtime_subtitles.app import gui, main
 from realtime_subtitles.app.gui import SpeechModel, open_sinks
 from realtime_subtitles.app.model_download import ModelNotReady
+from realtime_subtitles.infra import wording
+from realtime_subtitles.infra.display_language import FOLLOW_WINDOWS
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra.wording import ENGLISH, SIMPLIFIED, TRADITIONAL
 
 
 @pytest.fixture
@@ -156,3 +160,27 @@ def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and
 def test_the_defaults_name_no_model_region_or_base_url_so_each_preset_s_own_is_used():
     translator = load_defaults()["translator"]
     assert (translator["models"], translator["region"], translator["base_url"]) == ({}, "", "")
+
+
+@pytest.mark.parametrize("language, save", [(SIMPLIFIED, "保存"), (TRADITIONAL, "儲存")])
+def test_the_app_starts_in_the_language_settings_pick_and_qt_s_own_buttons_follow(qapp, language, save):
+    """Issue #5: our words from the catalogs, Qt's standard buttons from Qt's own Chinese catalog."""
+    settings = copy.deepcopy(load_defaults())
+    settings["interface"]["language"] = language
+    translator = gui.start_interface_language(qapp, settings)
+    try:
+        assert wording.language() == language
+        assert QCoreApplication.translate("QPlatformTheme", "Save") == save
+    finally:
+        qapp.removeTranslator(translator)
+
+
+def test_in_english_no_catalog_and_no_qt_translator_is_loaded(qapp):
+    settings = copy.deepcopy(load_defaults())
+    settings["interface"]["language"] = ENGLISH
+    assert gui.start_interface_language(qapp, settings) is None
+    assert wording.language() == ENGLISH and QCoreApplication.translate("QPlatformTheme", "Save") == "Save"
+
+
+def test_by_default_the_interface_follows_windows():
+    assert load_defaults()["interface"]["language"] == FOLLOW_WINDOWS

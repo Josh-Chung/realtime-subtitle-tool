@@ -77,6 +77,12 @@ threads = 2
 # cannot change it (RE4). Not in Settings; read at each Start
 line_closing_silence = 1.2
 
+[interface]
+# The interface's own language (issue #5, docs/interface-language.md); not the language pair above.
+# follow_windows: Chinese when Windows' display language is Chinese -- Simplified or Traditional --
+# English otherwise. Or en, zh_Hans, zh_Hant. A change applies at the next start.
+language = "follow_windows"
+
 [window]
 # DI1-DI3
 theme = "dark_glass"

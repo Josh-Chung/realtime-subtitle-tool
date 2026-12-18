@@ -1,6 +1,5 @@
 # Outline only (DI2): no panel, outlined text, like film subtitles. Text is
 # measured against its own outline (V1).
-label = "Outline only"
 surface_window = "plum_08"
 opacity_background = 0.0
 text_original = "parchment_91"
