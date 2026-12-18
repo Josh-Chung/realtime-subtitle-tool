@@ -1,6 +1,5 @@
 # Light glass (DI2): a light see-through panel, dark text. More solid than
 # Dark glass by default, so dark text stays readable over a black scene (V1).
-label = "Light glass"
 surface_window = "plum_94"
 opacity_background = 0.92
 text_original = "plum_08"

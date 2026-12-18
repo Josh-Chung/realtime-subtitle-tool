@@ -12,8 +12,8 @@ import tomllib
 
 import pytest
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QListWidget, QMenu, QTabWidget,
-                               QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QListWidget, QMenu, QSpinBox,
+                               QTabWidget, QWidget)
 
 from realtime_subtitles.app.gui import start_interface_language
 from realtime_subtitles.infra.settings import load_defaults
@@ -27,6 +27,7 @@ from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice
 from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_general import GeneralPage
+from realtime_subtitles.ui.settings_look import LookPage
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
@@ -37,6 +38,7 @@ SCRIPTS = (SIMPLIFIED, TRADITIONAL)
 NAMES = sorted([APP_NAME, "Microsoft Translator", "Microsoft", "Windows", "Claude", "Anthropic", "OpenAI", "GPT",
                 "Grok", "xAI", "DeepSeek", "MP3", "SRT", "TXT", "Ctrl", "Alt", "Shift", "Win"], key=len, reverse=True)
 KEY_NAMES = re.compile(r"(?<![A-Za-z])F\d{1,2}(?![A-Za-z0-9])")  # the function keys, F1 to F24
+COLOR_VALUES = re.compile(r"#[0-9A-Fa-f]{6}\b")  # a color as the settings show it: #F2E8DC
 WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
 
 
@@ -47,7 +49,7 @@ def english_left(texts) -> list[str]:
         plain = re.sub(r"<[^>]+>|&[a-z]+;", " ", text).replace("&", "")  # rich text's tags, menus' mnemonics
         for name in NAMES:
             plain = plain.replace(name, " ")
-        plain = KEY_NAMES.sub(" ", plain)
+        plain = COLOR_VALUES.sub(" ", KEY_NAMES.sub(" ", plain))
         if WORD.search(plain):
             left.append(text)
     return left
@@ -74,6 +76,8 @@ def shown_texts(root: QWidget, names_shown=()) -> list[str]:
             texts += [action.text() for action in widget.actions()]
         if isinstance(widget, QListWidget):
             texts += [widget.item(i).text() for i in range(widget.count())]
+        if isinstance(widget, QSpinBox):
+            texts += [widget.prefix(), widget.suffix()]
     return [text for text in texts if text]
 
 
@@ -89,7 +93,7 @@ def test_the_scan_finds_english_and_lets_names_through():
     assert english_left(["开始会话", "保存音频 (MP3)", f"{APP_NAME} 设置", "Microsoft Translator 免费翻译"]) == []
     assert english_left(["Start session", "设置 (Settings)", "<b>Quit</b>", "&Open"]) == [
         "Start session", "设置 (Settings)", "<b>Quit</b>", "&Open"]
-    assert english_left(["按 Ctrl、Alt 或 Win 加 F1 到 F24"]) == [] and english_left(["Find"]) == ["Find"]
+    assert english_left(["按 Ctrl、Alt 或 Win 加 F1 到 F24", "#F2E8DC"]) == [] and english_left(["Find"]) == ["Find"]
 
 
 def test_the_tray_menu_shows_no_english(qapp, chinese):
@@ -161,6 +165,14 @@ def test_the_general_page_shows_no_english(qapp, chinese):
     page = GeneralPage(copy.deepcopy(load_defaults()))
     page.show_hotkey_problem("start_stop_session", "已被其他程序占用")  # the reason comes from the notices
     assert english_left(shown_texts(page)) == []
+
+
+@pytest.mark.parametrize("changes", [{"theme": "outline_only"},  # its help shows: it has no background
+                                     {"original_color": "#000000"}])  # black on dark glass: a contrast warning
+def test_the_subtitles_page_shows_no_english(qapp, chinese, changes):
+    page = LookPage(copy.deepcopy(load_defaults())["window"] | changes)
+    assert page.opacity_help.text() or page.contrast_warning.text()
+    assert english_left(shown_texts(page, names_shown=[page.font_box])) == []  # Windows' font names are names
 
 
 # --- the term list ---------------------------------------------------------------------------------------------

@@ -55,7 +55,7 @@ def test_every_built_in_theme_meets_the_contrast_bar_for_every_line_and_every_ol
 
 
 def test_the_four_built_in_themes_are_the_ones_di2_names():
-    assert [theme.load_look(name).label for name in theme.THEMES] == ["Dark glass", "Light glass", "Outline only", "High contrast"]
+    assert [theme.theme_name(name) for name in theme.THEMES] == ["Dark glass", "Light glass", "Outline only", "High contrast"]
     assert theme.load_look("dark_glass").effect == "shadow" and theme.load_look("outline_only").effect == "outline"
 
 
@@ -156,7 +156,7 @@ def test_every_role_in_a_theme_file_points_at_a_known_primitive(path):
     roles = tomllib.loads(path.read_text(encoding="utf-8"))
     known = tokens.COLORS | tokens.SPACE
     for role, value in roles.items():
-        if isinstance(value, str) and role not in ("label", "text_effect"):
+        if isinstance(value, str) and role != "text_effect":
             assert value in known, (path.name, role, value)
 
 
