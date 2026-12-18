@@ -16,6 +16,7 @@ Prices are in US dollars per million tokens.
 
 from typing import NamedTuple
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.translation.claude import HAIKU, OPUS, ClaudeTranslator
 from realtime_subtitles.translation.microsoft import ENDPOINT, MicrosoftTranslator
 from realtime_subtitles.translation.openai_compat import DEEPSEEK, GPT, GROK, OpenAICompatibleTranslator
@@ -63,11 +64,11 @@ def build_provider(provider: str, key: str, model: str = "", base_url: str = "",
     """The provider named by its key entry, from its preset; base_url is for Custom only."""
     if provider == "custom":
         if not (model and base_url):
-            raise ValueError("Custom needs a base URL and a model name")
+            raise ValueError(t("Custom needs a base URL and a model name"))
         return OpenAICompatibleTranslator(provider, key, model, base_url)
     preset = PRESETS[provider]
     if not preset.source:
-        raise ValueError(f"the {provider} preset is unverified, so it is disabled")
+        raise ValueError(t("the {provider} preset is unverified, so it is disabled", provider=provider))
     if provider == "microsoft":
         return MicrosoftTranslator(key, region, endpoint=preset.base_url)
     if provider == "claude":
