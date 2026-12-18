@@ -45,6 +45,7 @@ Read these points before answering questions about the project:
 - [Test report](docs/test_report.md): Step 3's performance measured against its restated targets -- each word, each final line, translation, load -- with what played, the settings, and the median, 90th percentile and worst
 - [Repeated-word cleanup](docs/repeated-word-cleanup.md): The URD and PRD for cutting stumble repeats and filler sounds from subtitles, with the word lists and tests
 - [One sentence per line](docs/one-sentence-per-line.md): The URD and PRD for closing a subtitle line at each sentence end and cutting long sentences at a comma, with the evidence and tests
+- [Source switches on the window](docs/source-switches.md): The URD and PRD for the window's PC and Mic buttons, the microphone hotkey and the "off" marks (issue #1), with the tests they start from
 - [Instruction-file proposals, 2026-12-14](docs/instruction-file-proposals-2026-12-14.md): For the instruction files' manager: RE8's early comma cut, and the Step 3 delay targets restated from measurements
 - [Test my PC](src/realtime_subtitles/pctest/test_my_pc.py): How a friend's PC is measured (2 threads with both sources, then 1 thread, then one source, stopping at the first that keeps up) and the advice it gives; run by `--test-my-pc` and the tray's Test my PC window
 - [Public test slice script](tools/make_ascend_slice.py): How the PC test's ASCEND slice is cut, checked and credited
