@@ -277,7 +277,8 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 - Runs on a worker thread with its own COM apartment, so a slow program
   never freezes the app. UI Automation gets about 250 ms.
 - The focused element, or its nearest parent with the Text pattern, gives
-  its selection. An empty selection says "Nothing is selected" and never
+  its selection. An empty selection says "No selected text was found" (not
+  "Nothing is selected": VS Code hides its selection, 2026-12-19) and never
   falls back to copying.
 - **No Text pattern is asked again** after 0.25 s and 0.5 s before anything
   falls back, because a Chromium-based program builds its accessibility
@@ -401,7 +402,7 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 - Shows the selected text (at most 6 lines, the rest as "..."; whole in the
   history), the translation ("..." until it arrives) and **Copy**. In their
   turn: the privacy choice, with the private parts marked; the copy offer;
-  "Nothing is selected", "Could not read the selected text", paused with
+  "No selected text was found", "Could not read the selected text", paused with
   the switch prompt, failed, too long with **Translate anyway**.
 - The settings windows' look: their fonts (the Traditional face in
   Traditional), colors and contrast (V1); every label through `t()`.

@@ -156,7 +156,7 @@ class LookupPopup(QFrame):
     @staticmethod
     def _message(state: LookupState) -> str:
         if state.kind == NOTHING_SELECTED:
-            return t("Nothing is selected.")
+            return t("No selected text was found.")  # true too where a program hides its selection, as VS Code does
         if state.kind == UNREADABLE:
             return t("Could not read the selected text.")
         if state.kind == PRIVATE:

@@ -4,7 +4,7 @@
 "Hide them and send the rest" = "隐藏它们，发送其余部分"
 "Send anyway" = "仍然发送"
 "Translate anyway" = "仍然翻译"
-"Nothing is selected." = "没有选中任何文字。"
+"No selected text was found." = "没有找到选中的文字。"
 "Could not read the selected text." = "无法读取选中的文字。"
 "This text may hold private data: {kinds}. Nothing has been sent." = "这段文字可能含有敏感信息：{kinds}。尚未发送任何内容。"
 "list|, " = "、"

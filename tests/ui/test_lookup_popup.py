@@ -116,7 +116,7 @@ def test_while_paused_the_popup_offers_the_switch_window(popup):
 
 
 @pytest.mark.parametrize("state, words", [
-    (LookupState(11, NOTHING_SELECTED), "Nothing is selected"),
+    (LookupState(11, NOTHING_SELECTED), "No selected text was found"),  # VS Code hides its selection (2026-12-19)
     (LookupState(11, UNREADABLE), "Could not read the selected text"),
     (LookupState(11, NOT_TRANSLATED, "look this up"), "Could not translate"),
     (LookupState(11, NO_TRANSLATOR, "look this up", message="No key for Microsoft Translator."), "No key"),
