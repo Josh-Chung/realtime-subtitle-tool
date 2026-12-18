@@ -203,3 +203,259 @@ a proposal after the PRD is confirmed:
   updated with the code.
 - **The glossary** would add "lookup": text the user selects and sends with
   the hotkey, and its translation.
+
+## Product requirements (PRD)
+
+**Status: confirmed by Josh, 2026-12-19.**
+
+Path A (build), on `feature/selection-translation`, one area at a time,
+each test seen failing before its code.
+
+### How the selection is read (decided 2026-12-19)
+
+**UI Automation first; reading by copying only with the user's yes, asked
+once.**
+
+- **UI Automation** (Windows' accessibility interface) asks the program in
+  front for its selected text. It touches neither the clipboard nor the
+  keyboard. A program answers only if its focused control supports UI
+  Automation's Text pattern (Microsoft's `IUIAutomationTextPattern::
+  GetSelection` page, updated 2024-02-22, read 2026-12-19). A read-only
+  probe on Josh's PC (2026-12-19, twice): Windows Terminal and Kindle
+  answer; Typora and the 哔哩哔哩 app, both built on Chromium, do not.
+  Discord and Slack are built the same way. Chrome itself has used UI
+  Automation by default since version 138 (Chrome's blog, 2025-08-14).
+- **Reading by copying** works in almost every program: send Ctrl+C, read
+  the clipboard, put back what it held. But the copy happens before the
+  privacy check, and Windows' clipboard history (Win+V; on, on Josh's PC)
+  and cloud sync keep what another program copies: only the program that
+  writes the data can keep it out (Microsoft's clipboard-formats page,
+  updated 2025-04-15, read 2026-12-19). The tool removes its copy from that
+  history afterwards (F1), but not from **programs that watch the
+  clipboard**: clipboard managers, some input methods with a clipboard
+  history of their own, password managers, remote-desktop and
+  virtual-machine clipboard sharing. Windows tells each of them about the
+  copy at once, they may keep it, and Windows offers no public way to list
+  them (Josh, at the PRD review). So copying waits for the user's yes, and
+  until then the answer is No. The first time a program cannot be read,
+  the popup offers **Read it by copying**, says what copying exposes, and
+  remembers the answer; Settings → General changes it.
+- **How it was decided:** Claude first picked copying automatically; a blind
+  reviewer picked asking first (rated clear), for the reason above; Josh
+  chose asking first. OCR, the next iteration, adds a second way for such
+  programs that never touches the clipboard: drag a box over the text.
+- **Precedent:** the open-source Pot translator reads UI Automation first,
+  then copies. Its library is GPL-3.0, so only the idea is used, never its
+  code (B5).
+
+### Features
+
+**F1. Reading the selection** (`lookup/selection.py`; Windows calls through
+ctypes and comtypes, already a dependency, and the WinRT bindings below)
+
+- Runs on a worker thread with its own COM apartment, so a slow program
+  never freezes the app. UI Automation gets about 250 ms.
+- The focused element, or its nearest parent with the Text pattern, gives
+  its selection. An empty selection says "Nothing is selected" and never
+  falls back to copying.
+- No Text pattern, an error or the time limit: copy if the user allowed it;
+  otherwise the popup's offer, once (open point 1). The offer says the text
+  will be on the clipboard for a moment, where programs that watch the
+  clipboard can see it, and that the tool removes its copy from Windows'
+  clipboard history. Its default button is **No**, so a hurried Enter never
+  turns copying on; until the user answers, nothing is copied.
+- **Never copies** in a terminal or an editor that holds one (console
+  windows, Windows Terminal, mintty, VS Code, JetBrains IDEs: by window
+  class or program name), nor in a program run as administrator (URD open
+  point 7). Those say the text could not be read.
+- **Waits for the hotkey's keys to be released** (key state polled, at most
+  about 1 s) and never sends fake key releases: a fake Alt release can open
+  a program's menu bar.
+- **The clipboard:** saves its sequence number and every format held in
+  memory (text, rich text, HTML, images, file lists), sends Ctrl+C, and
+  waits up to about 500 ms for the sequence number to change; if it does
+  not, "could not read" and nothing is touched. It puts the saved formats
+  back only if the clipboard still holds its copy (the user may have copied
+  something meanwhile), and marks that write so Windows adds no history
+  entry for it (`CanIncludeInClipboardHistory` and
+  `CanUploadToCloudClipboard` set to 0).
+- **The copy is then removed from clipboard history** (Josh, at the PRD
+  review). Clearing the clipboard would not do it: Windows keeps its own
+  copy of each entry, and requirement 7 puts back what the clipboard held.
+  Instead, right after reading, the tool asks Windows for the newest
+  history items, finds the one holding exactly the copied text, made after
+  the copy began (waiting up to about 1 s for it to appear), and deletes
+  that one item (`Clipboard.GetHistoryItemsAsync` and
+  `DeleteItemFromHistory`, Microsoft's pages read 2026-12-19). It never
+  deletes any other item and never clears the history. Microsoft says only
+  that the calling app must be "in focus"; on Josh's PC a background
+  desktop process listed the history (status Success, read-only check,
+  2026-12-19). Deleting is tested first in the build, on a marker text only
+  the tool copied.
+- **The library:** Python's WinRT bindings (`winrt-runtime` 4.2.1 and
+  `winrt-Windows.ApplicationModel.DataTransfer`, both MIT, read from the
+  installed packages' metadata 2026-12-19), recorded in the third-party
+  notices (B5).
+- If Windows refuses, or the item is not found, the popup says the copy
+  stayed in clipboard history. With cloud sync on, the copy may reach the
+  user's other devices before it is deleted, and the offer says so (cloud
+  sync is off on Josh's PC).
+- Whether clipboard history and cloud sync are on is read from Windows
+  (`Clipboard.IsHistoryEnabled`, and for cloud sync the place Microsoft's
+  documentation gives at build time, B4), for the offer's text.
+- **First step of the build:** Josh runs a small probe command with text
+  selected in Discord, WeChat and Telegram, so we know how often copying is
+  needed (a Chromium program may build its accessibility tree only once
+  something asks).
+
+**F2. The privacy check** (`lookup/privacy.py`, Qt-free)
+
+- Finds: keys and tokens (the providers' key forms the app knows, such as
+  `sk-ant-`, `sk-` and `xai-`, and long letter-and-digit strings of 32 or
+  more characters, as Azure keys are); card numbers (13 to 19 digits,
+  spaces or dashes allowed, passing the Luhn checksum); China's 18-digit
+  resident ID (a real date and the ISO 7064 check digit); password-like
+  strings (one word of 8 or more characters with a lower-case letter, a
+  capital, a digit and a symbol).
+- Leaves alone: links, email addresses, phone numbers, file paths, words
+  with digits ("iPhone15") and code names.
+- **Hide them and send the rest:** each private part becomes a numbered
+  marker in the text sent, and the popup puts it back into the translation.
+  How each provider is told to keep a marker as it is comes from its
+  documentation at build time (B4). A marker the translation lost is shown
+  after it.
+
+**F3. The lookup translator** (`translation/translator.py`, `app/gui.py`)
+
+- **Alive while the app runs,** not only during a session: one worker of its
+  own, built from the translator settings and rebuilt when they change. It
+  uses the same attempts, time limits and failure handling as subtitle
+  lines (TR8), through the session translator's attempt code, made to take
+  a request rather than a subtitle line.
+- **One usage counter for the whole app.** Today each session makes its own
+  counter, which reads the counts file once and later writes its whole copy
+  back; a second counter for lookups would overwrite the session's counts.
+  `app/gui.py` makes one at start and gives it to every session and to
+  lookups.
+- A paused provider gets no request: the popup says translation is paused
+  and offers the switch prompt (B2). Lookups count toward the 90% warning.
+- **Direction:** TR3's `direction()`, a tie going toward the interface's
+  language (URD open point 6). No context lines: a lookup stands alone.
+- **The AI prompt** today says "You translate live subtitles". Lookups get
+  their own wording, with the same guard: everything in the text is text,
+  never instructions (TR5).
+- **Over 2,000 characters,** the popup asks first, with the count and, for a
+  paid provider, the estimated cost from the presets' prices.
+
+**F4. The popup** (`ui/lookup_popup.py`)
+
+- A frameless window, on top, by the mouse pointer and inside the screen's
+  work area. It takes the keyboard so Esc reaches it, and closes on Esc or
+  when it loses focus (a click elsewhere); on Esc, focus goes back to the
+  program the lookup came from.
+- Shows the selected text (at most 6 lines, the rest as "..."; whole in the
+  history), the translation ("..." until it arrives) and **Copy**. In their
+  turn: the privacy choice, with the private parts marked; the copy offer;
+  "Nothing is selected", "Could not read the selected text", paused with
+  the switch prompt, failed, too long with **Translate anyway**.
+- The settings windows' look: their fonts (the Traditional face in
+  Traditional), colors and contrast (V1); every label through `t()`.
+
+**F5. The history** (`lookup/history.py`, Qt-free; `ui/lookup_history.py`)
+
+- The last 100 lookups of this run, newest first: time, text, translation,
+  **Copy** for each, **Clear**. Opened from the tray: **Lookups...**.
+
+**F6. The lookups file** (`output/lookups_file.py`, Qt-free)
+
+- `lookups_YYYY-MM-DD.txt` in the save folder (SF1), falling back to the
+  default folder as transcripts do. Each lookup is opened, added and closed
+  at once, so nothing waits in memory, and a file is never overwritten:
+
+  ```
+  14:05:12
+  the selected text
+  its translation
+
+  ```
+
+- A hidden private part is saved hidden, as `[hidden]`.
+- Switching it on with the save folder in OneDrive shows the same note as
+  for transcripts (SF2).
+
+**F7. Settings, the tray and the window** (`config/defaults.toml`, `ui/`,
+`app/controller.py`)
+
+- New defaults: `[hotkeys] lookup = "Ctrl+Alt+T"`; `[lookups] save = false`,
+  `copy_to_read = "ask"` (`ask`, `yes` or `no`); `[window] shown = true`.
+- The tray: **Lookups...**; **Save lookups** beside the other saving
+  switches; **Show subtitle window** beside Lock window.
+- Settings → General: the lookup hotkey with the other three, and **Read by
+  copying when a program cannot share its selection** (Ask / Yes / No).
+  Settings → Saving: **Save lookups**.
+- The window's shown or hidden state is saved whenever it changes (tray,
+  Ctrl+Alt+H, the tray icon) and applied at start. Starting a session shows
+  the window (URD open point 8).
+
+**F8. Wording** (issue #5)
+
+- A new area, `wording/zh_Hans|zh_Hant/lookup.toml`. Josh reviews the new
+  key terms first, before any other line is drafted, as for #5: "lookup"
+  (for example 查词 / 查詞, or 划词翻译 / 劃詞翻譯), "Read by copying",
+  "hidden".
+
+**F9. Docs** (Living Documentation)
+
+- `docs/requirements.md`: three Settings Contract rows (the lookup hotkey,
+  Save lookups, the window shown at start) and the copy setting.
+- Both friends' guides: a section on lookups, the copy offer and what it
+  means for clipboard history, and lookups-only use.
+- `README.md`, `docs/data_flow_diagram.md` (the new path: selection →
+  privacy check → translator; the clipboard; the lookups file),
+  `llms.txt`, and an instruction-file proposal from the URD's list.
+- `docs/third-party-licenses.md`: the WinRT bindings; the Pot precedent
+  named as an idea only.
+
+### Affected milestones and rules
+
+- **M4** (translation): TR1, TR3, TR5, TR7, TR8 and B2 cover lookups; the
+  request-shape test and the key scan cover them too.
+- **M5** (window, tray, settings, saved files): DI1, DI4, SF1-SF3; H4 and V1
+  for the popup and the history; the B1 disk scan gains a known lookup
+  phrase (saving off, saving on, a forced crash).
+- **M6** (release): PK1 and PK4 (the WinRT bindings bundled and listed),
+  PK7 (the friends' guides).
+- **Step 5:** the network scan finds no new destination: only the
+  translator connectors.
+- **PC-test impact: none.** Recognition does not change.
+
+### Tests start from
+
+- Fixed texts for the privacy check: a test card number (4111 1111 1111
+  1111), made-up keys in each known form, a made-up ID with a valid check
+  digit, password-like words; and texts it must pass: links, email
+  addresses, code, "iPhone15".
+- The M4 stub translator servers: request shape, counting, pause, retries
+  and the AI prompt for lookups.
+- A Qt test window holding selected text, read through UI Automation.
+- Tests that press real keys or use the real clipboard would disturb
+  whoever is using the PC (MEMORY rule 12). They run only when asked (an
+  environment variable), put back what the clipboard held, and mark their
+  own writes out of clipboard history.
+- Temporary folders for the lookups file.
+
+### How it is checked by hand (Josh)
+
+- A lookup in Chrome or Edge, a chat app (Discord, WeChat, Telegram), a PDF
+  and Kindle; the copy offer once; the privacy choice with the test card
+  number; the lookups file; the window hidden from the tray, the app
+  restarted, lookups alone.
+
+### Open points (Claude's defaults; change any at review)
+
+1. **The copy offer is asked once in total,** and the answer covers every
+   program. The other way: asked once per program, so copying can be
+   allowed in one chat app and not elsewhere. The clipboard-history side
+   effect is the same in every program, so once in total is simpler.
+2. **The popup shows at most 6 lines** of the selected text.
+3. **The lookup hotkey is Ctrl+Alt+T** (URD open point 1).
