@@ -9,6 +9,7 @@ names those widgets, and they are left out of the scan.
 import copy
 import re
 import tomllib
+from functools import partial
 
 import pytest
 from PySide6.QtCore import QObject, Signal
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QL
                                QTabWidget, QWidget)
 
 from realtime_subtitles.app.gui import start_interface_language
+from realtime_subtitles.app.model_download import plan_download
 from realtime_subtitles.audio.level import CLIPPING, GOOD, QUIET
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
@@ -28,6 +30,7 @@ from realtime_subtitles.translation.presets import PRESETS, PRICES
 from realtime_subtitles.translation.quota import FREE_CHARACTERS, Usage
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice
 from realtime_subtitles.ui import settings_saving, theme
+from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
 from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
 from realtime_subtitles.ui.settings_sources import SourcesPage
@@ -37,12 +40,13 @@ from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
+from tests.app.test_model_download import FakeServer, tiny_spec
 
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
 # Names the URD keeps in English (requirement 7), longest first so a name inside another is read whole.
 NAMES = sorted([APP_NAME, "Microsoft Translator", "Microsoft", "Windows", "Claude", "Anthropic", "OpenAI", "GPT",
                 "Grok", "xAI", "DeepSeek", "OneDrive", "MP3", "SRT", "TXT", ".txt", ".srt", "Ctrl", "Alt", "Shift", "Win",
-                "URL", "https://", "SDK",
+                "URL", "https://", "SDK", "MB",
                 "token"],  # the unit Chinese pricing pages print, so a price can be compared with the provider's own
                key=len, reverse=True)
 KEY_NAMES = re.compile(r"(?<![A-Za-z])F\d{1,2}(?![A-Za-z0-9])")  # the function keys, F1 to F24
@@ -241,6 +245,35 @@ def test_the_switch_window_shows_no_english(qapp, chinese):
     finally:
         window.close()
         window.deleteLater()
+
+
+def test_the_model_download_window_shows_no_english(qapp, chinese, tmp_path):
+    def window(free=lambda folder: 10**9, server=None):
+        made = ModelDownloadWindow(planner=partial(plan_download, tiny_spec(), tmp_path, free=free),
+                                   opener=server or FakeServer(), runner=lambda work: work(), pause=lambda seconds: None)
+        made.open()
+        return made
+    names = lambda made: [made.model, made.source, made.folder]  # the model's own name, its address, a path
+    texts, opened = [], []
+    full = window(free=lambda folder: 0)  # no room: it says how much is needed
+    opened.append(full)
+    texts += shown_texts(full, names(full))
+    broken = window(server=FakeServer(broken={"joiner"}))  # a file fails its check: its detail stays as written
+    opened.append(broken)
+    broken.action.click()
+    texts += [broken.status.text(), broken.action.text()]
+    done = window()
+    opened.append(done)
+    done.action.click()  # downloaded and checked
+    texts += shown_texts(done, names(done))
+    again = window()  # opened once the model is in place
+    opened.append(again)
+    texts += shown_texts(again, names(again))
+    try:
+        assert english_left(texts, [str(tmp_path)]) == []  # the no-room warning names the folder
+    finally:
+        for made in opened:
+            made.close()
 
 
 # --- the term list ---------------------------------------------------------------------------------------------

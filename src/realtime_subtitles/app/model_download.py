@@ -25,6 +25,7 @@ from typing import Callable
 
 from realtime_subtitles.infra import pinned
 from realtime_subtitles.infra.pinned import PinnedFile
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.models import ModelSpec
 
@@ -87,8 +88,8 @@ def plan_download(spec: ModelSpec | None = None, folder: Path | None = None, fai
 
 
 def no_room(plan: DownloadPlan) -> str:
-    return (f"Not enough free space for the speech model in {plan.folder}: it needs {megabytes(plan.bytes_left)},"
-            f" and {megabytes(plan.free_bytes)} is free.")
+    return t("Not enough free space for the speech model in {folder}: it needs {needed}, and {free} is free.",
+             folder=plan.folder, needed=megabytes(plan.bytes_left), free=megabytes(plan.free_bytes))
 
 
 def run(plan: DownloadPlan, opener=pinned.open_url, progress=None, cancelled=None, pause=time.sleep) -> list[str]:

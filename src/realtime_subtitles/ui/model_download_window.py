@@ -21,18 +21,11 @@ from PySide6.QtWidgets import QLabel, QProgressBar, QPushButton
 from realtime_subtitles.app import model_download
 from realtime_subtitles.app.model_download import ATTEMPTS, DownloadPlan, megabytes, no_room, plan_download
 from realtime_subtitles.infra import pinned
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui.settings_parts import HelpText, Page, WarningText, style_sheet
 from realtime_subtitles.ui.tray import APP_NAME, app_icon
 
-INTRO = ("Subtitles are recognized on this PC, so what you hear and say never leaves it. That needs a speech "
-         "model, downloaded once. Nothing is downloaded until you click Download.")
 STEPS = 1000  # the bar counts in thousandths, whatever the size
-DOWNLOADED = "The speech model is downloaded and checked: press Start to begin."
-IN_PLACE = "The speech model is in place: press Start to begin."
-STOPPED = "Download stopped. What arrived is kept: Download continues from there."
-CONTINUES = "What arrived is kept: Retry continues from there."
-DELETED = "A file that does not match its checksum is deleted: Retry downloads it again."
-DROPPED = f"The connection dropped {ATTEMPTS} times in a row: check that this PC is online, then Retry. Details: {{}}"
 
 
 def start_thread(work) -> None:
@@ -47,22 +40,24 @@ class ModelDownloadWindow(Page):
     def __init__(self, planner=plan_download, opener=pinned.open_url, runner=start_thread, pause=time.sleep):
         super().__init__()
         self.setWindowFlag(Qt.WindowType.Window)
-        self.setWindowTitle(f"Speech model - {APP_NAME}")
+        self.setWindowTitle(t("Speech model - {app}", app=APP_NAME))
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
         self._planner, self._opener, self._runner, self._pause = planner, opener, runner, pause
         self._plan: DownloadPlan | None = None
         self._failing: set[str] = set()  # files a Start found wrong, though their size is right
         self._working, self._complete, self._stop = False, False, threading.Event()
-        self.group("Speech model")
-        self.full_row(HelpText(INTRO))
+        self.group(t("Speech model"))
+        self.full_row(HelpText(t("Subtitles are recognized on this PC, so what you hear and say never leaves it. That "
+                                 "needs a speech model, downloaded once. Nothing is downloaded until you click "
+                                 "Download.")))
         self.model, self.size, self.source, self.folder = QLabel(), QLabel(), QLabel(), QLabel()
         for label in (self.source, self.folder):
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)  # to copy the folder
-        self.row("Model", self.model)
-        self.row("Size", self.size)
-        self.row("From", self.source)
-        self.row("Saved in", self.folder)
+        self.row(t("Model"), self.model)
+        self.row(t("Size"), self.size)
+        self.row(t("From"), self.source)
+        self.row(t("Saved in"), self.folder)
         self.bar = QProgressBar()
         self.bar.setRange(0, STEPS)
         self.bar.setTextVisible(False)  # the words below say it
@@ -70,7 +65,7 @@ class ModelDownloadWindow(Page):
         self.status, self.warning = HelpText(), WarningText()
         self.full_row(self.status)
         self.full_row(self.warning)
-        self.action, self.cancel, self.not_now = QPushButton("Download"), QPushButton("Cancel"), QPushButton("Not now")
+        self.action, self.cancel, self.not_now = QPushButton(t("Download")), QPushButton(t("Cancel")), QPushButton(t("Not now"))
         self.row("", self.action, self.cancel, self.not_now)
         self.action.clicked.connect(self._act)
         self.cancel.clicked.connect(self._cancel)
@@ -102,11 +97,11 @@ class ModelDownloadWindow(Page):
         self.action.setHidden(False)
         self._complete = not plan.needed
         if self._complete:
-            self.size.setText("Already downloaded")
-            self._say(IN_PLACE, [], "Close")
+            self.size.setText(t("Already downloaded"))
+            self._say(t("The speech model is in place: press Start to begin."), [], t("Close"))
         else:
             self.size.setText(megabytes(plan.bytes_left))
-            self._say("", [] if plan.room else [no_room(plan)], "Download" if plan.room else "Retry")
+            self._say("", [] if plan.room else [no_room(plan)], t("Download") if plan.room else t("Retry"))
 
     def _say(self, status: str, problems: list[str], action: str) -> None:
         self.status.say(status)
@@ -130,7 +125,7 @@ class ModelDownloadWindow(Page):
         self.cancel.setEnabled(True)
         self.bar.setHidden(False)
         self.bar.setValue(0)
-        self.status.say(f"Downloading {megabytes(plan.bytes_left)} ...")
+        self.status.say(t("Downloading {size} ...", size=megabytes(plan.bytes_left)))
         self._runner(partial(self._download, plan))
 
     def _download(self, plan: DownloadPlan) -> None:
@@ -141,7 +136,7 @@ class ModelDownloadWindow(Page):
         except pinned.Cancelled:
             left = None
         except Exception as error:  # never a window left waiting for an end that never comes
-            left = [f"The download stopped: {error}"]
+            left = [t("The download stopped: {error}", error=error)]
         self._finished.emit(left)
 
     def _cancel(self) -> None:
@@ -150,7 +145,7 @@ class ModelDownloadWindow(Page):
 
     def _show_progress(self, done: int, total: int) -> None:
         self.bar.setValue(done * STEPS // total if total else STEPS)
-        self.status.say(f"{megabytes(done)} of {megabytes(total)}")
+        self.status.say(t("{done} of {total}", done=megabytes(done), total=megabytes(total)))
 
     def _show_result(self, left) -> None:
         self._working = False
@@ -158,19 +153,23 @@ class ModelDownloadWindow(Page):
         self.not_now.setHidden(False)
         self.action.setHidden(False)
         if left is None:
-            self._say(STOPPED, [], "Download")
+            self._say(t("Download stopped. What arrived is kept: Download continues from there."), [], t("Download"))
             return
         # a wrong file is fetched again only while a try leaves it unfinished
         self._failing = {name for name in self._failing if any(problem.startswith(f"{name}: ") for problem in left)}
         if left:
             dropped = [problem for problem in left if pinned.DOWNLOAD_FAILED in problem]
             deleted = [problem for problem in left if pinned.DOWNLOAD_FAILED not in problem]
-            hints = [hint for hint, found in ((CONTINUES, dropped), (DELETED, deleted)) if found]
+            hints = [hint for hint, found in ((t("What arrived is kept: Retry continues from there."), dropped),
+                                               (t("A file that does not match its checksum is deleted: Retry downloads "
+                                                  "it again."), deleted)) if found]
             # one plain sentence for the network, its first detail kept for whoever helps
-            self._say(" ".join(hints), deleted + ([DROPPED.format(dropped[0])] if dropped else []), "Retry")
+            network = [t("The connection dropped {attempts} times in a row: check that this PC is online, then Retry. "
+                         "Details: {detail}", attempts=ATTEMPTS, detail=dropped[0])] if dropped else []
+            self._say(" ".join(hints), deleted + network, t("Retry"))
             return
         self._complete = True
         self.bar.setValue(STEPS)
         self.not_now.setHidden(True)
-        self._say(DOWNLOADED, [], "Close")
+        self._say(t("The speech model is downloaded and checked: press Start to begin."), [], t("Close"))
         self.ready.emit()

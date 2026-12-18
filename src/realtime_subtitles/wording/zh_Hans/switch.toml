@@ -3,7 +3,6 @@
 "Free translation limit reached" = "免费翻译额度已用完"
 "Translation is paused until next month; the original subtitles continue. You can switch to a paid provider now: it translates from the next line, and costs only what it translates." = "翻译已暂停，下个月恢复；原文字幕照常显示。你现在可以切换到付费服务商：它从下一行开始翻译，只按实际翻译的内容收费。"
 "Switch" = "切换"
-"Not now" = "暂不"
 "{model}: no price known" = "{model}：没有已知价格"
 "No key kept: add one in Settings, Translation, or Claude uses the Claude SDK's own sign-in." = "未保存密钥：请在“设置 > 翻译”中添加，否则 Claude 会使用 Claude SDK 自己的登录。"
 "No key kept: add one in Settings, Translation." = "未保存密钥：请在“设置 > 翻译”中添加。"

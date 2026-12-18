@@ -6,7 +6,6 @@
 "Provider" = "服務供應商"
 "{provider} (unverified)" = "{provider}（未驗證）"
 "Microsoft's free tier is the default. A paid provider is used only once you choose it here; the tool never switches by itself, even when the free limit runs out." = "預設使用 Microsoft 的免費額度。只有在這裡選擇付費服務供應商後才會使用它；即使免費額度用完，本軟體也不會自行切換。"
-"Model" = "模型"
 "Base URL" = "基礎 URL"
 "Region" = "區域"
 "input" = "輸入"
