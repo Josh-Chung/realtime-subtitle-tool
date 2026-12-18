@@ -320,17 +320,20 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 
 **F2. The privacy check** (`lookup/privacy.py`, Qt-free)
 
-- Finds: keys and tokens (the providers' key forms the app knows, such as
-  `sk-ant-`, `sk-` and `xai-`, and long letter-and-digit strings of 32 or
-  more characters, as Azure keys are); card numbers (13 to 19 digits,
-  spaces or dashes allowed, passing the Luhn checksum); China's 18-digit
+- Finds: keys and tokens (any run of 32 or more letters, digits, "-" and
+  "_" that holds both letters and digits: real keys are long, so this one
+  rule covers every provider's key form, Azure's 32 characters included,
+  with no list of prefixes to keep current); card numbers (13 to 19
+  digits, spaces or dashes allowed, passing the Luhn checksum, never after
+  a "+", which starts a phone number); China's 18-digit
   resident ID (a real date and the ISO 7064 check digit); password-like
   strings (one word of 8 or more characters with a lower-case letter, a
   capital, a digit and a symbol).
 - Leaves alone: links, email addresses, phone numbers, file paths, words
   with digits ("iPhone15") and code names.
 - **Hide them and send the rest:** each private part becomes a numbered
-  marker in the text sent, and the popup puts it back into the translation.
+  marker in the text sent (⟦1⟧, ⟦2⟧ ..., until F3 checks it against each
+  provider), and the popup puts it back into the translation.
   How each provider is told to keep a marker as it is comes from its
   documentation at build time (B4). A marker the translation lost is shown
   after it.
