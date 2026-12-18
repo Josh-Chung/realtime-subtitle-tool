@@ -59,7 +59,7 @@ Area-specific decisions, once built and tested, live verbatim in
 | Capture and devices | Core Audio access through comtypes |
 | Lines | Repeated-word cleanup; one sentence per line; echo guard similarity 0.6 |
 | Translation | Scheduling (3 workers, 10 s limit); free-quota pause; direction-rule tie; paid-translator prompt |
-| Window and themes | M5 visual direction (Cinema Ink); M5 visual review |
+| Window and themes | M5 visual direction (Cinema Ink); M5 visual review; a narrow window's marks move below the buttons (#8) |
 | Saved files | MP3 encoder (lameenc) |
 | Packaging | Noto Sans SC kept out of git; two programs; third-party notices |
 
