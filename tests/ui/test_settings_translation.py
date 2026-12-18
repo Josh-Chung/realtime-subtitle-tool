@@ -9,7 +9,7 @@ from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.translation.presets import PRESETS, Preset, hourly_cost
 from realtime_subtitles.translation.provider import ProviderReply
 from realtime_subtitles.translation.quota import Usage
-from realtime_subtitles.ui.settings_translation import NEXT_SESSION, TranslationPage
+from realtime_subtitles.ui.settings_translation import TranslationPage
 
 A_KEY = "test-key-0123456789-wxyz"  # a made-up value: no real key ever enters a test
 
@@ -201,6 +201,8 @@ def test_a_provider_changed_mid_session_waits_for_the_next_session(make):
 # --- Each AI preset's price, editable by the user (TR7) ------------------------------------------
 
 from realtime_subtitles.translation.presets import PRICES, prices_with  # noqa: E402
+
+NEXT_SESSION = "applies from the next session"
 
 
 def test_an_ai_provider_shows_its_preset_price_and_where_it_was_read_and_microsoft_shows_none(make):

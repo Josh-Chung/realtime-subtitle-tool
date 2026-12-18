@@ -19,7 +19,7 @@ from realtime_subtitles.translation.keys import PROVIDERS, load_key
 from realtime_subtitles.translation.presets import PRESETS, hourly_cost, prices_with
 from realtime_subtitles.translation.quota import MICROSOFT
 from realtime_subtitles.ui.settings_parts import HelpText, Page, style_sheet
-from realtime_subtitles.ui.settings_translation import CLAUDE, COST_NOTE, CUSTOM, per_hour, sources_on
+from realtime_subtitles.ui.settings_translation import CLAUDE, CUSTOM, cost_note, per_hour, sources_on
 from realtime_subtitles.ui.tray import APP_NAME, app_icon
 
 INTRO = ("Translation is paused until next month; the original subtitles continue. You can switch to a paid "
@@ -52,7 +52,7 @@ class SwitchTranslatorWindow(Page):
             self.key_notes[provider] = HelpText()
             self.full_row(self.key_notes[provider])
             self.switches[provider].clicked.connect(lambda checked=False, provider=provider: self._choose(provider))
-        self.cost_note = HelpText(COST_NOTE)
+        self.cost_note = HelpText(cost_note())
         self.full_row(self.cost_note)
         self.not_now = QPushButton("Not now")
         self.row("", self.not_now)

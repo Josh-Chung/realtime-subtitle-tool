@@ -24,12 +24,14 @@ from realtime_subtitles.pipeline.session import SessionStarted
 from realtime_subtitles.pipeline.stream_worker import (BUSY, CAUGHT_UP, DISCONNECTED, FALLING_BEHIND, LISTENING,
                                                        STOPPED, stream_message)
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
-from realtime_subtitles.translation.quota import Usage
+from realtime_subtitles.translation.presets import PRESETS, PRICES
+from realtime_subtitles.translation.quota import FREE_CHARACTERS, Usage
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice
 from realtime_subtitles.ui import settings_saving, theme
 from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
 from realtime_subtitles.ui.settings_sources import SourcesPage
+from realtime_subtitles.ui.settings_translation import TranslationPage
 from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
@@ -38,19 +40,21 @@ from realtime_subtitles.ui.tray import APP_NAME, Tray
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
 # Names the URD keeps in English (requirement 7), longest first so a name inside another is read whole.
 NAMES = sorted([APP_NAME, "Microsoft Translator", "Microsoft", "Windows", "Claude", "Anthropic", "OpenAI", "GPT",
-                "Grok", "xAI", "DeepSeek", "OneDrive", "MP3", "SRT", "TXT", ".txt", ".srt", "Ctrl", "Alt", "Shift", "Win"],
+                "Grok", "xAI", "DeepSeek", "OneDrive", "MP3", "SRT", "TXT", ".txt", ".srt", "Ctrl", "Alt", "Shift", "Win",
+                "URL", "https://", "SDK",
+                "token"],  # the unit Chinese pricing pages print, so a price can be compared with the provider's own
                key=len, reverse=True)
 KEY_NAMES = re.compile(r"(?<![A-Za-z])F\d{1,2}(?![A-Za-z0-9])")  # the function keys, F1 to F24
 COLOR_VALUES = re.compile(r"#[0-9A-Fa-f]{6}\b")  # a color as the settings show it: #F2E8DC
 WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
 
 
-def english_left(texts) -> list[str]:
-    """Each text still showing an English word that is not a name."""
+def english_left(texts, names=()) -> list[str]:
+    """Each text still showing an English word that is not a name; names adds a window's own (model IDs)."""
     left = []
     for text in texts:
         plain = re.sub(r"<[^>]+>|&[a-z]+;", " ", text).replace("&", "")  # rich text's tags, menus' mnemonics
-        for name in NAMES:
+        for name in sorted(names, key=len, reverse=True) + NAMES:
             plain = plain.replace(name, " ")
         plain = COLOR_VALUES.sub(" ", KEY_NAMES.sub(" ", plain))
         if WORD.search(plain):
@@ -201,6 +205,29 @@ def test_the_saving_page_shows_no_english(qapp, chinese, monkeypatch):
     page.reflect("save_folder", "path", "D:/Elsewhere")
     assert not (page.transcript_note.isHidden() or page.folder_note.isHidden() or page.onedrive_warning.isHidden())
     assert english_left(shown_texts(page, names_shown=[page.folder_path])) == []  # a path is a name
+
+
+class NearTheLimit:
+    """This month's counts: Microsoft's free characters nearly used, and some paid tokens."""
+
+    def counts(self, provider):
+        return {"characters": FREE_CHARACTERS - 1, "input_tokens": 12_000, "output_tokens": 3_000}
+
+
+# Model IDs and the price sources (a page and the day it was read, B4) are names: they stay as written.
+TRANSLATOR_NAMES = [preset.model for preset in PRESETS.values() if preset.model] + [
+    price.source for price in PRICES.values()]
+
+
+def test_the_translation_page_shows_no_english(qapp, chinese):
+    page = TranslationPage(copy.deepcopy(load_defaults()), keys=NoKeys(), usage=NearTheLimit)
+    page.set_running(True)  # a provider changed now waits for the next session
+    texts = []
+    for provider in ("microsoft", "claude", "custom"):  # free, paid with a preset, paid with your own model
+        page.provider_box.setCurrentIndex(page.provider_box.findData(provider))
+        texts += shown_texts(page)
+    assert not page.provider_note.isHidden()
+    assert english_left(texts, TRANSLATOR_NAMES) == []
 
 
 # --- the term list ---------------------------------------------------------------------------------------------

@@ -20,31 +20,15 @@ from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
 
 from realtime_subtitles.app.translate import translate_test_command, usage_file
 from realtime_subtitles.infra.wording import t
-from realtime_subtitles.translation.keys import PROVIDERS, load_key, masked, save_key
+from realtime_subtitles.translation.keys import PROVIDERS, load_key, masked, provider_label, save_key
 from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_FINAL, OUTPUT_TOKENS_PER_FINAL, PRESETS, PRICES,
                                                     FINALS_PER_HOUR, hourly_cost, prices_with)
 from realtime_subtitles.translation.quota import FREE_CHARACTERS, MICROSOFT, WARN_SHARE, Usage
 from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText, measure
 
-NEXT_SESSION = "applies from the next session"
-WAITS = f"This {NEXT_SESSION}: the running session keeps its translator."
 CUSTOM, CLAUDE = "custom", "claude"
-OPT_IN_NOTE = ("Microsoft's free tier is the default. A paid provider is used only once you choose it here; the tool "
-               "never switches by itself, even when the free limit runs out.")
-REGIONS_NOTE = ("Providers serve different countries and regions. Check your provider's current list of supported "
-                "countries before entering a key.")
-KEY_NOTE = "Keys are kept in Windows Credential Manager, never in a file."
-CLAUDE_NOTE = " With no key kept, Claude uses the Claude SDK's own sign-in."
-REGION_HELP = "Region: only for a regional Microsoft resource; leave it empty for a Global one."
-COST_NOTE = (f"Estimates assume about {FINALS_PER_HOUR} finished lines an hour from each source that is on "
-             f"({2 * FINALS_PER_HOUR:,} with both), each about {INPUT_TOKENS_PER_FINAL} input and "
-             f"{OUTPUT_TOKENS_PER_FINAL} output tokens, at the prices each provider's pricing page listed when this "
-             f"version was built, or your own.")
-SOURCES_ON = {0: "with no source on", 1: "with one source on", 2: "with both sources on"}
-NO_KEY = "None kept"
 MAX_PRICE = 10_000.0  # $ per million tokens: far above any listed price, so only a typing slip is refused
 PRICE_DECIMALS = 4
-TESTING = "Testing..."
 
 
 def _usage() -> Usage:
@@ -57,7 +41,18 @@ def sources_on(sources: dict) -> int:
 
 
 def per_hour(cost: float, sources: int) -> str:
-    return f"about ${cost:.3f} an hour {SOURCES_ON[sources]}"
+    """The hourly estimate, a whole phrase for each count of sources on (issue #5)."""
+    return {0: t("about ${cost:.3f} an hour with no source on", cost=cost),
+            1: t("about ${cost:.3f} an hour with one source on", cost=cost),
+            2: t("about ${cost:.3f} an hour with both sources on", cost=cost)}[sources]
+
+
+def cost_note() -> str:
+    """What the estimates assume (TR7)."""
+    return t("Estimates assume about {finals} finished lines an hour from each source that is on ({both:,} with "
+             "both), each about {input} input and {output} output tokens, at the prices each provider's pricing page "
+             "listed when this version was built, or your own.", finals=FINALS_PER_HOUR, both=2 * FINALS_PER_HOUR,
+             input=INPUT_TOKENS_PER_FINAL, output=OUTPUT_TOKENS_PER_FINAL)
 
 
 class TranslationPage(Page):
@@ -75,36 +70,38 @@ class TranslationPage(Page):
         self._usage, self._run_test = usage or _usage, run_test or translate_test_command
         self._running, self._started = False, ()
 
-        self.group("Provider")
+        self.group(t("Provider"))
         self.provider_box = Choice()
-        for provider, label in PROVIDERS.items():
-            verified = provider == CUSTOM or bool(PRESETS[provider].source)
-            self.provider_box.addItem(label if verified else f"{label} (unverified)", provider)
+        for provider in PROVIDERS:
+            verified, label = provider == CUSTOM or bool(PRESETS[provider].source), provider_label(provider)
+            self.provider_box.addItem(label if verified else t("{provider} (unverified)", provider=label), provider)
             self.provider_box.model().item(self.provider_box.count() - 1).setEnabled(verified)
-        self.row("Provider", self.provider_box)
-        self.opt_in_note = HelpText(OPT_IN_NOTE)
+        self.row(t("Provider"), self.provider_box)
+        self.opt_in_note = HelpText(t("Microsoft's free tier is the default. A paid provider is used only once you "
+                                      "choose it here; the tool never switches by itself, even when the free limit "
+                                      "runs out."))
         self.full_row(self.opt_in_note)
         self.model_edit, self.base_url_edit, self.region_edit = QLineEdit(), QLineEdit(), QLineEdit()
         self.base_url_edit.setPlaceholderText("https://...")
         self._labels = {}
-        for key, label, edit in (("model", "Model", self.model_edit), ("base_url", "Base URL", self.base_url_edit),
-                                 ("region", "Region", self.region_edit)):
+        for key, label, edit in (("model", t("Model"), self.model_edit), ("base_url", t("Base URL"), self.base_url_edit),
+                                 ("region", t("Region"), self.region_edit)):
             edit.setMinimumWidth(measure() // 2)
             self.row(label, edit)
             self._labels[key] = self._form.labelForField(edit)
             edit.editingFinished.connect(lambda key=key, edit=edit: self._typed(key, edit.text().strip()))
-        self.region_help = HelpText(REGION_HELP)
+        self.region_help = HelpText()
         self.full_row(self.region_help)
         self.input_price_edit, self.output_price_edit = QLineEdit(), QLineEdit()
-        for edit, hint in ((self.input_price_edit, "input"), (self.output_price_edit, "output")):
+        for edit, hint in ((self.input_price_edit, t("input")), (self.output_price_edit, t("output"))):
             validator = QDoubleValidator(0.0, MAX_PRICE, PRICE_DECIMALS, edit)
             validator.setLocale(QLocale.c())  # a dot, whatever the PC's language
             validator.setNotation(QDoubleValidator.Notation.StandardNotation)
             edit.setValidator(validator)
             edit.setPlaceholderText(hint)
             edit.editingFinished.connect(self._priced)
-        self.price_reset = QPushButton("Reset")
-        self.row("Price", self.input_price_edit, self.output_price_edit, self.price_reset)
+        self.price_reset = QPushButton(t("Reset"))
+        self.row(t("Price"), self.input_price_edit, self.output_price_edit, self.price_reset)
         holder = self.input_price_edit.parentWidget()
         self._price_row = (holder, self._form.labelForField(holder), self.input_price_edit, self.output_price_edit,
                            self.price_reset)
@@ -113,33 +110,35 @@ class TranslationPage(Page):
         self.provider_note = HelpText()
         self.full_row(self.provider_note)
 
-        self.group("Key")
+        self.group(t("Key"))
         self.kept_key = QLabel()
-        self.row("Kept key", self.kept_key)
+        self.row(t("Kept key"), self.kept_key)
         self.key_edit = QLineEdit()
         self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.key_edit.setMinimumWidth(measure() // 2)
-        self.keep_button, self.forget_button = QPushButton("Keep key"), QPushButton("Forget key")
-        self.row("New key", self.key_edit, self.keep_button)
+        self.keep_button, self.forget_button = QPushButton(t("Keep key")), QPushButton(t("Forget key"))
+        self.row(t("New key"), self.key_edit, self.keep_button)
         self.row("", self.forget_button)
-        self.key_note, self.regions_note = HelpText(), HelpText(REGIONS_NOTE)
+        self.key_note = HelpText()
+        self.regions_note = HelpText(t("Providers serve different countries and regions. Check your provider's current "
+                                       "list of supported countries before entering a key."))
         self.full_row(self.key_note)
         self.full_row(self.regions_note)
-        self.test_button = QPushButton("Test")
-        self.row("Check", self.test_button)
+        self.test_button = QPushButton(t("Test"))
+        self.row(t("Check"), self.test_button)
         self.test_result = HelpText()
         self.full_row(self.test_result)
 
-        self.group("Usage this month")
+        self.group(t("Usage this month"))
         self.usage_line = QLabel()
         self.full_row(self.usage_line)
         self.usage_warning = WarningText()
         self.full_row(self.usage_warning)
 
-        self.group("Estimated cost an hour")
+        self.group(t("Estimated cost an hour"))
         self.cost_table = QLabel()
         self.full_row(self.cost_table)
-        self.cost_note = HelpText(COST_NOTE)
+        self.cost_note = HelpText(cost_note())
         self.full_row(self.cost_note)
 
         self._show()
@@ -200,13 +199,13 @@ class TranslationPage(Page):
         try:
             self.keys.save(self._provider(), key)
         except Exception as error:  # Credential Manager can refuse; the key is never shown in the message
-            self.test_result.say(f"The key could not be kept: {type(error).__name__}.")
+            self.test_result.say(t("The key could not be kept: {error}.", error=type(error).__name__))
         self.key_edit.clear()
         self._show()
 
     def _test(self) -> None:
         self.test_button.setEnabled(False)
-        self.test_result.say(TESTING)
+        self.test_result.say(t("Testing..."))
         choice = (self._provider(), self._typed_model(self._provider()), self._values["region"], self._values["base_url"])
         threading.Thread(target=self._test_thread, args=choice, name="translation-test", daemon=True).start()
 
@@ -214,7 +213,7 @@ class TranslationPage(Page):
         try:
             report, _ = self._run_test(*choice)
         except Exception as error:  # a network or SDK failure is a result to show, never a crash
-            report = f"The test could not run: {type(error).__name__}: {error}"
+            report = t("The test could not run: {kind}: {error}", kind=type(error).__name__, error=error)
         self._tested.emit(report)
 
     def _show_test(self, report: str) -> None:
@@ -255,18 +254,22 @@ class TranslationPage(Page):
             edit.setText(self._typed_model(provider) if key == "model" else self._values[key])
             edit.setVisible(shown[key])
             self._labels[key].setVisible(shown[key])
-        self.model_edit.setPlaceholderText(PRESETS[provider].model if provider in PRESETS else "model name")
-        self.region_help.say(REGION_HELP if provider == MICROSOFT else "")
+        self.model_edit.setPlaceholderText(PRESETS[provider].model if provider in PRESETS else t("model name"))
+        self.region_help.say(t("Region: only for a regional Microsoft resource; leave it empty for a Global one.")
+                             if provider == MICROSOFT else "")
         self._show_price(provider)
-        self.provider_note.say(WAITS if self._running and self._choice() != self._started else "")
+        self.provider_note.say(t("This applies from the next session: the running session keeps its translator.")
+                               if self._running and self._choice() != self._started else "")
         try:
             kept = self.keys.load(provider)
         except Exception as error:
             kept = ""
-            self.test_result.say(f"Kept keys could not be read: {type(error).__name__}.")
-        self.kept_key.setText(masked(kept) if kept else NO_KEY)
+            self.test_result.say(t("Kept keys could not be read: {error}.", error=type(error).__name__))
+        self.kept_key.setText(masked(kept) if kept else t("None kept"))
         self.forget_button.setEnabled(bool(kept))
-        self.key_note.say(KEY_NOTE + (CLAUDE_NOTE if provider == CLAUDE else ""))
+        self.key_note.say(t("Keys are kept in Windows Credential Manager, never in a file. With no key kept, Claude "
+                            "uses the Claude SDK's own sign-in.") if provider == CLAUDE
+                          else t("Keys are kept in Windows Credential Manager, never in a file."))
         self._show_costs()
         self.refresh_usage()
 
@@ -285,12 +288,13 @@ class TranslationPage(Page):
         if not ai or not model:
             note = ""
         elif own:
-            note = f"Your own price for {model}, in US dollars per million tokens: input, then output."
+            note = t("Your own price for {model}, in US dollars per million tokens: input, then output.", model=model)
         elif price is not None:
-            note = f"US dollars per million tokens for {model}, input then output: {price.source}."
+            note = t("US dollars per million tokens for {model}, input then output: {source}.", model=model,
+                     source=price.source)
         else:
-            note = (f"No price is known for {model}: enter it from the provider's pricing page, in US dollars "
-                    f"per million tokens (input, then output).")
+            note = t("No price is known for {model}: enter it from the provider's pricing page, in US dollars per "
+                     "million tokens (input, then output).", model=model)
         self.price_note.say(note)
 
     def _typed_model(self, provider: str) -> str:
@@ -300,14 +304,16 @@ class TranslationPage(Page):
         return self._typed_model(provider) or (PRESETS[provider].model if provider in PRESETS else "")
 
     def _cost_line(self, provider: str) -> str:
-        label = PROVIDERS[provider]
+        label = provider_label(provider)
         if provider == MICROSOFT:
-            return f"{label}: free, up to {FREE_CHARACTERS:,} characters a month"
+            return t("{provider}: free, up to {characters:,} characters a month", provider=label,
+                     characters=FREE_CHARACTERS)
         model = self._model(provider)
         sources = sources_on(self._sources)
         cost = hourly_cost(model, sources, self._prices())
         if cost is None:
-            return f"{label}: no price known" + (f" for {model}" if model else "")
+            return (t("{provider}: no price known for {model}", provider=label, model=model) if model
+                    else t("{provider}: no price known", provider=label))
         return f"{label} ({model}): {per_hour(cost, sources)}"
 
     def refresh_usage(self) -> None:
@@ -319,16 +325,18 @@ class TranslationPage(Page):
             counts = {"characters": 0, "input_tokens": 0, "output_tokens": 0}
         if provider == MICROSOFT:
             used = counts["characters"]
-            self.usage_line.setText(f"{used:,} of {FREE_CHARACTERS:,} free characters")
+            self.usage_line.setText(t("{used:,} of {free:,} free characters", used=used, free=FREE_CHARACTERS))
             near = used >= WARN_SHARE * FREE_CHARACTERS
-            self.usage_warning.say([f"{round(used / FREE_CHARACTERS * 100)}% of this month's free characters are "
-                                    "used; at the limit, translation pauses and the original lines continue."]
-                                   if near else [])
+            self.usage_warning.say([t("{share}% of this month's free characters are used; at the limit, translation "
+                                      "pauses and the original lines continue.",
+                                      share=round(used / FREE_CHARACTERS * 100))] if near else [])
             return
-        line = f"{counts['input_tokens']:,} input and {counts['output_tokens']:,} output tokens"
+        tokens = {"input": counts["input_tokens"], "output": counts["output_tokens"]}
         price = self._prices().get(self._model(provider))
-        if price is not None:
+        if price is None:
+            line = t("{input:,} input and {output:,} output tokens", **tokens)
+        else:
             cost = (counts["input_tokens"] * price.input + counts["output_tokens"] * price.output) / 1_000_000
-            line += f", about ${cost:.2f}"
+            line = t("{input:,} input and {output:,} output tokens, about ${cost:.2f}", cost=cost, **tokens)
         self.usage_line.setText(line)
         self.usage_warning.say([])

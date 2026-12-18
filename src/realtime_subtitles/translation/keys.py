@@ -15,6 +15,8 @@ from getpass import getpass
 import keyring
 import keyring.errors
 
+from realtime_subtitles.infra.wording import t
+
 SERVICE = "RealtimeSubtitles"
 PROVIDERS = {  # the key's name -> what the user sees
     "microsoft": "Microsoft Translator",
@@ -24,6 +26,11 @@ PROVIDERS = {  # the key's name -> what the user sees
     "deepseek": "DeepSeek",
     "custom": "Custom (OpenAI-compatible)",
 }
+
+
+def provider_label(provider: str) -> str:
+    """What the user sees for a provider in the interface's language: a name, except a custom one (issue #5)."""
+    return t("Custom (OpenAI-compatible)") if provider == "custom" else PROVIDERS[provider]
 
 
 def _entry(provider: str) -> tuple[str, str]:
