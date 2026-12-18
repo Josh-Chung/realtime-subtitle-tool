@@ -201,7 +201,12 @@ Windows 10 22H2 or Windows 11, x64.
    SECONDS` waits that long while you select text in another program, then
    reads the selection through UI Automation three times, half a second
    apart, and prints what each attempt found. Nothing is copied, pressed or
-   saved.
+   saved. `--check-clipboard-history` checks that the tool can delete its
+   own copy from Windows' clipboard history (Win+V): it saves your
+   clipboard, copies a marker text, deletes that one history entry, puts
+   your clipboard back and compares. It changes the clipboard for a moment,
+   and it does not run while the history is full (25 entries), since a new
+   copy would push out the oldest unpinned entry.
 
    The PC test itself (milestone M2) needs the shortlist's model files (each
    with its source and pin in `models.toml`) and the public test slice: put

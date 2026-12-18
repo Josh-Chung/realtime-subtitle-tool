@@ -102,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
                       help="translate two fixed test lines with this provider, and check the replies")
     mode.add_argument("--read-selection", type=float, metavar="SECONDS",
                       help="wait, then read the text selected in another program (nothing is copied)")
+    mode.add_argument("--check-clipboard-history", action="store_true",
+                      help="copy a marker text, delete it from clipboard history and put your clipboard back "
+                           "(changes the clipboard for a moment)")
     parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
     parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
     parser.add_argument("--record-dir", type=Path, help="folder for --record (default: pc-test in the data folder)")
@@ -156,6 +159,10 @@ def main(argv: list[str] | None = None) -> int:
         return test_my_pc_command.command(sys.stdout, minutes=args.minutes, report=args.report)
     if args.read_selection is not None:
         return read_selection.read_selection_command(args.read_selection, sys.stdout)
+    if args.check_clipboard_history:
+        from realtime_subtitles.app import check_clipboard_history  # loads the WinRT bindings only when asked
+
+        return check_clipboard_history.check_command(sys.stdout)
     from realtime_subtitles.app import gui
 
     code = gui.run_app()

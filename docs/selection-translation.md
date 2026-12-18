@@ -318,7 +318,18 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   that the calling app must be "in focus"; on Josh's PC a background
   desktop process listed the history (status Success, read-only check,
   2026-12-19). Deleting is tested first in the build, on a marker text only
-  the tool copied.
+  the tool copied: done 2026-12-19 with `--check-clipboard-history` on
+  Josh's PC. The background app deleted the marker's entry (346 ms), the
+  clipboard came back byte for byte (6 of 6 formats), and the put-back
+  added no entry.
+- **A full history loses an entry** (found by that check). Windows keeps
+  25 entries and removes the oldest unpinned one to make room for a new
+  copy (Microsoft's "Using the clipboard" support article, read
+  2026-12-19). Josh's history held 25, so the marker cost him his oldest
+  unpinned entry, and every copy into a full history would too, the
+  program's own Ctrl+C included; deleting the copy afterwards cannot bring
+  it back. The check now refuses to run on a full history. How reading by
+  copying handles it is open point 4.
 - **The library:** Python's WinRT bindings (`winrt-runtime` 4.2.1 and
   `winrt-Windows.ApplicationModel.DataTransfer`, both MIT, read from the
   installed packages' metadata 2026-12-19), recorded in the third-party
@@ -513,3 +524,6 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
    effect is the same in every program, so once in total is simpler.
 2. **The popup shows at most 6 lines** of the selected text.
 3. **The lookup hotkey is Ctrl+Alt+T** (URD open point 1).
+4. **A copy into a full clipboard history** (25 entries) pushes out the
+   oldest unpinned entry (F1, found 2026-12-19). Open: Josh decides how
+   reading by copying handles it.
