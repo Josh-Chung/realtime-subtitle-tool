@@ -1,10 +1,12 @@
-"""The settings window's General page: the two hotkeys (DI4) and starting a session at launch (SE1)."""
+"""The settings window's General page: the interface language (issue #5), the hotkeys (DI4) and starting a
+session at launch (SE1)."""
 
 import copy
 
 import pytest
 from PySide6.QtGui import QKeySequence
 
+from realtime_subtitles.infra import display_language
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.ui.settings_general import GeneralPage
 
@@ -12,13 +14,73 @@ TAKEN = "Ctrl+Alt+K is taken by another program. Pick another combination in set
 
 
 @pytest.fixture
-def page(qapp):
+def windows_in(monkeypatch):
+    """Windows' display language, as Follow Windows reads it: English unless a test says otherwise."""
+    def use(locale):
+        monkeypatch.setattr(display_language, "windows_display_language", lambda: locale)
+
+    use("en-US")
+    return use
+
+
+@pytest.fixture
+def page(qapp, windows_in):
     page = GeneralPage(copy.deepcopy(load_defaults()))
     changes = []
     page.changed.connect(lambda *change: changes.append(change))
     page.changes = changes
     yield page
     page.close()
+
+
+def choose(page, language):
+    page.language_box.setCurrentIndex(page.language_box.findData(language))
+
+
+def waiting(page):
+    """The next-start notice and Restart now show together, or neither does."""
+    assert page.language_note.isHidden() == page.restart_row.isHidden()
+    return not page.language_note.isHidden()
+
+
+def test_the_language_list_offers_follow_windows_then_each_language_in_its_own_script(page):
+    box = page.language_box
+    assert [box.itemData(index) for index in range(box.count())] == ["follow_windows", "en", "zh_Hans", "zh_Hant"]
+    assert box.itemText(0) == "Follow Windows" and [box.itemText(index) for index in (1, 2, 3)] == [
+        "English", "简体中文", "繁體中文"]
+    assert box.currentData() == "follow_windows" and not waiting(page)  # the language shown now
+
+
+def test_a_language_is_saved_at_once_and_waits_for_the_next_start_beside_restart_now(page):
+    choose(page, "zh_Hans")
+    assert page.changes == [("interface", "language", "zh_Hans")] and waiting(page)
+    assert "the next time it starts" in page.language_note.text() and page.restart_button.text() == "Restart now"
+    choose(page, "en")  # the language shown now: nothing waits
+    assert page.changes[-1] == ("interface", "language", "en") and not waiting(page)
+
+
+def test_follow_windows_waits_only_when_windows_shows_another_language(page, windows_in):
+    choose(page, "en")
+    windows_in("zh-HK")
+    choose(page, "follow_windows")
+    assert waiting(page)
+    windows_in("en-GB")
+    choose(page, "en")
+    choose(page, "follow_windows")
+    assert not waiting(page)
+
+
+def test_restart_now_asks_the_app_to_restart(page):
+    asked = []
+    page.restart_asked.connect(lambda: asked.append(True))
+    choose(page, "zh_Hant")
+    page.restart_button.click()
+    assert asked == [True]
+
+
+def test_the_list_shows_the_saved_language_without_saying_it_back(page):
+    page.reflect("interface", "language", "zh_Hant")
+    assert page.language_box.currentData() == "zh_Hant" and page.changes == [] and waiting(page)
 
 
 def shown(page, name):

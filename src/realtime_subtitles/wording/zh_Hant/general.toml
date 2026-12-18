@@ -7,3 +7,8 @@
 "Start-up" = "啟動"
 "Start a session when the app opens" = "軟體開啟時開始會話"
 "Otherwise the app opens stopped, holding no microphone or speakers, until you press Start." = "否則軟體開啟後處於停止狀態，不佔用麥克風或喇叭，直到你按下「開始」。"
+"Language" = "語言"
+"Follow Windows" = "跟隨 Windows"
+"Interface language" = "介面語言"
+"Restart now" = "立即重新啟動"
+"The app shows the new language the next time it starts." = "下次啟動時，程式會以新語言顯示。"

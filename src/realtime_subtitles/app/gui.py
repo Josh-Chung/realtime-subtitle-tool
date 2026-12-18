@@ -105,8 +105,11 @@ def start_interface_language(app, settings: dict):
     return translator
 
 
+RESTART = 75  # run_app's answer after Restart now, a code Qt never gives itself: main opens the app again
+
+
 def run_app(argv: list[str] | None = None) -> int:
-    """Open the app; returns when the user quits."""
+    """Open the app; returns when the user quits, with RESTART after Restart now."""
     from PySide6.QtWidgets import QApplication
 
     from realtime_subtitles.app.controller import Controller
@@ -142,6 +145,7 @@ def run_app(argv: list[str] | None = None) -> int:
     pump = UiPump(ui, model, window, on_notice=controller.notice)
     settings_window = SettingsWindow(settings)
     settings_window.changed.connect(controller.apply_setting)
+    settings_window.restart_asked.connect(controller.restart)
     controller.setting_changed.connect(settings_window.reflect)  # the tray's changes show in an open window
     controller.running_changed.connect(settings_window.set_running)
     controller.hotkey_problem.connect(settings_window.show_hotkey_problem)
@@ -161,7 +165,7 @@ def run_app(argv: list[str] | None = None) -> int:
     controller.setting_changed.connect(test_window.reflect)
     controller.running_changed.connect(test_window.set_running)
     controller.finished.connect(test_window.close)  # a running test ends with the app
-    controller.finished.connect(app.quit)
+    controller.finished.connect(lambda: app.exit(RESTART if controller.restarting else 0))
     pump.start()
     controller.launch()
     if plan_download().needed:  # a quick look by size; a Start checks every byte

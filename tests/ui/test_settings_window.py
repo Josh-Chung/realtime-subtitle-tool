@@ -70,6 +70,15 @@ def test_a_change_on_any_page_leaves_the_window_as_one_signal(qapp):
     assert changes == [("window", "line_pairs", 2)]
 
 
+def test_restart_now_on_the_general_page_leaves_the_window_as_its_own_signal(qapp):
+    window, changes = make(qapp)
+    asked = []
+    window.restart_asked.connect(lambda: asked.append(True))
+    general = next(page for page in window.pages if page.title == "General")
+    general.restart_button.click()
+    assert asked == [True]
+
+
 def test_a_change_from_the_tray_reaches_the_open_window_s_pages(qapp):
     window, changes = make(qapp)
     window.reflect("window", "line_pairs", 6)

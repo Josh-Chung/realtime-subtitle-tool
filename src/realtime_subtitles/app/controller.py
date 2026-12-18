@@ -75,6 +75,7 @@ class Controller(QObject):
         self._switch_message = None  # the paused notice last shown with its "click to switch" hint
         self.message.connect(self._said)
         self.running = False
+        self.restarting = False  # Restart now: once finished, the app opens again
         self._generation = 0  # which Start a failure belongs to
         self._live = None  # the background thread's only
         self._tasks = ThreadPoolExecutor(max_workers=1, thread_name_prefix="session")
@@ -121,6 +122,11 @@ class Controller(QObject):
         self.stop()
         self.hotkeys.unregister_all()
         self._tasks.submit(self.finished.emit)  # after the stop, in order
+
+    def restart(self) -> None:
+        """Restart now (a new language): the Quit path, marked so the app opens again once it has finished."""
+        self.restarting = True
+        self.quit()
 
     def wait_idle(self, timeout: float = 30.0) -> None:
         """Returns once every task asked for so far is done."""

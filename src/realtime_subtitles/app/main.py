@@ -14,6 +14,7 @@ RealtimeSubtitles-cli.exe runs the commands in a console.
 
 import argparse
 import os
+import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -153,7 +154,18 @@ def main(argv: list[str] | None = None) -> int:
         return test_my_pc_command.command(sys.stdout, minutes=args.minutes, report=args.report)
     from realtime_subtitles.app import gui
 
-    return gui.run_app()
+    code = gui.run_app()
+    if code == gui.RESTART:  # Restart now: this copy has finished -- session stopped, hotkeys let go
+        subprocess.Popen(restart_command(), close_fds=True)
+        return 0
+    return code
+
+
+def restart_command() -> list[str]:
+    """The app again: the installed exe, or this Python running the app's module from source."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    return [sys.executable, "-m", "realtime_subtitles.app.main"]
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ from realtime_subtitles.app.gui import start_interface_language
 from realtime_subtitles.app.model_download import ModelNotReady, plan_download
 from realtime_subtitles.audio.level import CLIPPING, GOOD, QUIET
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra import display_language
 from realtime_subtitles.infra.pinned import DOWNLOAD_FAILED
 from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
 from realtime_subtitles.pctest import test_my_pc as check
@@ -186,10 +187,14 @@ def test_the_settings_window_s_title_and_page_names_show_no_english(qapp, chines
         window.deleteLater()
 
 
-def test_the_general_page_shows_no_english(qapp, chinese):
-    page = GeneralPage(copy.deepcopy(load_defaults()))
+def test_the_general_page_shows_no_english(qapp, chinese, monkeypatch):
+    monkeypatch.setattr(display_language, "windows_display_language", lambda: "en-US")
+    settings = copy.deepcopy(load_defaults())
+    settings["interface"]["language"] = "en"  # chosen, while Chinese shows: the next-start notice and Restart now
+    page = GeneralPage(settings)
     page.show_hotkey_problem("start_stop_session", "已被其他程序占用")  # the reason comes from the notices
-    assert english_left(shown_texts(page)) == []
+    assert not page.language_note.isHidden() and not page.restart_row.isHidden()
+    assert english_left(shown_texts(page), ["English"]) == []  # each language is named in its own script
 
 
 @pytest.mark.parametrize("changes", [{"theme": "outline_only"},  # its help shows: it has no background
