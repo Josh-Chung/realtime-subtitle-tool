@@ -54,6 +54,18 @@ def test_the_software_opengl_renderer_is_left_out_because_the_app_never_draws_wi
     assert "a.binaries" not in [ast.unparse(arg) for arg in collect.args]
 
 
+def test_the_build_carries_the_interface_s_words_and_qt_s_own_chinese_catalogs():
+    """Issue #5: the catalogs go in as data; Qt's hook already takes every qtbase_*.qm (33, the v0.1.0 build too)."""
+    from PySide6.QtCore import QLibraryInfo
+
+    (analysis,) = calls("Analysis")
+    datas = next(keyword.value for keyword in analysis.keywords if keyword.arg == "datas")
+    entries = [ast.unparse(entry) for entry in datas.elts]
+    assert [entry for entry in entries if "'wording'" in entry and "'realtime_subtitles/wording'" in entry]
+    qt = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))  # where the app loads them from
+    assert (qt / "qtbase_zh_CN.qm").is_file() and (qt / "qtbase_zh_TW.qm").is_file()
+
+
 def test_the_build_makes_the_notices_first_and_writes_them_beside_the_two_programs():
     source = SPEC.read_text(encoding="utf-8")
     made, analysed, written = (source.find(text) for text in

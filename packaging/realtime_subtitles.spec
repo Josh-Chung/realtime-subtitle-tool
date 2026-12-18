@@ -47,6 +47,9 @@ a = Analysis(
         (str(UI / "fonts"), "realtime_subtitles/ui/fonts"),
         # The four themes, the layout roles and the settings window's colors (T3)
         (str(UI / "themes"), "realtime_subtitles/ui/themes"),
+        # The interface's words in each Chinese script (infra/wording.py, issue #5); Qt's own Chinese catalogs
+        # come with PySide6's hook, which takes every qtbase_*.qm
+        (str(ROOT / "src" / "realtime_subtitles" / "wording"), "realtime_subtitles/wording"),
         # The Settings Contract's defaults (infra/settings.py)
         (str(ROOT / "config" / "defaults.toml"), "config"),
         # The public-domain test WAV for the clean-sandbox test (PK5).
