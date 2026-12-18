@@ -1,5 +1,6 @@
 """The pipeline timing tool (phase-2-execution.md Step 3): what it plays, what it times, how it judges."""
 
+import os
 from dataclasses import fields, replace
 
 import numpy as np
@@ -8,6 +9,7 @@ import pytest
 import measure_pipeline as mp
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.pctest.speed import cpu_percent
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, TRANSLATED, Line
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, FALLING_BEHIND, LISTENING, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
@@ -341,10 +343,15 @@ def test_a_short_run_with_a_translator_times_each_source_s_translations():
     assert len(result.attempts) == result.timer.sent and {ended for _, _, ended in result.attempts} == {OK}
 
 
-def test_a_short_run_through_the_real_session_times_both_sources():
+def test_a_short_run_through_the_real_session_times_both_sources(monkeypatch):
+    # The process's CPU time at the start and at the end: half a second used. A real reading moves in 15.6 ms
+    # steps on Windows, and this near-idle run can use less than one step, so it read 0.0 now and then.
+    readings = iter([10.0, 10.5])
+    monkeypatch.setattr(mp.time, "process_time", lambda: next(readings))
     result = noted_run(2.5)
     for source in (PC_AUDIO, MICROPHONE):
         assert any(d.source == source for d in result.timer.partials)
         assert any(d.source == source for d in result.timer.finals)
     assert max(d.seconds for d in result.timer.partials + result.timer.finals) < 0.5  # an instant engine: little delay
-    assert result.cpu_percent > 0 and result.memory_mb > 0
+    assert result.cpu_percent == pytest.approx(cpu_percent(0.5, result.seconds, os.cpu_count() or 1))
+    assert result.memory_mb > 0
