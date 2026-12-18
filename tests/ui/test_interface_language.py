@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QL
                                QTabWidget, QWidget)
 
 from realtime_subtitles.app.gui import start_interface_language
+from realtime_subtitles.audio.level import CLIPPING, GOOD, QUIET
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, Line
@@ -28,6 +29,7 @@ from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, Tran
 from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
+from realtime_subtitles.ui.settings_sources import SourcesPage
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
@@ -175,6 +177,20 @@ def test_the_subtitles_page_shows_no_english(qapp, chinese, changes):
     assert english_left(shown_texts(page, names_shown=[page.font_box])) == []  # Windows' font names are names
 
 
+def test_the_sources_page_shows_no_english(qapp, chinese):
+    page = SourcesPage(copy.deepcopy(load_defaults()), list_devices=lambda: [], meter=QuietMeter())
+    page.refresh_devices()
+    page.set_running(True)  # the meter rests, and a change waits for the next session
+    page.channel_box.setCurrentIndex(1)
+    page.threads_box.setCurrentIndex(1)
+    assert not (page.device_note.isHidden() or page.options_note.isHidden() or page.meter_note.isHidden())
+    texts = shown_texts(page)
+    for hint in (GOOD, QUIET, CLIPPING):
+        page.meter.reading.emit(0.5, hint)
+        texts.append(page.level_hint.text())
+    assert english_left(texts) == []
+
+
 # --- the term list ---------------------------------------------------------------------------------------------
 
 def terms() -> dict[str, dict[str, str]]:
@@ -193,9 +209,12 @@ def terms_in(key: str) -> list[str]:
             continue
         flags = 0 if word != word.lower() and " " not in word else re.IGNORECASE
         pattern = re.compile(rf"(?<![A-Za-z]){re.escape(word)}s?(?![A-Za-z])", flags)
-        if pattern.search(rest):
+        unnamed = rest  # a name is no term ("Windows" is not two windows), unless the term holds it ("Follow Windows")
+        for name in NAMES:
+            unnamed = unnamed if name in word else unnamed.replace(name, " ")
+        if pattern.search(unnamed):
             found.append(term)
-            rest = pattern.sub(" ", rest)
+            rest = pattern.sub(" ", unnamed)
     return found
 
 
@@ -220,6 +239,8 @@ def test_the_term_finder_reads_the_longest_term_and_plurals():
     assert terms_in("mark|Saving") == ["mark|Saving"] and terms_in("Saving") == []  # the settings page
     assert "mark|Saving" not in terms_in("Transcript saving is on")
     assert terms_in("{source} disconnected") == []
+    assert terms_in("Windows default") == [] and terms_in("Follow Windows") == ["Follow Windows"]
+    assert terms_in("Lock window") == ["window"]
 
 
 @pytest.mark.parametrize("script", SCRIPTS)

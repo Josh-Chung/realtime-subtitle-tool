@@ -9,7 +9,9 @@ from PySide6.QtCore import QObject, Signal
 from realtime_subtitles.audio.devices import INPUT, LOOPBACK, AudioDevice
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
-from realtime_subtitles.ui.settings_sources import NEXT_SESSION, SourcesPage
+from realtime_subtitles.ui.settings_sources import SourcesPage
+
+NEXT_SESSION = "applies from the next session"
 
 HEADSET = AudioDevice("Headset Microphone", INPUT, 1, 48000, True, 3)
 INTERFACE = AudioDevice("Analogue 1 + 2 (USB Interface)", INPUT, 2, 48000, False, 5)
@@ -243,8 +245,8 @@ def test_a_microphone_the_meter_cannot_read_is_said(make, qapp):
 def test_the_longest_hint_fits_on_the_page(make, qapp):
     from PySide6.QtGui import QFontMetrics
 
-    from realtime_subtitles.ui.level_meter import HINTS
+    from realtime_subtitles.ui.level_meter import hints
 
     page = make()
-    widest = max(QFontMetrics(page.level_hint.font()).horizontalAdvance(text) for text in HINTS.values())
+    widest = max(QFontMetrics(page.level_hint.font()).horizontalAdvance(text) for text in hints().values())
     assert widest <= page.level_hint.width()

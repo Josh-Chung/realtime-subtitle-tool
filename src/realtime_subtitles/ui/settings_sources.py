@@ -22,29 +22,9 @@ from realtime_subtitles.audio.convert import BOTH, INPUT_1, INPUT_2
 from realtime_subtitles.audio.devices import INPUT, AudioDevice, find_device, list_wasapi_devices
 from realtime_subtitles.infra.wording import t
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
-from realtime_subtitles.ui.level_meter import HINTS, LevelBar, MicLevel
+from realtime_subtitles.ui.level_meter import LevelBar, MicLevel, hints
 from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText, measure
 
-NEXT_SESSION = "applies from the next session"
-WAITS = f"This {NEXT_SESSION}: the running session keeps what it opened with."
-SOURCES = {PC_AUDIO: "PC audio: everything the PC plays", MICROPHONE: "Microphone"}
-CHANNELS = {INPUT_1: "Input 1", INPUT_2: "Input 2", BOTH: "Both, mixed"}
-WINDOWS_DEFAULT = "Windows default"
-NOT_CONNECTED = "{} (not connected)"
-SOURCES_NOTE = "Either source can be switched off or on during a session; the other keeps running."
-CHANNEL_NOTE = ("On an audio interface, pick the input your microphone is plugged into: mixing both halves the "
-                "voice and adds the other input's noise.")
-HEADPHONES_NOTE = ("With speakers, the microphone hears the PC audio again, so a line can show twice. The tool drops "
-                   "most such echoes; headphones avoid them.")
-LEVEL_PROMPT = "Speak to see your level."
-METER_RESTS = "The level meter rests during a session and returns when it stops."
-MUTE_NOTE = "Off by default: it would also hide you talking over a video."
-CLEANUP_NOTE = "From both sources, before a line is shown, translated or saved."
-ONE_SENTENCE_NOTE = ("Each line holds one sentence, and a long one is cut at a comma, so its translation comes sooner. "
-                     "Better off for music: song lyrics get cut mid-phrase. A change applies at the end of the line in progress.")
-THREADS = {2: "2 (the default)", 1: "1, for a slower PC"}
-THREADS_NOTE = ("The processor threads speech recognition uses, shared by both sources. "
-                "Test my PC finds out whether this PC needs 1.")
 OPTIONS = (("microphone", "device"), ("microphone", "input_channel"),
            ("echo_guard", "mute_microphone_while_pc_plays"), ("cleanup", "repeats_and_fillers"), ("recognition", "threads"))
 
@@ -64,50 +44,56 @@ class SourcesPage(Page):
         self._started: tuple = ()
         self.meter = meter if meter is not None else MicLevel()
 
-        self.group("Sources")
-        self.source_boxes = {source: QCheckBox(label) for source, label in SOURCES.items()}
+        self.group(t("Sources"))
+        sources = {PC_AUDIO: t("PC audio: everything the PC plays"), MICROPHONE: t("Microphone")}
+        self.source_boxes = {source: QCheckBox(label) for source, label in sources.items()}
         for box in self.source_boxes.values():
             self.full_row(box)
-        self.full_row(HelpText(SOURCES_NOTE))
+        self.full_row(HelpText(t("Either source can be switched off or on during a session; the other keeps running.")))
 
-        self.group("Microphone")
-        self.device_box, self.refresh_button = Choice(), QPushButton("Refresh")
-        self.row("Device", self.device_box, self.refresh_button)
+        self.group(t("Microphone"))
+        self.device_box, self.refresh_button = Choice(), QPushButton(t("Refresh"))
+        self.row(t("Device"), self.device_box, self.refresh_button)
         self.device_problem = WarningText()
         self.full_row(self.device_problem)
         self.channel_box = Choice()
-        for channel, label in CHANNELS.items():
+        for channel, label in {INPUT_1: t("Input 1"), INPUT_2: t("Input 2"), BOTH: t("Both, mixed")}.items():
             self.channel_box.addItem(label, channel)
-        self.row("Input", self.channel_box)
-        self.full_row(HelpText(CHANNEL_NOTE))
-        self.level_bar, self.level_hint = LevelBar(), QLabel(LEVEL_PROMPT)
+        self.row(t("Input"), self.channel_box)
+        self.full_row(HelpText(t("On an audio interface, pick the input your microphone is plugged into: mixing both "
+                                 "halves the voice and adds the other input's noise.")))
+        self.level_bar, self.level_hint = LevelBar(), QLabel(t("Speak to see your level."))
         self.level_hint.setFixedWidth(measure())  # its own line: the longest hint never runs off the edge
-        self.row("Level", self.level_bar)
+        self.row(t("Level"), self.level_bar)
         self.full_row(self.level_hint)
         self.meter_problem, self.meter_note = WarningText(), HelpText()
         self.full_row(self.meter_problem)
         self.full_row(self.meter_note)
         self.device_note = HelpText()
         self.full_row(self.device_note)
-        self.headphones_note = HelpText(HEADPHONES_NOTE)
+        self.headphones_note = HelpText(t("With speakers, the microphone hears the PC audio again, so a line can show "
+                                          "twice. The tool drops most such echoes; headphones avoid them."))
         self.full_row(self.headphones_note)
 
-        self.group("Recognition")
-        self.one_sentence_box = QCheckBox("One sentence per line")
+        self.group(t("Recognition"))
+        self.one_sentence_box = QCheckBox(t("One sentence per line"))
         self.full_row(self.one_sentence_box)
-        self.one_sentence_note = HelpText(ONE_SENTENCE_NOTE)
+        self.one_sentence_note = HelpText(t("Each line holds one sentence, and a long one is cut at a comma, so its "
+                                            "translation comes sooner. Better off for music: song lyrics get cut "
+                                            "mid-phrase. A change applies at the end of the line in progress."))
         self.full_row(self.one_sentence_note)
-        self.mute_box = QCheckBox("Mute the microphone while PC audio plays")
+        self.mute_box = QCheckBox(t("Mute the microphone while PC audio plays"))
         self.full_row(self.mute_box)
-        self.full_row(HelpText(MUTE_NOTE))
-        self.cleanup_box = QCheckBox("Remove stumbled repeats and filler sounds")
+        self.full_row(HelpText(t("Off by default: it would also hide you talking over a video.")))
+        self.cleanup_box = QCheckBox(t("Remove stumbled repeats and filler sounds"))
         self.full_row(self.cleanup_box)
-        self.full_row(HelpText(CLEANUP_NOTE))
+        self.full_row(HelpText(t("From both sources, before a line is shown, translated or saved.")))
         self.threads_box = Choice()
-        for threads, label in THREADS.items():
+        for threads, label in {2: t("2 (the default)"), 1: t("1, for a slower PC")}.items():
             self.threads_box.addItem(label, threads)
-        self.row("Threads", self.threads_box)
-        self.threads_note = HelpText(THREADS_NOTE)
+        self.row(t("Threads"), self.threads_box)
+        self.threads_note = HelpText(t("The processor threads speech recognition uses, shared by both sources. "
+                                       "Test my PC finds out whether this PC needs 1."))
         self.full_row(self.threads_note)
         self.options_note = HelpText()
         self.full_row(self.options_note)
@@ -147,7 +133,7 @@ class SourcesPage(Page):
 
     def _reading(self, level: float, hint: str) -> None:
         self.level_bar.set_level(level)
-        self.level_hint.setText(HINTS[hint])
+        self.level_hint.setText(hints()[hint])
 
     def refresh_devices(self) -> None:
         """Ask Windows for the devices now; a failure is said, and the saved choice stays."""
@@ -156,7 +142,7 @@ class SourcesPage(Page):
             self.device_problem.say([])
         except Exception as error:  # the audio system can refuse in many ways; the page must still open
             self._devices = []
-            self.device_problem.say([f"The device list could not be read: {error}"])
+            self.device_problem.say([t("The device list could not be read: {error}", error=error)])
         self._show()
 
     def _set(self, section: str, key: str, value) -> None:
@@ -178,7 +164,7 @@ class SourcesPage(Page):
         self._running = running
         self._started = self._options()
         self._show()
-        self.meter_note.say(METER_RESTS if running else "")
+        self.meter_note.say(t("The level meter rests during a session and returns when it stops.") if running else "")
         self._run_meter()
 
     def _options(self) -> tuple:
@@ -204,16 +190,19 @@ class SourcesPage(Page):
         for control in controls:
             control.blockSignals(False)
         now, started = self._options(), self._started
-        self.device_note.say(WAITS if self._running and now[:2] != started[:2] else "")
-        self.options_note.say(WAITS if self._running and now[2:] != started[2:] else "")
+        waits = t("This applies from the next session: the running session keeps what it opened with.")
+        self.device_note.say(waits if self._running and now[:2] != started[:2] else "")
+        self.options_note.say(waits if self._running and now[2:] != started[2:] else "")
 
     def _fill_devices(self, chosen: str) -> None:
         inputs = [device for device in self._devices or [] if device.kind == INPUT]
         default = next((device for device in inputs if device.is_default), None)
         self.device_box.clear()
-        self.device_box.addItem(f"{WINDOWS_DEFAULT}: {default.display_name}" if default else WINDOWS_DEFAULT, "")
+        self.device_box.addItem(t("Windows default: {device}", device=default.display_name) if default
+                                else t("Windows default"), "")
         for device in inputs:
             self.device_box.addItem(device.display_name, device.display_name)
         if chosen and self.device_box.findData(chosen) < 0:
-            self.device_box.addItem(NOT_CONNECTED.format(chosen) if self._devices is not None else chosen, chosen)
+            self.device_box.addItem(t("{device} (not connected)", device=chosen) if self._devices is not None else chosen,
+                                    chosen)
         self.device_box.setCurrentIndex(self.device_box.findData(chosen))

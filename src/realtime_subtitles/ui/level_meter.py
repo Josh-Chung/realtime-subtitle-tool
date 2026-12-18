@@ -18,15 +18,18 @@ from PySide6.QtWidgets import QWidget
 from realtime_subtitles.audio.convert import ALL_CHANNELS, to_mono
 from realtime_subtitles.audio.devices import INPUT
 from realtime_subtitles.audio.level import CLIPPING, FLOOR_DBFS, GOOD, QUIET, QUIET_DBFS, LevelMeter
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import theme, tokens
 from realtime_subtitles.ui.settings_parts import HAIRLINE, measure, settings_font
 
 READ_SECONDS = 0.05  # how often the meter reads: fast enough to follow speech
-HINTS = {
-    GOOD: "Good level.",
-    QUIET: "Too quiet: speak, or turn the gain up on the interface.",
-    CLIPPING: "Clipping: turn the gain down on the interface.",
-}
+def hints() -> dict[str, str]:
+    """What each level says beneath the meter, in the interface's language (issue #5)."""
+    return {
+        GOOD: t("Good level."),
+        QUIET: t("Too quiet: speak, or turn the gain up on the interface."),
+        CLIPPING: t("Clipping: turn the gain down on the interface."),
+    }
 
 
 def _audio_host():
@@ -73,7 +76,7 @@ class MicLevel(QObject):
                     self.reading.emit(meter.level(), meter.hint(self._clock()))
                 stopping.wait(READ_SECONDS)
         except Exception as error:  # the device can refuse in many ways; the settings window must stay up
-            self.problem.emit(f"The microphone can't be read: {error}")
+            self.problem.emit(t("The microphone can't be read: {error}", error=error))
         finally:
             if stream is not None:
                 stream.close()
