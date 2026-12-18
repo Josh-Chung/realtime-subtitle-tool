@@ -83,6 +83,7 @@
 | The Sandbox gate waited on an empty `exit_code.txt` | `echo %ERRORLEVEL%> file` | cmd.exe reads the digit before `>` as a handle | `> file echo %ERRORLEVEL%` | 2026-12-09 | Claude | Promoted (`tests/packaging/test_sandbox_gate.py`) |
 | First test-WAV cuts clipped words | Cut at token times | A streaming model times tokens up to 0.5 s late | Cut inside pauses found by loudness | 2026-12-09 | Claude | Resolved (`tests/fixtures/README.md`) |
 | Closing the gate's Sandbox asked Josh to confirm | `taskkill` from the host | Sandbox's "are you sure" dialog | The run script ends with `shutdown /s /t 0` inside; never close it from the host | 2026-12-09 | Claude | Promoted (`tests/packaging/test_sandbox_gate.py`) |
+| A lookup read the tool's own popup instead of the selection ("Could not read the selected text", the log naming `python.exe`) | #7 F4 (2026-12-19), Josh's first lookups in Chrome and Typora after they started; a second lookup worked | The popup took the keyboard as it opened, while UI Automation was still asking another thread for the focused element; Chromium programs answer slowly on a first reading, so the popup often won, and every retry read it too | The popup opens without the keyboard (`WA_ShowWithoutActivating`) and takes it at the lookup's next state, once the reading is done (`fc00f8a`); tests in `test_lookup_popup.py` and `test_gui.py`. Any window the tool shows during a lookup must leave the keyboard where it is until the reading ends | 2026-12-19 | Claude | Resolved |
 
 ---
 
