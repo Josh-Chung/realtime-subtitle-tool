@@ -25,8 +25,9 @@ def make_lookups():
     """make(*selections, ...) -> (the flow, the queue of shown states, the provider, the provider_for calls)."""
     made = []
 
-    def make(*selected, provider=None, problem="", usage=None, chinese=False, settings=None):
+    def make(*selected, provider=None, problem="", usage=None, chinese=False, settings=None, keys=None):
         shown, asked = queue.Queue(), []
+        keys = keys if keys is not None else {}
         provider = provider or StubProvider()
         readings = [item if isinstance(item, Reading) else Reading(selection.READ, item, "Discord.exe")
                     for item in selected]
@@ -34,7 +35,7 @@ def make_lookups():
                        interface_is_chinese=chinese, read=lambda: readings.pop(0),
                        provider_for=lambda translator: asked.append(dict(translator)) or
                        ((None, problem) if problem else (provider, "")),
-                       run=lambda work: work())
+                       key_of=lambda provider: keys.get(provider), run=lambda work: work())
         made.append(flow)
         return flow, shown, provider, asked
 
@@ -251,6 +252,22 @@ def test_the_translator_is_built_once_and_again_when_its_settings_change(make_lo
     flow.look_up()
     shown_until(shown, TRANSLATED)
     assert [a["provider"] for a in asked] == ["microsoft", "claude"]
+
+
+def test_a_key_changed_in_settings_reaches_the_next_lookup(make_lookups):
+    """Keys live in Credential Manager, not in the settings, so the flow checks the key itself."""
+    keys = {"microsoft": "first-key"}
+    flow, shown, _, asked = make_lookups("one", "two", "three", keys=keys)
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    assert len(asked) == 1
+
+    keys["microsoft"] = "second-key"
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    assert len(asked) == 2
 
 
 def test_a_lookup_counts_into_the_app_s_usage(make_lookups):

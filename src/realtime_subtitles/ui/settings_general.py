@@ -52,7 +52,7 @@ class GeneralPage(Page):
 
         self.group(t("Hotkeys"))
         hotkeys = {"start_stop_session": t("Start or stop a session"), "show_hide_window": t("Show or hide the window"),
-                   "toggle_microphone": t("Turn the microphone on or off")}
+                   "toggle_microphone": t("Turn the microphone on or off"), "lookup": t("Look up the selection")}
         for name, label in hotkeys.items():
             edit = QKeySequenceEdit()
             edit.setMaximumSequenceLength(1)

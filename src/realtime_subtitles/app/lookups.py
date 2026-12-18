@@ -12,10 +12,14 @@ answer or choice for an older lookup is dropped.
 
 The lookup translator is the subtitles' Translator with one worker of its
 own (TR8's attempts, limits and pause), built from the translator settings
-on first use and again whenever they change, and counting into the app's
-one usage counter. Nothing here logs the text (B1).
+on first use and again whenever they or the provider's key change, and
+counting into the app's one usage counter. Keys live in Credential Manager,
+not in the settings, so each lookup reads the key and compares a SHA-256
+fingerprint of it; no second copy is kept (TR9). Nothing here logs the
+text (B1).
 """
 
+import hashlib
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +30,7 @@ from realtime_subtitles.app.translate import provider_for as settings_provider
 from realtime_subtitles.lookup import selection
 from realtime_subtitles.lookup.privacy import PrivatePart, find_private, hide, put_back
 from realtime_subtitles.translation.direction import lookup_direction
+from realtime_subtitles.translation.keys import load_key
 from realtime_subtitles.translation.presets import chosen_model, lookup_cost, prices_with
 from realtime_subtitles.translation.provider import TranslationRequest
 from realtime_subtitles.translation.quota import MICROSOFT
@@ -76,9 +81,10 @@ class Lookups:
 
     def __init__(self, settings: dict, show: Callable[[LookupState], None], usage, notify: Callable = lambda item: None,
                  interface_is_chinese: bool = False, read: Callable[[], selection.Reading] = selection.read_selection,
-                 provider_for: Callable = settings_provider, run: Callable | None = None):
+                 provider_for: Callable = settings_provider, key_of: Callable[[str], str] = load_key,
+                 run: Callable | None = None):
         self._settings, self._show, self._usage, self._notify = settings, show, usage, notify
-        self._chinese, self._read, self._provider_for = interface_is_chinese, read, provider_for
+        self._chinese, self._read, self._provider_for, self._key_of = interface_is_chinese, read, provider_for, key_of
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lookup") if run is None else None
         self._run = run or self._pool.submit
         self._lock = threading.Lock()  # guards everything below
@@ -175,7 +181,9 @@ class Lookups:
 
     def _translator_now(self):
         """(translator, provider, problem): built from the settings as they are now, again if they changed."""
-        wanted = json.dumps([self._settings["translator"], self._settings["language"]["pair"]], sort_keys=True)
+        key = self._key_of(self._settings["translator"]["provider"]) or ""
+        wanted = json.dumps([self._settings["translator"], self._settings["language"]["pair"],
+                             hashlib.sha256(key.encode("utf-8")).hexdigest()], sort_keys=True)
         with self._lock:
             if wanted != self._built_for:
                 if self._translator is not None:

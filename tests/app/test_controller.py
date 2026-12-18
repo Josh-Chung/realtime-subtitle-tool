@@ -253,7 +253,8 @@ def test_launch_takes_the_hotkeys_and_starts_no_session_unless_asked(app, qapp):
     app.hotkey_problem.connect(lambda *problem: problems.append(problem))
     app.launch()
     settle(app, qapp)
-    assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S", "toggle_microphone": "Ctrl+Alt+M"}
+    assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S", "toggle_microphone": "Ctrl+Alt+M",
+                                      "lookup": "Ctrl+Alt+T"}
     assert any("Ctrl+Alt+H" in text for text in app.messages)  # the user picks another
     assert [name for name, text in problems if text] == ["show_hide_window"]  # shown beside its field too
     assert app.window.isVisible() and app.sessions.log == []  # SE1: opens stopped
@@ -480,6 +481,14 @@ def test_a_provider_that_cannot_be_built_changes_nothing_and_says_why(app, qapp)
 def test_switching_while_stopped_applies_from_the_next_session(app, qapp):
     app.switch_translator("deepseek")
     assert app.saved == [("translator", "provider", "deepseek")] and "next session" in app.messages[-1]
+
+
+def test_the_lookup_hotkey_asks_for_a_lookup_with_or_without_a_session(app, qapp):
+    """Issue #7: Ctrl+Alt+T looks up the selection; lookups need no session."""
+    asked = []
+    app.lookup_asked.connect(lambda: asked.append(True))
+    app.hotkeys.pressed.emit("lookup")
+    assert asked == [True] and app.sessions.log == []
 
 
 def test_the_microphone_hotkey_switches_the_microphone_as_a_click_on_mic_does(app, qapp):

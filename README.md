@@ -250,6 +250,11 @@ Windows 10 22H2 or Windows 11, x64.
    the window. Ctrl+Alt+H shows or hides the window, and Ctrl+Alt+M turns the
    microphone on or off, even while the window is locked. While a source is
    off, the window says "PC audio off" or "Mic off" at its top right.
+   Select text in any program and press Ctrl+Alt+T to see its translation
+   in a popup by the mouse pointer, with or without a session (issue #7,
+   being built: [selection-translation.md](docs/selection-translation.md)).
+   Text that looks private -- a key, a card number, an ID number, a
+   password -- is held back until you choose to hide it, send it or cancel.
    Right-click the
    tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
    saving a transcript or MP3, **Settings...**, **Test my PC** and **Quit**.

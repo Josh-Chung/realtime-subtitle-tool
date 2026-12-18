@@ -94,8 +94,14 @@ def test_the_page_opens_on_the_saved_combinations(page):
 
 def test_the_microphone_hotkey_has_its_own_row_beside_the_other_two(page):
     """Issue #1: a third hotkey, changed like the other two."""
-    assert list(page.hotkey_edits) == ["start_stop_session", "show_hide_window", "toggle_microphone"]
+    assert list(page.hotkey_edits)[:3] == ["start_stop_session", "show_hide_window", "toggle_microphone"]
     assert shown(page, "toggle_microphone") == "Ctrl+Alt+M"
+
+
+def test_the_lookup_hotkey_has_its_own_row_after_the_others(page):
+    """Issue #7: Ctrl+Alt+T looks up the selection, changed like the other hotkeys."""
+    assert list(page.hotkey_edits) == ["start_stop_session", "show_hide_window", "toggle_microphone", "lookup"]
+    assert shown(page, "lookup") == "Ctrl+Alt+T"
 
 
 def test_a_recorded_combination_is_said_in_the_hotkeys_own_words(page):

@@ -21,6 +21,9 @@ each stream applies it at the end of its line in progress.
 A Start that finds the speech model missing or wrong asks for the download
 window (PK3), naming the files to fetch.
 
+The lookup hotkey (#7) is handed on as lookup_asked: lookups need no
+session, and run in their own flow (app/lookups.py).
+
 When the free limit pauses translation, its notice and a tray item offer
 the switch window; nothing switches provider but the user's click there
 (B2), and a switch reaches a running session at once.
@@ -45,7 +48,7 @@ from realtime_subtitles.translation.keys import provider_label
 from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
 from realtime_subtitles.ui import theme
 
-HOTKEYS = ("start_stop_session", "show_hide_window", "toggle_microphone")
+HOTKEYS = ("start_stop_session", "show_hide_window", "toggle_microphone", "lookup")
 SAVING = {"transcript": "transcript", "audio": "audio_file"}  # the switch -> its settings section
 LOOK = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
 
@@ -57,6 +60,7 @@ class Controller(QObject):
     finished = Signal()  # after Quit: the session is stopped, the app may close
     setting_changed = Signal(str, str, object)  # every change saved, from anywhere: an open settings window follows
     hotkey_problem = Signal(str, str)  # a hotkey's name and why it was refused; empty once it is taken
+    lookup_asked = Signal()  # the lookup hotkey (#7)
     running_changed = Signal(bool)  # a session started or stopped: settings that wait for the next Start say so
     offer_switch = Signal()  # B2: the user asked to see the paid providers; only their click in it switches
     model_needed = Signal(object)  # PK3: the names of the speech model's files a Start found missing or wrong
@@ -296,6 +300,8 @@ class Controller(QObject):
             self.toggle_window()
         elif name == "toggle_microphone":
             self.set_source(MICROPHONE, not self.settings["sources"][MICROPHONE])
+        elif name == "lookup":
+            self.lookup_asked.emit()
 
     def open_save_folder(self) -> None:
         """The chosen folder; if it is gone, the default one, made if needed -- never the chosen one (SF3)."""

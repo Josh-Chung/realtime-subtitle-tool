@@ -110,6 +110,36 @@ def start_interface_language(app, settings: dict):
     return translator
 
 
+class LookupLink:
+    """Joins the lookup hotkey, the flow and the popup (#7): the program in front is remembered as a lookup
+    begins, the popup opens by the pointer at the lookup's first state, and Esc gives the keyboard back."""
+
+    def __init__(self, lookups, popup, pointer=None, foreground=None, give_focus=None):
+        from PySide6.QtGui import QCursor
+
+        from realtime_subtitles.ui import foreground as front
+
+        self._lookups, self._popup = lookups, popup
+        self._pointer = pointer or QCursor.pos
+        self._foreground = foreground or front.foreground_window
+        self._give_focus = give_focus or front.give_focus
+        self._source = 0
+
+    def look_up(self) -> None:
+        self._source = self._foreground()
+        self._lookups.look_up()
+
+    def show(self, state) -> None:
+        from realtime_subtitles.app.lookups import READING
+
+        if state.kind == READING:
+            self._popup.open_at(self._pointer())
+        self._popup.show_state(state)
+
+    def give_back(self) -> None:
+        self._give_focus(self._source)
+
+
 RESTART = 75  # run_app's answer after Restart now, a code Qt never gives itself: main opens the app again
 
 
@@ -118,11 +148,14 @@ def run_app(argv: list[str] | None = None) -> int:
     from PySide6.QtWidgets import QApplication
 
     from realtime_subtitles.app.controller import Controller
+    from realtime_subtitles.app.lookups import Lookups
+    from realtime_subtitles.infra import wording
     from realtime_subtitles.infra.log import start_log_file
     from realtime_subtitles.infra.paths import data_root
     from realtime_subtitles.infra.settings import load_settings, save_setting
     from realtime_subtitles.ui import theme
     from realtime_subtitles.ui.hotkeys import HotkeyHost
+    from realtime_subtitles.ui.lookup_popup import LookupPopup
     from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
     from realtime_subtitles.ui.qt_bridge import UiPump
     from realtime_subtitles.ui.settings_window import SettingsWindow
@@ -145,9 +178,16 @@ def run_app(argv: list[str] | None = None) -> int:
     window = SubtitleWindow(model, theme.load_look(shown["theme"], shown), shown["show_source_mark"])
     tray, hotkeys, ui = Tray(), HotkeyHost(), queue.Queue()
     default_folder = resolve(load_defaults()["save_folder"]["path"])
-    controller = Controller(settings, session_maker(ui, SpeechModel(), default_folder, Usage(usage_file())), save_setting,
+    usage = Usage(usage_file())  # one for the whole app: sessions and lookups count into it (#7)
+    controller = Controller(settings, session_maker(ui, SpeechModel(), default_folder, usage), save_setting,
                             window, tray, hotkeys, os.startfile, default_folder)
-    pump = UiPump(ui, model, window, on_notice=controller.notice)
+    lookups = Lookups(settings, ui.put, usage, notify=ui.put,
+                      interface_is_chinese=wording.language() != wording.ENGLISH)
+    popup = LookupPopup(give_back=lambda: link.give_back())
+    link = LookupLink(lookups, popup)
+    controller.lookup_asked.connect(link.look_up)
+    popup.chosen.connect(lookups.choose)
+    pump = UiPump(ui, model, window, on_notice=controller.notice, on_lookup=link.show)
     settings_window = SettingsWindow(settings)
     settings_window.changed.connect(controller.apply_setting)
     settings_window.restart_asked.connect(controller.restart)
@@ -158,6 +198,9 @@ def run_app(argv: list[str] | None = None) -> int:
     switch_window = SwitchTranslatorWindow(settings)
     controller.offer_switch.connect(switch_window.open)
     switch_window.chosen.connect(controller.switch_translator)  # B2: only the user's click switches
+    popup.switch_asked.connect(switch_window.open)  # a lookup found translation paused (B2)
+    controller.finished.connect(lookups.close)
+    controller.finished.connect(popup.close)
     controller.finished.connect(switch_window.close)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
     controller.finished.connect(settings_window.close)  # its level meter lets go of the microphone

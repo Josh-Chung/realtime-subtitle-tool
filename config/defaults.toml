@@ -96,6 +96,7 @@ show_source_mark = true
 start_stop_session = "Ctrl+Alt+S"
 show_hide_window = "Ctrl+Alt+H"
 toggle_microphone = "Ctrl+Alt+M"  # issue #1: works while the window is locked or hidden
+lookup = "Ctrl+Alt+T"  # issue #7: translates the text selected in any program; needs no session
 
 [transcript]
 # TF1-TF2: off by default; when on, plain text on and SRT off

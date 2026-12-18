@@ -140,6 +140,40 @@ def test_every_session_counts_into_the_one_usage_counter_the_app_made(settings, 
     assert given == [usage, usage]
 
 
+class FakePopup:
+    def __init__(self):
+        self.calls = []
+
+    def open_at(self, pointer):
+        self.calls.append(("open at", pointer))
+
+    def show_state(self, state):
+        self.calls.append(("show", state.kind))
+
+
+class FakeFlow:
+    def __init__(self):
+        self.looked = 0
+
+    def look_up(self):
+        self.looked += 1
+
+
+def test_a_lookup_remembers_the_program_in_front_and_opens_its_popup_by_the_pointer_once(qapp):
+    from realtime_subtitles.app.lookups import READING, TRANSLATED, TRANSLATING, LookupState
+
+    popup, flow, given = FakePopup(), FakeFlow(), []
+    link = gui.LookupLink(flow, popup, pointer=lambda: "the pointer", foreground=lambda: 4242, give_focus=given.append)
+    link.look_up()
+    for kind in (READING, TRANSLATING, TRANSLATED):
+        link.show(LookupState(1, kind, "look this up"))
+
+    assert flow.looked == 1
+    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", TRANSLATING), ("show", TRANSLATED)]
+    link.give_back()
+    assert given == [4242]
+
+
 def test_the_loaded_model_closes_lines_after_the_silence_the_app_asks_for():
     # A value other than sherpa-onnx's own 1.2 s shows the app's number is the one in force.
     spec = gui.models.load_model_spec()
