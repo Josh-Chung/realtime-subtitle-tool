@@ -25,9 +25,9 @@ def read_selection_command(seconds: float, out, sleep=time.sleep, read=selection
     for attempt in range(1, ATTEMPTS + 1):
         if attempt > 1:
             sleep(GAP_SECONDS)
-        began = time.monotonic()
+        began = time.perf_counter()
         reading = read()
-        took = round((time.monotonic() - began) * 1000)
+        took = round((time.perf_counter() - began) * 1000)
         program = reading.program or "an unnamed program"
         found_text = f": {len(reading.text)} characters: {reading.text}" if reading.outcome == selection.READ else ""
         out.write(f"Attempt {attempt}: {program} -- {reading.outcome}{found_text} ({took} ms)\n")

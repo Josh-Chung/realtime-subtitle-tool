@@ -50,3 +50,13 @@ def test_the_command_line_runs_the_probe_with_its_seconds(monkeypatch):
     calls = []
     monkeypatch.setattr(main.read_selection, "read_selection_command", lambda seconds, out: calls.append(seconds) or 0)
     assert main.main(["--read-selection", "6"]) == 0 and calls == [6.0]
+
+
+def test_each_attempt_s_time_comes_from_the_precise_clock(monkeypatch):
+    """time.monotonic moves in 15.6 ms steps on Windows; perf_counter does not."""
+    ticks = iter([10.0, 10.25] * read_selection.ATTEMPTS)
+    monkeypatch.setattr(read_selection.time, "perf_counter", lambda: next(ticks))
+
+    report = run([Reading(NO_TEXT_PATTERN, "", "Discord.exe")] * read_selection.ATTEMPTS)[1]
+
+    assert "(250 ms)" in report.splitlines()[1]
