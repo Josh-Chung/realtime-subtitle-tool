@@ -15,17 +15,13 @@ import types
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLabel, QPushButton
 
-from realtime_subtitles.translation.keys import PROVIDERS, load_key
+from realtime_subtitles.infra.wording import t
+from realtime_subtitles.translation.keys import PROVIDERS, load_key, provider_label
 from realtime_subtitles.translation.presets import PRESETS, hourly_cost, prices_with
 from realtime_subtitles.translation.quota import MICROSOFT
 from realtime_subtitles.ui.settings_parts import HelpText, Page, style_sheet
 from realtime_subtitles.ui.settings_translation import CLAUDE, CUSTOM, cost_note, per_hour, sources_on
 from realtime_subtitles.ui.tray import APP_NAME, app_icon
-
-INTRO = ("Translation is paused until next month; the original subtitles continue. You can switch to a paid "
-         "provider now: it translates from the next line, and costs only what it translates.")
-NO_KEY = "No key kept: add one in Settings, Translation."
-CLAUDE_SIGN_IN = "No key kept: add one in Settings, Translation, or Claude uses the Claude SDK's own sign-in."
 
 
 class SwitchTranslatorWindow(Page):
@@ -34,19 +30,21 @@ class SwitchTranslatorWindow(Page):
     def __init__(self, settings: dict, keys=None):
         super().__init__()
         self.setWindowFlag(Qt.WindowType.Window)
-        self.setWindowTitle(f"Switch translator - {APP_NAME}")
+        self.setWindowTitle(t("Switch translator - {app}", app=APP_NAME))
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
         self._settings = settings  # the app's own, so each open sees the latest choices
         self.keys = keys or types.SimpleNamespace(load=load_key)
-        self.group("Free translation limit reached")
-        self.full_row(HelpText(INTRO))
+        self.group(t("Free translation limit reached"))
+        self.full_row(HelpText(t("Translation is paused until next month; the original subtitles continue. You can "
+                                 "switch to a paid provider now: it translates from the next line, and costs only what "
+                                 "it translates.")))
         self.costs, self.switches, self.key_notes, self._rows = {}, {}, {}, {}
         for provider in PROVIDERS:
             if provider == MICROSOFT or (provider in PRESETS and not PRESETS[provider].source):
                 continue  # the free one is what ran out; an unverified preset is never offered (B4)
-            self.costs[provider], self.switches[provider] = QLabel(), QPushButton("Switch")
-            self.row(PROVIDERS[provider], self.costs[provider], self.switches[provider])
+            self.costs[provider], self.switches[provider] = QLabel(), QPushButton(t("Switch"))
+            self.row(provider_label(provider), self.costs[provider], self.switches[provider])
             holder = self.costs[provider].parentWidget()
             self._rows[provider] = (holder, self._form.labelForField(holder), self.costs[provider], self.switches[provider])
             self.key_notes[provider] = HelpText()
@@ -54,7 +52,7 @@ class SwitchTranslatorWindow(Page):
             self.switches[provider].clicked.connect(lambda checked=False, provider=provider: self._choose(provider))
         self.cost_note = HelpText(cost_note())
         self.full_row(self.cost_note)
-        self.not_now = QPushButton("Not now")
+        self.not_now = QPushButton(t("Not now"))
         self.row("", self.not_now)
         self.not_now.clicked.connect(self.close)
 
@@ -80,10 +78,12 @@ class SwitchTranslatorWindow(Page):
                 widget.setVisible(offered)
             cost = hourly_cost(model, sources, prices) if model else None
             self.costs[provider].setText(f"{model}: {per_hour(cost, sources)}" if cost is not None
-                                         else f"{model}: no price known")
+                                         else t("{model}: no price known", model=model))
             kept = bool(self._kept(provider))
             self.switches[provider].setEnabled(kept or provider == CLAUDE)
-            note = "" if kept or not offered else (CLAUDE_SIGN_IN if provider == CLAUDE else NO_KEY)
+            claude_note = t("No key kept: add one in Settings, Translation, or Claude uses the Claude SDK's own sign-in.")
+            note = "" if kept or not offered else (claude_note if provider == CLAUDE
+                                                   else t("No key kept: add one in Settings, Translation."))
             self.key_notes[provider].say(note)
 
     def _kept(self, provider: str) -> str:

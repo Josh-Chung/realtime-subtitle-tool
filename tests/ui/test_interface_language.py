@@ -35,6 +35,7 @@ from realtime_subtitles.ui.settings_translation import TranslationPage
 from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
+from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
 
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
@@ -228,6 +229,18 @@ def test_the_translation_page_shows_no_english(qapp, chinese):
         texts += shown_texts(page)
     assert not page.provider_note.isHidden()
     assert english_left(texts, TRANSLATOR_NAMES) == []
+
+
+def test_the_switch_window_shows_no_english(qapp, chinese):
+    settings = copy.deepcopy(load_defaults())
+    settings["translator"].update(base_url="https://example.invalid/v1", models={"custom": "own-model"})  # offered too
+    window = SwitchTranslatorWindow(settings, keys=NoKeys())  # no key kept: each row says how to add one
+    window.open()
+    try:
+        assert english_left(shown_texts(window), TRANSLATOR_NAMES + ["own-model"]) == []
+    finally:
+        window.close()
+        window.deleteLater()
 
 
 # --- the term list ---------------------------------------------------------------------------------------------
