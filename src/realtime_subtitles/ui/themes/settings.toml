@@ -4,4 +4,7 @@ surface_control = "plum_22"
 text_settings = "parchment_91"
 text_help = "parchment_72"
 accent_control = "parchment_80"
+# an accent button under the mouse (Start and Stop on the subtitle window): one ramp step deeper,
+# so it shows on dark and light panels alike; the pointer stays an arrow (issue #3)
+accent_control_hover = "parchment_72"
 text_on_accent = "plum_12"

@@ -3,10 +3,10 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionButton
 
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
@@ -201,6 +201,37 @@ def test_a_disabled_button_is_painted_in_its_theme_s_colors_as_see_through_as_it
         pixels = [image.pixelColor(x, y) for x in range(round(box.left() * ratio), round(box.right() * ratio))
                   for y in range(round(box.top() * ratio), round(box.bottom() * ratio))]
         assert any(close_to(pixel, word.name(), slack=6) for pixel in pixels), (name, backdrop)  # the word is drawn in it
+
+
+@pytest.mark.parametrize("name", theme.THEMES)
+def test_an_enabled_button_deepens_one_step_under_the_mouse_and_the_pointer_stays_an_arrow(window, qapp, name):
+    """Issue #3: Start and Stop show they can be clicked by a hover color; the arrow stays, as Windows advises.
+
+    Each button is painted through its style, at rest and as if the mouse were over it. Qt 6.12 lets only a real
+    mouse put a button with a style-sheet hover rule under the mouse -- a test can neither set
+    it nor send it without moving the user's pointer -- so the live window is checked by hand.
+    """
+    window.set_look(theme.load_look(name))
+    window.set_running(False)  # Start is the enabled one
+    qapp.processEvents()
+    start, stop, colors = window.start_button, window.stop_button, theme.settings_colors()
+
+    def fill(button, hovered: bool) -> QColor:
+        option = QStyleOptionButton()
+        button.initStyleOption(option)
+        if hovered:
+            option.state |= QStyle.StateFlag.State_MouseOver
+        image = QImage(button.size(), QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        button.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, button)
+        painter.end()
+        return image.pixelColor(2, button.height() // 2)  # inside the button, clear of its word
+
+    assert close_to(fill(start, hovered=False), colors["accent_control"]), name
+    assert close_to(fill(start, hovered=True), colors["accent_control_hover"]), name
+    assert start.cursor().shape() == Qt.CursorShape.ArrowCursor
+    assert close_to(fill(stop, hovered=True), fill(stop, hovered=False).name()), name  # a button that cannot be clicked does not answer
 
 
 def full_model():
