@@ -119,8 +119,25 @@ def test_a_session_loads_the_model_with_the_threads_and_line_closing_silence_in_
 
     assert settings["recognition"]["line_closing_silence"] == 1.2  # Settings Contract row 19 (Josh, 2026-12-13)
     settings["recognition"]["threads"] = 1
-    gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, lambda text: None)
+    gui.session_maker(queue.Queue(), Ready(), tmp_path, None)(settings, lambda text: None)
     assert asked == [(1, 1.2)]
+
+
+def test_every_session_counts_into_the_one_usage_counter_the_app_made(settings, monkeypatch, tmp_path):
+    """Each counter reads the counts file once and later writes its whole copy back, so two would lose counts."""
+    given = []
+    monkeypatch.setattr(gui, "LiveSession", lambda *args, **kwargs: given.append(kwargs["usage"]))
+    monkeypatch.setattr(gui, "provider_for", lambda translator: (object(), ""))
+
+    class Ready:
+        def ready(self, tell, threads, line_closing_silence):
+            return None
+
+    usage = object()
+    new_session = gui.session_maker(queue.Queue(), Ready(), tmp_path, usage)
+    new_session(settings, lambda text: None)
+    new_session(settings, lambda text: None)
+    assert given == [usage, usage]
 
 
 def test_the_loaded_model_closes_lines_after_the_silence_the_app_asks_for():
@@ -152,7 +169,7 @@ def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and
     settings["translator"].update(provider="custom", models={"custom": "local-model", "openai": "another-model"},
                                   base_url="http://localhost:11434/v1", region="")
     told = []
-    gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, told.append)
+    gui.session_maker(queue.Queue(), Ready(), tmp_path, None)(settings, told.append)
     assert asked == [("custom", "local-model", "", "http://localhost:11434/v1")]
     assert told == ["No key. Original subtitles continue without translation."]
 

@@ -71,8 +71,13 @@ class SpeechModel:
         return self._engines
 
 
-def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path):
-    """new_session(settings, tell) for the controller: one LiveSession, its translator chosen now."""
+def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path, usage: Usage | None):
+    """new_session(settings, tell) for the controller: one LiveSession, its translator chosen now.
+
+    Every session counts into the one usage counter the app made: each counter
+    reads the counts file once and writes its whole copy back, so two would
+    lose each other's counts (#7: lookups count into it too).
+    """
 
     def new_session(settings: dict, tell) -> LiveSession:
         recognition = settings["recognition"]
@@ -81,7 +86,7 @@ def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path):
         if provider is None:
             tell(f"{problem} Original subtitles continue without translation.")
         return LiveSession(settings, engines, ui, open_sinks=partial(open_sinks, settings, ui.put, default_folder),
-                           provider=provider, usage=Usage(usage_file()) if provider else None)
+                           provider=provider, usage=usage)
 
     return new_session
 
@@ -140,7 +145,7 @@ def run_app(argv: list[str] | None = None) -> int:
     window = SubtitleWindow(model, theme.load_look(shown["theme"], shown), shown["show_source_mark"])
     tray, hotkeys, ui = Tray(), HotkeyHost(), queue.Queue()
     default_folder = resolve(load_defaults()["save_folder"]["path"])
-    controller = Controller(settings, session_maker(ui, SpeechModel(), default_folder), save_setting,
+    controller = Controller(settings, session_maker(ui, SpeechModel(), default_folder, Usage(usage_file())), save_setting,
                             window, tray, hotkeys, os.startfile, default_folder)
     pump = UiPump(ui, model, window, on_notice=controller.notice)
     settings_window = SettingsWindow(settings)
