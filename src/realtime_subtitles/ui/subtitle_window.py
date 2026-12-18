@@ -14,14 +14,20 @@ set_look() re-points them and repaints, so a changed setting shows at once
 (DI2). Layout (DI3, V1): the newest pair at the bottom, older pairs above,
 fading one step each; the original line ranks first -- larger and bold --
 with the translation beneath it, smaller and in a quieter tone; a partial
-line is lighter and regular until it becomes final. Lines are centered and
-wrap at the window's width. The text has its own layer, so the shadow falls
-behind the text and never behind the panel. Status marks sit top right,
-each an icon and a text label (H5); the PC / Mic tag sits before each
-original line, and can be hidden.
+line is lighter and regular until it becomes final, and keeps a line free
+beneath it for its translation, so becoming final moves nothing. Every line
+starts on one left edge and wraps at the window's width, so a line still
+being spoken grows to the right and its words stay put (Josh, issue #6).
+When lines arrive or grow, each row still shown glides from where it was to
+its new place (MOTION_SCROLL_MS), and a new row moves with the row above it,
+so nothing jumps (issue #6). The text has its own layer, so the shadow falls
+behind the text and never behind the panel. Status marks sit top right, each
+an icon and a text label (H5); the PC / Mic tag sits before each original
+line, in a column of its own so every line shares the one edge (H3), and can
+be hidden.
 """
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFontInfo, QFontMetricsF, QGuiApplication, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QHBoxLayout, QPushButton, QWidget
 
@@ -46,8 +52,8 @@ def screens_now() -> list[placement.Screen]:
     ]
 
 
-def _wrap(text: str, font, width: float, indent: float = 0.0) -> tuple[QTextLayout, list]:
-    """Break text into lines no wider than width; the first line leaves room for a tag."""
+def _wrap(text: str, font, width: float) -> tuple[QTextLayout, list]:
+    """Break text into lines no wider than width."""
     layout = QTextLayout(text, font)
     option = QTextOption()
     option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
@@ -55,7 +61,7 @@ def _wrap(text: str, font, width: float, indent: float = 0.0) -> tuple[QTextLayo
     layout.beginLayout()
     lines = []
     while (line := layout.createLine()).isValid():
-        line.setLineWidth(max(_HAIRLINE, width - (indent if not lines else 0.0)))
+        line.setLineWidth(max(_HAIRLINE, width))
         line.setPosition(QPointF(0, 0))
         lines.append(line)
     layout.endLayout()
@@ -111,6 +117,15 @@ class SubtitleWindow(QWidget):
             row.addWidget(button)
         self._settle = QTimer(self, singleShot=True, interval=PLACEMENT_SETTLE_MS)
         self._settle.timeout.connect(self._report_placement)
+        self._targets: dict[tuple, float] = {}  # each shown row's top, as its height above the rows' bottom line, by key
+        self._starts: dict[tuple, float] = {}  # how far below its place each row is drawn as a glide begins
+        self._remaining = 0.0  # the share of each start still to go: 1 as a glide begins, 0 once it is done
+        self._glide = QVariantAnimation(self)
+        self._glide.setStartValue(1.0)
+        self._glide.setEndValue(0.0)
+        self._glide.setDuration(tokens.MOTION_SCROLL_MS)
+        self._glide.setEasingCurve(getattr(QEasingCurve.Type, tokens.MOTION_SCROLL_EASING))
+        self._glide.valueChanged.connect(self._glided)
         self.set_look(look)
         self.set_running(False)
 
@@ -141,10 +156,12 @@ class SubtitleWindow(QWidget):
             button.setFont(self._fonts["tag"])
         self._controls.adjustSize()
         self._show_controls()
+        self._settle_rows()
         self.update()
 
     def set_show_source_marks(self, show: bool) -> None:
         self.show_source_marks = show
+        self._settle_rows()
         self.update()
 
     def set_locked(self, locked: bool) -> None:
@@ -179,8 +196,47 @@ class SubtitleWindow(QWidget):
         self.update()
 
     def refresh(self) -> None:
-        """The model changed."""
+        """The model changed. Each row still shown is drawn first where it was, then glides to its new place; a new
+        row moves with the nearest older row kept (the nearest newer one at the top), so nothing jumps or overlaps.
+        With no row kept -- a new session -- the rows simply appear."""
+        targets = self._row_targets()
+        kept = {key: height - self._targets[key] + self._shift(key) for key, height in targets.items() if key in self._targets}
+        starts, above = {}, next(iter(kept.values()), 0.0)
+        for key in targets:  # oldest first
+            above = starts[key] = kept.get(key, above)
+        self._targets = targets
+        self._glide.stop()
+        if any(abs(start) >= _HAIRLINE / 2 for start in starts.values()):  # less than half a pixel is no move
+            self._starts, self._remaining = starts, 1.0
+            self._glide.start()
+        else:
+            self._starts, self._remaining = {}, 0.0
         self.update()
+
+    def _shift(self, key: tuple) -> float:
+        """How far below its place a row is drawn right now."""
+        return self._starts.get(key, 0.0) * self._remaining
+
+    def _glided(self, remaining) -> None:
+        self._remaining = float(remaining)
+        self._text.update()
+
+    def _settle_rows(self) -> None:
+        """The layout changed under the rows -- the size, the type, the tags: they take their new places at once."""
+        self._glide.stop()
+        self._starts, self._remaining = {}, 0.0
+        self._targets = self._row_targets()
+
+    def _row_targets(self) -> dict[tuple, float]:
+        """Each shown row's top as its height above the rows' bottom line, oldest first, laid out as paint_text lays it."""
+        padding = self._space["space_panel_padding"]
+        area = QRectF(self.rect()).adjusted(padding, padding, -padding, -padding)
+        bottom, heights = area.bottom(), {}
+        for row in reversed(self.model.rows()):
+            top = self._paint_row(None, row, area, bottom)
+            heights[row.key] = area.bottom() - top
+            bottom = top - self._space["space_pair_gap"]
+        return dict(reversed(heights.items()))
 
     # --- where it is -----------------------------------------------------------------
 
@@ -213,6 +269,7 @@ class SubtitleWindow(QWidget):
         self._text.setGeometry(self.rect())
         padding = self._space["space_panel_padding"]
         self._controls.move(padding, padding)
+        self._settle_rows()  # a new width wraps the lines anew
         self._settle.start()
 
     def _report_placement(self) -> None:
@@ -298,42 +355,55 @@ class SubtitleWindow(QWidget):
         rows_top = area.top() + self._band_height(bool(marks))  # the lines start right under the band
         painter.setClipRect(QRectF(bounds.left(), rows_top, bounds.width(), bounds.bottom() - rows_top))
         bottom = area.bottom() - self._band_height(True)  # the band's space again below, so top and bottom match
+        reach = max(map(abs, self._starts.values()), default=0.0) * self._remaining  # rows still away from their places
         for row in reversed(self.model.rows()):
-            bottom = self._paint_row(painter, row, area, bottom) - space["space_pair_gap"]
-            if bottom < rows_top:
+            shift = self._shift(row.key)  # gliding: drawn this far below its place
+            bottom = self._paint_row(painter, row, area, bottom + shift) - shift - space["space_pair_gap"]
+            if bottom + reach < rows_top:
                 break
 
-    def _paint_row(self, painter: QPainter, row: Row, area: QRectF, bottom: float) -> float:
-        """One row, its bottom at bottom; returns its top."""
+    def _paint_row(self, painter: QPainter | None, row: Row, area: QRectF, bottom: float) -> float:
+        """One row, its bottom at bottom; returns its top. Without a painter it only measures."""
         final = row.kind == FINAL_ROW
-        alpha = theme.older_alpha(row.age) if final else 1.0
-        painter.setOpacity(alpha if self.running else min(alpha, tokens.OPACITY_OLDER[-1]))
+        if painter is not None:
+            alpha = theme.older_alpha(row.age) if final else 1.0
+            painter.setOpacity(alpha if self.running else min(alpha, tokens.OPACITY_OLDER[-1]))
         if final:
             bottom = self._paint_block(painter, row.translation, self._fonts["translation"], self.look.translation, area, bottom)
-            bottom -= self._space["space_line_gap"]
+        else:
+            bottom -= self._advance(self._fonts["translation"])  # a line kept for its translation: turning final moves nothing
+        bottom -= self._space["space_line_gap"]
         tag = SHORT_LABELS.get(row.source) if self.show_source_marks else None
         font = self._fonts["original" if final else "partial"]
         top = self._paint_block(painter, row.original, font, self.look.original if final else self.look.partial, area, bottom, tag)
-        painter.setOpacity(1.0)
+        if painter is not None:
+            painter.setOpacity(1.0)
         return top
 
     def _paint_block(self, painter, text, font, color, area: QRectF, bottom: float, tag: str | None = None) -> float:
-        """Centered, wrapped lines ending at bottom, the tag before the first; returns the top."""
-        tag_width = self._tag_width(tag) if tag else 0.0
-        indent = tag_width + self._space["space_mark_gap"] if tag else 0.0
-        layout, lines = _wrap(text, font, area.width(), indent)
+        """Wrapped lines ending at bottom, each starting on the one left edge after the marks' column, so a line
+        still being spoken grows to the right and its words stay put; the tag in that column on the first line.
+        Returns the top."""
+        gutter = self._gutter()
+        layout, lines = _wrap(text, font, area.width() - gutter)
         advance = self._advance(font)
         top = bottom - advance * len(lines)
+        if painter is None:  # measuring only
+            return top
         for number, line in enumerate(lines):
-            lead = indent if number == 0 else 0.0
-            left = area.left() + (area.width() - lead - line.naturalTextWidth()) / 2
             line_top = top + number * advance
             if number == 0 and tag:
-                self._paint_tag(painter, tag, left, line_top, advance, tag_width)
+                self._paint_tag(painter, tag, area.left(), line_top, advance, self._tag_width(tag))
             words = text[line.textStart():line.textStart() + line.textLength()]
             baseline = line_top + (advance - line.height()) / 2 + line.ascent()
-            self._paint_words(painter, QPointF(left + lead, baseline), font, words, color)
+            self._paint_words(painter, QPointF(area.left() + gutter, baseline), font, words, color)
         return top
+
+    def _gutter(self) -> float:
+        """The source marks' column: the widest mark and its gap, so both sources' lines share one edge (H3)."""
+        if not self.show_source_marks:
+            return 0.0
+        return max(self._tag_width(label) for label in SHORT_LABELS.values()) + self._space["space_mark_gap"]
 
     def _paint_words(self, painter: QPainter, origin: QPointF, font, words: str, color: str) -> None:
         """Text at a baseline: outlined for Outline only, plain under the shadow layer otherwise."""
