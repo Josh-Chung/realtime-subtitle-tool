@@ -9,6 +9,9 @@ A tie goes to the recognizer's language guess. The default model gives no
 guess, so a tie then follows the previous line from the same source (a speaker
 usually stays in one language), and with no previous line it counts as
 Chinese (Josh's choice, 2026-12-10; MEMORY Decision Memory).
+
+A lookup (#7) has neither guess nor previous line: a tie is translated into
+the language the interface shows (Josh, 2026-12-19, URD open point 6).
 """
 
 from realtime_subtitles.pipeline.stumbles import CHINESE, TOKEN
@@ -30,3 +33,8 @@ def direction(final: str, pair: tuple[str, str], guess: str = "", previous: str 
     else:
         source = CHINESE_LANGUAGE
     return source, pair[1] if source == pair[0] else pair[0]
+
+
+def lookup_direction(text: str, pair: tuple[str, str], interface_is_chinese: bool) -> tuple[str, str]:
+    """(source language, target language) for selected text: a tie goes into the interface's language."""
+    return direction(text, pair, previous=ENGLISH if interface_is_chinese else CHINESE_LANGUAGE)

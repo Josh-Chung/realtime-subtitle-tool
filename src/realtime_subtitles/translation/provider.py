@@ -17,6 +17,7 @@ class TranslationRequest:
     source: str  # language code of the text, "en" or "zh"
     target: str
     context: tuple[str, ...] = ()  # earlier finals, oldest first: context only, never translated
+    lookup: bool = False  # selected text (#7), not a subtitle line: its own AI prompt, never context
 
 
 @dataclass(frozen=True)
