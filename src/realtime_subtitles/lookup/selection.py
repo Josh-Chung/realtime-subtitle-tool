@@ -20,6 +20,7 @@ objects dying with it. The text is returned, never logged (B1).
 
 import ctypes
 import threading
+import time
 from collections.abc import Callable
 from ctypes import POINTER, byref, c_int, c_void_p
 from ctypes.wintypes import BOOL, DWORD, HANDLE, LPWSTR
@@ -37,6 +38,8 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000  # winnt.h
 
 UIA_SECONDS = 0.25  # PRD F1: UI Automation gets about 250 ms
 PARENT_STEPS = 16  # how far above the focused element a Text pattern is looked for
+RETRIES = 2  # a Chromium-based program builds its accessibility tree only when first asked (the PRD's probe)
+RETRY_GAP_SECONDS = 0.25
 
 READ = "read"
 NOTHING_SELECTED = "nothing selected"
@@ -178,8 +181,23 @@ def _read(start: Callable) -> Reading:
         return Reading(FAILED)
 
 
-def read_selection(start: Callable = focused_element, timeout: float = UIA_SECONDS) -> Reading:
-    """Read the selected text, on a thread of its own, giving up after timeout seconds."""
+def read_selection(start: Callable = focused_element, timeout: float = UIA_SECONDS, retries: int = RETRIES) -> Reading:
+    """Read the selected text; with no Text pattern, ask again up to retries times, RETRY_GAP_SECONDS apart.
+
+    A time-out, an error or an empty selection is final: a slow program is not
+    faster a moment later.
+    """
+    reading = _read_once(start, timeout)
+    for _ in range(retries):
+        if reading.outcome != NO_TEXT_PATTERN:
+            break
+        time.sleep(RETRY_GAP_SECONDS)
+        reading = _read_once(start, timeout)
+    return reading
+
+
+def _read_once(start: Callable, timeout: float) -> Reading:
+    """One reading, on a thread of its own, given up after timeout seconds."""
     result: list[Reading] = []
 
     def run() -> None:

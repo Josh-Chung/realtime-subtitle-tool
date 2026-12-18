@@ -9,6 +9,7 @@ nothing is copied, pressed or saved.
 """
 
 import time
+from functools import partial
 
 from realtime_subtitles.lookup import selection
 
@@ -16,8 +17,13 @@ ATTEMPTS = 3
 GAP_SECONDS = 0.5
 
 
-def read_selection_command(seconds: float, out, sleep=time.sleep, read=selection.read_selection) -> int:
-    """Wait, read the selection ATTEMPTS times; 0 if any attempt read text, otherwise 1."""
+def read_selection_command(seconds: float, out, sleep=time.sleep,
+                           read=partial(selection.read_selection, retries=0)) -> int:
+    """Wait, read the selection ATTEMPTS times; 0 if any attempt read text, otherwise 1.
+
+    Each attempt is one reading, without the product's retries, so a first
+    reading that finds nothing still shows.
+    """
     out.write(f"Select some text in another program now; reading it in {seconds:g} s ...\n")
     out.flush()
     sleep(seconds)

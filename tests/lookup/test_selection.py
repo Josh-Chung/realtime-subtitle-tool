@@ -88,3 +88,40 @@ def test_a_windows_error_while_reading_is_a_failed_reading_not_a_crash():
         raise COMError(-2147220991, "The element is not available", (None, None, None, 0, None))
 
     assert selection.read_selection(start=broken, timeout=5).outcome == selection.FAILED
+
+
+def readings_in_turn(monkeypatch, *outcomes: str) -> tuple[list[str], list[float]]:
+    """Single readings give these outcomes in turn; return the list of readings made and of waits between them."""
+    made, waits = [], []
+
+    def read_once(start, timeout):
+        made.append(outcomes[len(made)])
+        return selection.Reading(made[-1], "look this up" if made[-1] == selection.READ else "", "Discord.exe")
+
+    monkeypatch.setattr(selection, "_read_once", read_once)
+    monkeypatch.setattr(selection.time, "sleep", waits.append)
+    return made, waits
+
+
+def test_a_program_with_no_text_pattern_is_asked_again_as_chromium_builds_its_tree_late(monkeypatch):
+    made, waits = readings_in_turn(monkeypatch, selection.NO_TEXT_PATTERN, selection.READ)
+
+    reading = selection.read_selection()
+
+    assert (reading.outcome, reading.text) == (selection.READ, "look this up")
+    assert waits == [selection.RETRY_GAP_SECONDS] == [0.25]
+
+
+def test_a_program_that_never_offers_its_text_is_asked_three_times_in_all(monkeypatch):
+    made, waits = readings_in_turn(monkeypatch, *[selection.NO_TEXT_PATTERN] * 3)
+
+    assert selection.read_selection().outcome == selection.NO_TEXT_PATTERN
+    assert len(made) == 3 and waits == [0.25, 0.25]
+
+
+@pytest.mark.parametrize("outcome", [selection.TIMED_OUT, selection.FAILED, selection.NOTHING_SELECTED])
+def test_a_slow_program_an_error_or_an_empty_selection_is_not_asked_again(monkeypatch, outcome):
+    made, waits = readings_in_turn(monkeypatch, outcome, selection.READ)
+
+    assert selection.read_selection().outcome == outcome
+    assert len(made) == 1 and waits == []

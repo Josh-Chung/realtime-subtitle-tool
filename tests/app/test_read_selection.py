@@ -60,3 +60,13 @@ def test_each_attempt_s_time_comes_from_the_precise_clock(monkeypatch):
     report = run([Reading(NO_TEXT_PATTERN, "", "Discord.exe")] * read_selection.ATTEMPTS)[1]
 
     assert "(250 ms)" in report.splitlines()[1]
+
+
+def test_the_probe_reads_once_per_attempt_so_a_first_miss_still_shows(monkeypatch):
+    made = []
+    monkeypatch.setattr(read_selection.selection, "_read_once",
+                        lambda start, timeout: made.append(1) or Reading(NO_TEXT_PATTERN, "", "Discord.exe"))
+
+    read_selection.read_selection_command(0, io.StringIO(), sleep=lambda seconds: None)
+
+    assert len(made) == read_selection.ATTEMPTS

@@ -225,6 +225,12 @@ once.**
   answer; Typora and the 哔哩哔哩 app, both built on Chromium, do not.
   Discord and Slack are built the same way. Chrome itself has used UI
   Automation by default since version 138 (Chrome's blog, 2025-08-14).
+- **The build's probe** (`--read-selection`, Josh's PC, 2026-12-19, three
+  readings half a second apart): Discord answers from the second reading
+  on (the first one makes it build its accessibility tree, so the earlier
+  one-reading misses of Typora and 哔哩哔哩 may be the same case); WeChat
+  (`Weixin.exe`, three runs) and Telegram never answer. So two of the
+  three chat apps need reading by copying.
 - **Reading by copying** works in almost every program: send Ctrl+C, read
   the clipboard, put back what it held. But the copy happens before the
   privacy check, and Windows' clipboard history (Win+V; on, on Josh's PC)
@@ -258,6 +264,10 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 - The focused element, or its nearest parent with the Text pattern, gives
   its selection. An empty selection says "Nothing is selected" and never
   falls back to copying.
+- **No Text pattern is asked again** after 0.25 s and 0.5 s before anything
+  falls back, because a Chromium-based program builds its accessibility
+  tree only when first asked (the probe above). A time-out or an error is
+  not asked again: a slow program is not faster a moment later.
 - No Text pattern, an error or the time limit: copy if the user allowed it;
   otherwise the popup's offer, once (open point 1). The offer says the text
   will be on the clipboard for a moment, where programs that watch the
