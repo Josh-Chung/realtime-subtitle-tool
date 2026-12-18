@@ -2,10 +2,19 @@
 
 import pytest
 
+from realtime_subtitles.infra import wording
 from realtime_subtitles.pctest.test_set import read_wav_16k, slice_dir
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, FINAL, MICROPHONE
 from realtime_subtitles.recognition.sherpa_engine import create_engine
+
+
+@pytest.fixture(autouse=True)
+def english_interface():
+    """Every test starts and ends with the English interface: a test that loads a catalog never leaks it (issue #5)."""
+    yield
+    wording.use(wording.ENGLISH)
+
 
 CHOSEN = "x-asr-zh-en-480ms"  # the PC test's choice (docs/pc-test-report.md)
 

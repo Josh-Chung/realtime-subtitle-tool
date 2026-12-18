@@ -86,6 +86,25 @@ def session_maker(ui: queue.Queue, speech: SpeechModel, default_folder: Path):
     return new_session
 
 
+def start_interface_language(app, settings: dict):
+    """Pick the run's interface language and load its words (issue #5); Qt's own standard buttons follow through
+    Qt's Chinese catalog, whose translator is returned -- None in English."""
+    from PySide6.QtCore import QLibraryInfo, QTranslator
+
+    from realtime_subtitles.infra import wording
+    from realtime_subtitles.infra.display_language import pick_language, windows_display_language
+
+    language = pick_language(settings["interface"]["language"], windows_display_language())
+    wording.use(language)
+    if language == wording.ENGLISH:
+        return None
+    translator = QTranslator(app)
+    qt_catalog = {wording.SIMPLIFIED: "qtbase_zh_CN", wording.TRADITIONAL: "qtbase_zh_TW"}[language]
+    if translator.load(qt_catalog, QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
+    return translator
+
+
 def run_app(argv: list[str] | None = None) -> int:
     """Open the app; returns when the user quits."""
     from PySide6.QtWidgets import QApplication
@@ -112,6 +131,7 @@ def run_app(argv: list[str] | None = None) -> int:
     start_log_file(data_root() / "logs")
     load_bundled_fonts()
     settings = load_settings()
+    start_interface_language(app, settings)  # before any window is built: each takes its words as it is made
     shown = settings["window"]
     model = SubtitleModel(pairs=shown["line_pairs"])
     window = SubtitleWindow(model, theme.load_look(shown["theme"], shown), shown["show_source_mark"])
