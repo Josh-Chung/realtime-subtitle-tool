@@ -15,12 +15,13 @@ by word. Nothing here keeps any text the recognizer heard: a measurement
 holds numbers only.
 """
 
+import json
 import os
-import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pctest import speed
 from realtime_subtitles.pctest.runner import SPEED_BAR, TestItem, run_candidate
 from realtime_subtitles.pctest.scoring import Score
@@ -39,8 +40,13 @@ class Setup:
 
     @property
     def label(self) -> str:
-        threads = "1 thread" if self.threads == 1 else f"{self.threads} threads"
-        return f"{threads}, {'both sources' if len(self.sources) > 1 else 'one source only'}"
+        threads = threads_text(self.threads)
+        return t("{threads}, both sources", threads=threads) if len(self.sources) > 1 else \
+            t("{threads}, one source only", threads=threads)
+
+
+def threads_text(count: int) -> str:
+    return t("1 thread") if count == 1 else t("{count} threads", count=count)
 
 
 @dataclass(frozen=True)
@@ -85,16 +91,16 @@ def recommend(done: list[Measurement]) -> Advice:
     """What to change, from the first setup that kept up."""
     kept_up = next((measurement for measurement in done if measurement.passes), None)
     if kept_up is None:
-        return Advice(False, 1, True, "This PC is too slow for live subtitles with this model, even with one source "
-                                      "and 1 thread. A faster PC is what is left.")
+        return Advice(False, 1, True, t("This PC is too slow for live subtitles with this model, even with one "
+                                        "source and 1 thread. A faster PC is what is left."))
     setup = kept_up.setup
     if len(setup.sources) == 1:
         return Advice(True, setup.threads, True,
-                      f"Run one source at a time, with {setup.label.split(',')[0]}: switch off PC audio or the "
-                      "microphone (the tray has both switches).")
+                      t("Run one source at a time, with {threads}: switch off PC audio or the microphone (the tray has "
+                        "both switches).", threads=threads_text(setup.threads)))
     if setup.threads == 1:
-        return Advice(True, 1, False, "Use 1 thread (Settings, Sources, Recognition): both sources then keep up.")
-    return Advice(True, setup.threads, False, f"This PC keeps up with the default settings: {setup.label}.")
+        return Advice(True, 1, False, t("Use 1 thread (Settings, Sources, Recognition): both sources then keep up."))
+    return Advice(True, setup.threads, False, t("This PC keeps up with the default settings: {setup}.", setup=setup.label))
 
 
 def measure(setup: Setup, engines_for: Callable[[int, tuple[str, ...]], dict[str, Engine]], item: TestItem,
@@ -125,11 +131,7 @@ def run(measure_one: Callable[[Setup], Measurement], tell: Callable[[tuple], Non
     return done
 
 
-# --- the lines the command prints while it runs; the window reads them back ---
-
-RUN_LINE = re.compile(rf"^Run (\d) of up to {MOST_RUNS}: ")
-TICK_LINE = re.compile(r"^  (\d+):(\d\d) of (\d+):(\d\d)$")
-
+# --- how far it is: lines for a console; for the window (--report), the same events as fields ---
 
 def _clock(seconds: float) -> str:
     whole = int(seconds)
@@ -140,54 +142,80 @@ def duration(seconds: float) -> str:
     """'10 minutes', '1 minute', '6 min 10 s'."""
     minutes, rest = divmod(round(seconds), 60)
     if rest:
-        return f"{minutes} min {rest} s"
-    return "1 minute" if minutes == 1 else f"{minutes} minutes"
+        return t("{minutes} min {seconds} s", minutes=minutes, seconds=rest)
+    return t("1 minute") if minutes == 1 else t("{minutes} minutes", minutes=minutes)
+
+
+def run_label(number: int, setup: Setup) -> str:
+    return t("Run {number} of up to {most}: {setup}", number=number, most=MOST_RUNS, setup=setup.label)
 
 
 def run_line(number: int, setup: Setup, seconds: float) -> str:
-    return f"Run {number} of up to {MOST_RUNS}: {setup.label}, {duration(seconds)} ..."
+    return t("Run {number} of up to {most}: {setup}, {duration} ...", number=number, most=MOST_RUNS, setup=setup.label,
+             duration=duration(seconds))
+
+
+def tick_text(elapsed: float, total: float) -> str:
+    return t("{elapsed} of {total}", elapsed=_clock(min(elapsed, total)), total=_clock(total))
 
 
 def tick_line(elapsed: float, total: float) -> str:
-    return f"  {_clock(min(elapsed, total))} of {_clock(total)}"
+    return f"  {tick_text(elapsed, total)}"
 
 
-def progress_of(line: str) -> tuple[int | None, float] | None:
-    """(run number or None, share of the run done) for a progress line; None for any other line."""
-    if match := RUN_LINE.match(line):
-        return int(match.group(1)), 0.0
-    if match := TICK_LINE.match(line):
-        elapsed = int(match.group(1)) * 60 + int(match.group(2))
-        total = int(match.group(3)) * 60 + int(match.group(4))
-        return None, elapsed / total if total else 1.0
-    return None
+def run_event(number: int, setup: Setup) -> dict:
+    return {"run": number, "threads": setup.threads, "sources": list(setup.sources)}
+
+
+def tick_event(elapsed: float, total: float) -> dict:
+    return {"elapsed": round(min(elapsed, total)), "total": round(total)}
+
+
+def progress_line(event: dict) -> str:
+    return json.dumps(event)
+
+
+def progress_of(line: str) -> dict | None:
+    """A run's start or a tick of its clock, as the command prints them for the window; None for any other line."""
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return None
+    return event if isinstance(event, dict) and ("run" in event or "elapsed" in event) else None
 
 
 # --- the report and the saved result ---
 
 def _speed_line(number: int, measurement: Measurement) -> str:
-    factors = ", ".join(f"{factor:.2f} {'PC audio' if source == PC_AUDIO else 'microphone'}"
+    factors = ", ".join(t("{factor:.2f} PC audio", factor=factor) if source == PC_AUDIO else
+                        t("{factor:.2f} microphone", factor=factor)
                         for source, factor in measurement.real_time_factors.items())
-    verdict = "keeps up" if measurement.passes else "too slow"
-    return (f"Run {number}, {measurement.setup.label}: real-time factor {factors} -- {verdict} (at most "
-            f"{SPEED_BAR:.2f} keeps up); lag at most {measurement.max_lag_seconds:.1f} s; CPU {measurement.cpu_percent:.0f}%; "
-            f"memory at most {measurement.peak_memory_mb} MB")
+    verdict = t("keeps up") if measurement.passes else t("too slow")
+    return t("Run {number}, {setup}: real-time factor {factors} -- {verdict} (at most {bar:.2f} keeps up); lag at most "
+             "{lag:.1f} s; CPU {cpu:.0f}%; memory at most {memory} MB", number=number, setup=measurement.setup.label,
+             factors=factors, verdict=verdict, bar=SPEED_BAR, lag=measurement.max_lag_seconds,
+             cpu=measurement.cpu_percent, memory=measurement.peak_memory_mb)
+
+
+def report_details(done: list[Measurement], model_name: str, cpu: str, processors: int, seconds: float) -> list[str]:
+    """The report's numbers, a line each (blank between groups): the window shows them below the advice."""
+    return [
+        t("Model: {model}", model=model_name),
+        t("This PC: {cpu}, {processors} logical processors", cpu=cpu, processors=processors),
+        t("Each run plays the public test slice on each source at the live pace for {duration}. The real-time factor "
+          "is the time recognition takes per second of audio.", duration=duration(seconds)),
+        "",
+        *(_speed_line(number, measurement) for number, measurement in enumerate(done, 1)),
+        t("Accuracy on the public test slice: {rate:.1%} mixed error rate (Chinese by character, English by word)",
+          rate=done[0].error_rate),
+        t("Chunk size: {milliseconds:.0f} ms, the only size this version ships.", milliseconds=CHUNK_SECONDS * 1000),
+    ]
 
 
 def report_text(done: list[Measurement], advice: Advice, model_name: str, cpu: str, processors: int, seconds: float) -> str:
-    lines = [
-        f"Model: {model_name}",
-        f"This PC: {cpu}, {processors} logical processors",
-        f"Each run plays the public test slice on each source at the live pace for {duration(seconds)}. The real-time "
-        "factor is the time recognition takes per second of audio.",
-        "",
-        *(_speed_line(number, measurement) for number, measurement in enumerate(done, 1)),
-        f"Accuracy on the public test slice: {done[0].error_rate:.1%} mixed error rate (Chinese by character, English by word)",
-        "",
-        f"Recommendation: {advice.text}",
-        f"Chunk size: {CHUNK_SECONDS * 1000:.0f} ms, the only size this version ships.",
-    ]
-    return "\n".join(lines)
+    """The report a console shows: the numbers, then the advice."""
+    return "\n".join([*report_details(done, model_name, cpu, processors, seconds), "",
+                      t("Recommendation: {advice}", advice=advice.text)])
 
 
 def result_record(done: list[Measurement], advice: Advice, model_key: str, cpu: str, processors: int, seconds: float) -> dict:

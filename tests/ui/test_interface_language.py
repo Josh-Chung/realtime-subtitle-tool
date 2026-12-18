@@ -7,6 +7,7 @@ names those widgets, and they are left out of the scan.
 """
 
 import copy
+import json
 import re
 import tomllib
 from datetime import date
@@ -17,11 +18,14 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QListWidget, QMenu, QSpinBox,
                                QTabWidget, QWidget)
 
+from realtime_subtitles.app import test_my_pc_command as pc_command
 from realtime_subtitles.app.gui import start_interface_language
 from realtime_subtitles.app.model_download import ModelNotReady, plan_download
 from realtime_subtitles.audio.level import CLIPPING, GOOD, QUIET
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra.pinned import DOWNLOAD_FAILED
 from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
+from realtime_subtitles.pctest import test_my_pc as check
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, Line
 from realtime_subtitles.pipeline.session import SessionStarted
 from realtime_subtitles.pipeline.stream_worker import (BUSY, CAUGHT_UP, DISCONNECTED, FALLING_BEHIND, LISTENING,
@@ -31,6 +35,7 @@ from realtime_subtitles.translation.presets import PRESETS, PRICES, build_provid
 from realtime_subtitles.translation.quota import FREE_CHARACTERS, Usage
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice, Translator
 from realtime_subtitles.ui import settings_saving, theme
+from realtime_subtitles.ui import test_my_pc_window as pc_window
 from realtime_subtitles.ui.hotkeys import HotkeyHost
 from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
 from realtime_subtitles.ui.settings_general import GeneralPage
@@ -44,12 +49,14 @@ from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
 from tests.app.test_controller import app, settle  # noqa: F401 -- the controller with fake sessions and hotkeys
 from tests.app.test_model_download import FakeServer, tiny_spec
+from tests.app.test_test_my_pc_command import SLICE, Lines, Server, ready  # noqa: F401 -- the slice served, the model in place
+from tests.ui.test_test_my_pc_window import FakeCheck, Later
 
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
 # Names the URD keeps in English (requirement 7), longest first so a name inside another is read whole.
 NAMES = sorted([APP_NAME, "Microsoft Translator", "Microsoft", "Windows", "Claude", "Anthropic", "OpenAI", "GPT",
                 "Grok", "xAI", "DeepSeek", "OneDrive", "MP3", "SRT", "TXT", ".txt", ".srt", "Ctrl", "Alt", "Shift", "Win",
-                "URL", "https://", "SDK", "MB",
+                "URL", "https://", "SDK", "MB", "CPU",  # as Chinese Windows itself shows them
                 "token"],  # the unit Chinese pricing pages print, so a price can be compared with the provider's own
                key=len, reverse=True)
 KEY_NAMES = re.compile(r"(?<![A-Za-z])F\d{1,2}(?![A-Za-z0-9])")  # the function keys, F1 to F24
@@ -305,6 +312,98 @@ def test_clicking_the_paused_notice_in_chinese_offers_the_switch(qapp, chinese, 
     app.notice(TranslationNotice(PAUSED, Translator._paused_notice(date(2027, 1, 1)).message))
     app.tray.message_clicked.emit()
     assert offered == [True] and app.settings["translator"]["provider"] == "microsoft"
+
+
+# --- Test my PC: its console program speaks the window's language; the window reads fields, never words ---
+
+def worst_factors(*factors):
+    """Stands in for measuring: each run's real-time factor in turn (above the speed bar is too slow)."""
+    runs = iter(factors)
+
+    def measure(setup):
+        factor = next(runs)
+        return check.Measurement(setup, {source: factor for source in setup.sources}, 0.4, 31.0, 950, 0.102)
+
+    return measure
+
+
+def pc_test_window(threads, fake):
+    settings = copy.deepcopy(load_defaults())
+    settings["recognition"]["threads"] = threads
+    window = pc_window.TestMyPcWindow(settings, spawn=fake, runner=Later())
+    window.open()
+    return window
+
+
+PC_TEST_NAMES = ["X-ASR-zh-en, streaming, 480 ms chunks", "Test CPU"]  # the model's and the processor's own names
+
+
+@pytest.mark.parametrize("threads, factors, choice", [(1, (0.2,), "apply"), (2, (0.9, 0.2), "apply"),
+                                                      (2, (0.9, 0.9, 0.2), PC_AUDIO), (2, (0.9, 0.9, 0.2), MICROPHONE),
+                                                      (2, (0.9, 0.9, 0.9), None)])
+def test_test_my_pc_s_progress_report_and_advice_show_no_english(qapp, chinese, ready, tmp_path, threads, factors,
+                                                                 choice):
+    out, report = Lines(), tmp_path / "report.json"  # the command as the window starts it: in the window's language
+    assert pc_command.command(out, report=report, opener=Server(), measure_one=worst_factors(*factors)) == 0
+    lines = out.getvalue().splitlines()
+    printed = [line for line in lines if check.progress_of(line) is None]
+    assert len(printed) < len(lines)  # its progress came as fields
+    window = pc_test_window(threads, FakeCheck(lines, report=json.loads(report.read_text(encoding="utf-8"))))
+    window.action.click()
+    texts = []
+    for line in [*lines, check.progress_line(check.tick_event(150, 600))]:
+        window._line.emit(line)
+        texts.append(window.status.text())
+    window._runner.finish()  # the run ends: the advice, then its numbers
+    texts += shown_texts(window)
+    if choice is not None:
+        button = window.apply if choice == "apply" else window.turn_off[choice]
+        assert not button.isHidden()
+        button.click()
+        texts.append(window.status.text())
+    window.close()
+    saved = [str(path) for path in (tmp_path / "pc-test").glob("*.json")]  # file names stay as they are
+    assert english_left(printed + texts, PC_TEST_NAMES + saved) == []
+
+
+def test_test_my_pc_s_problems_show_no_english(qapp, chinese, ready, tmp_path, monkeypatch):
+    printed = []
+    for opener, free in ((Server(fail=True), lambda folder: 10**9), (Server(), lambda folder: 0)):
+        out = Lines()
+        assert pc_command.command(out, opener=opener, free=free, pause=lambda seconds: None,
+                                  measure_one=worst_factors(0.2)) == 1
+        printed += out.getvalue().splitlines()
+    monkeypatch.setattr(pc_command.models, "check_files", lambda spec, folder: ["encoder.onnx: missing"])
+    out = Lines()
+    assert pc_command.command(out, opener=Server(), measure_one=worst_factors(0.2)) == 1
+    printed += out.getvalue().splitlines()
+    texts = []
+    for fake in (FakeCheck(printed[-3:], code=1), FakeCheck([], code=3)):  # what it said last; only an exit code
+        window = pc_test_window(2, fake)
+        window.action.click()
+        window._runner.finish()
+        texts += shown_texts(window)
+        window.close()
+
+    def no_program(report):
+        raise OSError("not found")
+
+    window = pc_test_window(2, no_program)
+    window.action.click()
+    texts += shown_texts(window)
+    window.set_running(True)  # a session runs: the test waits
+    texts.append(window.warning.text())
+    window.set_running(False)
+    window._spawn = FakeCheck()
+    window.action.click()
+    window.set_running(True)  # a session started during the test
+    texts.append(window.warning.text())
+    window.cancel.click()
+    window._runner.finish()
+    texts += shown_texts(window)
+    window.close()
+    details = list(SLICE) + [DOWNLOAD_FAILED, "connection dropped", "encoder.onnx: missing", "not found", "--download-model"]
+    assert english_left(printed + texts, details + [str(pc_command.slice_dir())]) == []
 
 
 # --- the term list ---------------------------------------------------------------------------------------------

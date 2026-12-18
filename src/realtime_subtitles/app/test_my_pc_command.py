@@ -6,7 +6,10 @@ the app's own engines (pctest/test_my_pc.py), printing a progress line every
 10 seconds, and prints the report. Every line is flushed as it is printed,
 so the window can follow a run as it goes. The numbers -- never any text the
 recognizer heard -- are saved in the data folder's pc-test/; --report also
-writes them, with the report and the advice, to a file the window reads.
+writes them, with the advice and the report's lines, to a file the window
+reads. For the window, progress comes as fields, one JSON object a line, and
+its words in the window's language (--language), so it never reads meaning
+out of words.
 """
 
 import json
@@ -23,6 +26,7 @@ from realtime_subtitles.app.model_download import DownloadPlan, disk_free, megab
 from realtime_subtitles.infra import pinned
 from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.infra.settings import load_settings
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pctest import test_my_pc as check
 from realtime_subtitles.pctest.runner import TestItem, stream_seconds
 from realtime_subtitles.pctest.test_set import SLICE_WAV, load_slice, read_wav_16k, slice_dir, slice_files, slice_reference
@@ -31,11 +35,6 @@ from realtime_subtitles.recognition.engine import Engine
 from realtime_subtitles.recognition.sherpa_engine import EngineMaker
 
 TICK_SECONDS = 10
-NO_MODEL = ("The speech model is not downloaded yet. Download it first -- the app offers it at Start, and a console "
-            "runs --download-model -- then run Test my PC again.")  # said in a console and in the window alike
-NO_SLICE = "The public test slice could not be downloaded: {}"
-AGAIN = "Run Test my PC again: the download continues where it stopped."
-NO_ROOM = "Not enough free space for the public test slice in {}: it needs {}, and {} is free."
 
 
 def cpu_name() -> str:
@@ -70,8 +69,9 @@ def fetch_slice(say, opener=pinned.open_url, free=disk_free, pause=time.sleep) -
     manifest = load_slice()
     plan = DownloadPlan(manifest["name"], manifest["release"], folder, tuple(wrong), needed, free(folder))
     if not plan.room:
-        return [NO_ROOM.format(folder, megabytes(plan.bytes_left), megabytes(plan.free_bytes))]
-    say(f"Downloading the public test slice ({megabytes(needed)}) ...")
+        return [t("Not enough free space for the public test slice in {folder}: it needs {needed}, and {free} is free.",
+                  folder=folder, needed=megabytes(plan.bytes_left), free=megabytes(plan.free_bytes))]
+    say(t("Downloading the public test slice ({size}) ...", size=megabytes(needed)))
     return model_download.run(plan, opener, pause=pause)
 
 
@@ -87,11 +87,12 @@ def command(out=sys.stdout, minutes: float = check.MINUTES, report: Path | None 
 
     spec = models.load_model_spec()
     if models.check_files(spec, models.model_dir(spec)):
-        say(NO_MODEL)
+        say(t("The speech model is not downloaded yet. Download it first -- the app offers it at Start, and a "
+              "console runs --download-model -- then run Test my PC again."))  # in a console and in the window alike
         return 1
     if problems := fetch_slice(say, opener, free, pause):
-        say(NO_SLICE.format("; ".join(problems)))
-        say(AGAIN)
+        say(t("The public test slice could not be downloaded: {problems}", problems="; ".join(problems)))
+        say(t("Run Test my PC again: the download continues where it stopped."))
         return 1
     seconds = played = minutes * 60
     if measure_one is None:
@@ -108,7 +109,9 @@ def command(out=sys.stdout, minutes: float = check.MINUTES, report: Path | None 
 
         def tick() -> None:
             while not stop.wait(tick_seconds):
-                say(check.tick_line(time.monotonic() - started, played))
+                elapsed = time.monotonic() - started
+                say(check.tick_line(elapsed, played) if report is None else
+                    check.progress_line(check.tick_event(elapsed, played)))
 
         ticker = threading.Thread(target=tick, daemon=True)
         ticker.start()
@@ -120,7 +123,8 @@ def command(out=sys.stdout, minutes: float = check.MINUTES, report: Path | None 
 
     def tell(event: tuple) -> None:
         if event[0] == "started":
-            say(check.run_line(event[1], event[2], played))
+            say(check.run_line(event[1], event[2], played) if report is None else
+                check.progress_line(check.run_event(event[1], event[2])))
 
     done = check.run(timed, tell)
     advice = check.recommend(done)
@@ -133,8 +137,9 @@ def command(out=sys.stdout, minutes: float = check.MINUTES, report: Path | None 
     say("")
     for line in text.splitlines():
         say(line)
-    say(f"Saved: {saved}")
+    say(t("Saved: {path}", path=saved))
     if report is not None:
-        report.write_text(json.dumps({**record, "report": text, "advice": advice.text}, ensure_ascii=False, indent=1),
+        details = check.report_details(done, spec.name, cpu, processors, played)
+        report.write_text(json.dumps({**record, "advice": advice.text, "details": details}, ensure_ascii=False, indent=1),
                           encoding="utf-8")
     return 0

@@ -27,6 +27,7 @@ from realtime_subtitles.app.record import default_folder, record_command
 from realtime_subtitles.app.selfcheck import write_report
 from realtime_subtitles.app.translate import translate_test_command
 from realtime_subtitles.audio.convert import ALL_CHANNELS, Resampler, to_mono
+from realtime_subtitles.infra import wording
 from realtime_subtitles.recognition import models
 from realtime_subtitles.recognition.engine import CHUNK_SECONDS, FINAL, PC_AUDIO, Engine, RecognitionEvent
 from realtime_subtitles.recognition.sherpa_engine import SherpaTransducerEngine
@@ -109,7 +110,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-url", default="", help="the Custom provider's base URL")
     parser.add_argument("--minutes", type=float, default=10, help=argparse.SUPPRESS)  # Test my PC's run length, for checks
     parser.add_argument("--report", type=Path, help=argparse.SUPPRESS)  # the file Test my PC's window reads
+    parser.add_argument("--language", choices=wording.LANGUAGES, help=argparse.SUPPRESS)  # the window's, for its words
     args = parser.parse_args(argv)
+    if args.language:
+        wording.use(args.language)
     if args.set_key is not None:
         write_report(set_key_command(args.set_key), sys.stdout)
         return 0

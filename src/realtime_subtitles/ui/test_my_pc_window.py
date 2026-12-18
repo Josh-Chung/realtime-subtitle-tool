@@ -26,33 +26,24 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLabel, QProgressBar, QPushButton
 
+from realtime_subtitles.infra import wording
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pctest import test_my_pc as check
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui.settings_parts import HelpText, Page, WarningText, measure, style_sheet
 from realtime_subtitles.ui.tray import APP_NAME, app_icon
 
 CLI_PROGRAM = "RealtimeSubtitles-cli.exe"  # the build's console program (packaging/realtime_subtitles.spec)
-INTRO = ("Test my PC checks whether this PC keeps up with live subtitles. It plays a public test slice -- six minutes "
-         "of people talking in English and Chinese -- through the speech model on both sources at once, as a session "
-         "would, for 10 minutes. If that is too slow, it tries 1 thread, then one source, up to 30 minutes in all. Use "
-         "the PC as you usually do, plugged in. No microphone or speaker is opened. The first time, it downloads the "
-         "12 MB test slice.")
 STEPS = 1000  # the bar counts in thousandths of a run
-STARTING = "Starting ..."
-STOPPED = "Test stopped. Nothing was changed."
-SESSION_RUNS = "Stop the session first: it would compete with the test for the processor."
-SESSION_STARTED = ("A session started during the test, so its numbers mix the two. Cancel, stop the session, then "
-                   "start the test again.")
-APPLIED = "Done: sessions from the next Start use {}."
-APPLIED_ONE = "Done: {} is switched off (the tray switches it back on), and sessions from the next Start use {}."
-SOURCES = {PC_AUDIO: "PC audio", MICROPHONE: "the microphone"}
 
 
 def check_command(report: Path) -> list[str]:
     """The hidden program: the build's console program, or the app's module when run from source."""
     if getattr(sys, "frozen", False):
-        return [str(Path(sys.executable).with_name(CLI_PROGRAM)), "--test-my-pc", "--report", str(report)]
-    return [sys.executable, "-m", "realtime_subtitles.app.main", "--test-my-pc", "--report", str(report)]
+        program = [str(Path(sys.executable).with_name(CLI_PROGRAM))]
+    else:
+        program = [sys.executable, "-m", "realtime_subtitles.app.main"]
+    return [*program, "--test-my-pc", "--report", str(report), "--language", wording.language()]
 
 
 def spawn_check(report: Path):
@@ -66,10 +57,6 @@ def start_thread(work) -> None:
     threading.Thread(target=work, name="test-my-pc", daemon=True).start()
 
 
-def _threads(count: int) -> str:
-    return "1 thread" if count == 1 else f"{count} threads"
-
-
 class TestMyPcWindow(Page):
     _line = Signal(str)  # from the watching thread
     _ended = Signal(int, object)  # from the watching thread: the exit code, and the report or None
@@ -77,7 +64,7 @@ class TestMyPcWindow(Page):
     def __init__(self, settings: dict, spawn=spawn_check, runner=start_thread):
         super().__init__()
         self.setWindowFlag(Qt.WindowType.Window)
-        self.setWindowTitle(f"Test my PC - {APP_NAME}")
+        self.setWindowTitle(t("Test my PC - {app}", app=APP_NAME))
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
         self._spawn, self._runner = spawn, runner
@@ -85,8 +72,13 @@ class TestMyPcWindow(Page):
         self._session, self._process, self._scratch = False, None, None
         self._cancelled, self._run, self._printed = False, "", []
         self._advice = None  # the last test's recommendation, until it is applied
-        self.group("Test my PC")
-        self.intro = HelpText(INTRO)
+        self.group(t("Test my PC"))
+        self.intro = HelpText(t(
+            "Test my PC checks whether this PC keeps up with live subtitles. It plays a public test slice -- six "
+            "minutes of people talking in English and Chinese -- through the speech model on both sources at once, as "
+            "a session would, for 10 minutes. If that is too slow, it tries 1 thread, then one source, up to 30 "
+            "minutes in all. Use the PC as you usually do, plugged in. No microphone or speaker is opened. The first "
+            "time, it downloads the 12 MB test slice."))
         self.full_row(self.intro)
         self.bar = QProgressBar()
         self.bar.setRange(0, STEPS)
@@ -100,7 +92,8 @@ class TestMyPcWindow(Page):
         self.advice.setFixedWidth(measure())  # wrapped at the same measure as the text around it
         self.full_row(self.advice)
         self.apply = QPushButton()
-        self.turn_off = {source: QPushButton(f"Turn off {label}") for source, label in SOURCES.items()}
+        self.turn_off = {PC_AUDIO: QPushButton(t("Turn off PC audio")),
+                         MICROPHONE: QPushButton(t("Turn off the microphone"))}
         self.offers = self._side_by_side([self.apply, *self.turn_off.values()])  # right under the advice they apply
         self.full_row(self.offers)
         self.details = HelpText()
@@ -108,7 +101,7 @@ class TestMyPcWindow(Page):
         # the numbers are a group of their own, set apart from the advice above as a group is (H2)
         self.details.setContentsMargins(0, self._space["space_settings_section"] - self._space["space_settings_row"], 0, 0)
         self.full_row(self.details)
-        self.action, self.cancel, self.close_button = QPushButton("Start"), QPushButton("Cancel"), QPushButton("Close")
+        self.action, self.cancel, self.close_button = QPushButton(t("Start")), QPushButton(t("Cancel")), QPushButton(t("Close"))
         # no labels on this page: the buttons start at the text's own edge (H3)
         self.full_row(self._side_by_side([self.action, self.cancel, self.close_button]))
         self.action.clicked.connect(self._start)
@@ -137,9 +130,10 @@ class TestMyPcWindow(Page):
         """A session started or stopped."""
         self._session = running
         if self._process is not None:
-            self.warning.say([SESSION_STARTED] if running else [])
+            self.warning.say([t("A session started during the test, so its numbers mix the two. Cancel, stop the "
+                                "session, then start the test again.")] if running else [])
         else:
-            self.warning.say([SESSION_RUNS] if running else [])
+            self.warning.say([self._session_runs()] if running else [])
             self.action.setEnabled(not running)
 
     def closeEvent(self, event) -> None:
@@ -154,8 +148,12 @@ class TestMyPcWindow(Page):
         self.intro.setHidden(False)
         for widget in (self.bar, self.cancel, self.advice, self.details, self.status):
             widget.setHidden(True)
-        self.warning.say([SESSION_RUNS] if self._session else [])
+        self.warning.say([self._session_runs()] if self._session else [])
         self.action.setEnabled(not self._session)
+
+    @staticmethod
+    def _session_runs() -> str:
+        return t("Stop the session first: it would compete with the test for the processor.")
 
     def _start(self) -> None:
         if self._session or self._process is not None:
@@ -168,15 +166,15 @@ class TestMyPcWindow(Page):
             self._process = self._spawn(report)
         except OSError as error:
             self._finish()
-            self.warning.say([f"Test my PC could not start: {error}"])
-            self.action.setText("Try again")
+            self.warning.say([t("Test my PC could not start: {error}", error=error)])
+            self.action.setText(t("Try again"))
             return
         self.action.setHidden(True)
         self.cancel.setHidden(False)
         self.cancel.setEnabled(True)
         self.bar.setHidden(False)
         self.bar.setValue(0)
-        self.status.say(STARTING)
+        self.status.say(t("Starting ..."))
         self._runner(partial(self._watch, self._process, report))
 
     def _watch(self, process, report: Path) -> None:
@@ -187,7 +185,7 @@ class TestMyPcWindow(Page):
             code = process.wait()
             result = json.loads(report.read_text(encoding="utf-8")) if code == 0 and report.is_file() else None
         except Exception as error:  # never a window left waiting for an end that never comes
-            self._line.emit(f"Test my PC stopped: {error}")
+            self._line.emit(t("Test my PC stopped: {error}", error=error))
             code, result = 1, None
         self._ended.emit(code, result)
 
@@ -198,27 +196,30 @@ class TestMyPcWindow(Page):
             self._process.terminate()
 
     def _show_line(self, line: str) -> None:
-        progress = check.progress_of(line)
-        if progress is None:
+        event = check.progress_of(line)
+        if event is None:
             if line.strip():
                 self._printed = (self._printed + [line.strip()])[-3:]  # what it said last, should it fail
             return
-        number, share = progress
-        if number is not None:
-            self._run = line.removesuffix(" ...").rsplit(",", 1)[0]  # "Run 1 of up to 3: 2 threads, both sources"
-        self.bar.setValue(round(share * STEPS))
-        self.status.say(f"{self._run} -- {line.strip()}" if number is None else self._run)
+        if "run" in event:  # "Run 1 of up to 3: 2 threads, both sources", in this window's words
+            self._run = check.run_label(event["run"], check.Setup(event["threads"], tuple(event["sources"])))
+            self.bar.setValue(0)
+            self.status.say(self._run)
+            return
+        elapsed, total = event["elapsed"], event["total"]
+        self.bar.setValue(round(elapsed / total * STEPS) if total else STEPS)
+        self.status.say(f"{self._run} -- {check.tick_text(elapsed, total)}")
 
     def _show_end(self, code: int, result) -> None:
         cancelled = self._cancelled
         self._finish()
         self.action.setHidden(False)
         if cancelled:
-            self.status.say(STOPPED)
-            self.action.setText("Start again")
+            self.status.say(t("Test stopped. Nothing was changed."))
+            self.action.setText(t("Start again"))
         elif result is None:
-            self.warning.say(self._printed or [f"Test my PC stopped with exit code {code}."])
-            self.action.setText("Try again")
+            self.warning.say(self._printed or [t("Test my PC stopped with exit code {code}.", code=code)])
+            self.action.setText(t("Try again"))
         else:
             self._show_result(result)
 
@@ -236,18 +237,17 @@ class TestMyPcWindow(Page):
         self.intro.setHidden(True)  # the advice comes first now (H1); Start again shows it once more
         self.advice.setText(result["advice"])
         self.advice.setHidden(False)
-        details = [line for line in result["report"].splitlines() if line.strip() and not line.startswith("Recommendation:")]
-        self.details.say_lines(details)
+        self.details.say_lines([line for line in result["details"] if line.strip()])
         self._advice = result["recommendation"]
         self._offer()
-        self.action.setText("Start again")
+        self.action.setText(t("Start again"))
 
     def _offer(self) -> None:
         """The buttons for what the advice asks and is not so already; none for a PC too slow."""
         advice = self._advice if self._advice and self._advice["passed"] else None
         one_source = advice is not None and advice["one_source"]
         if advice is not None:
-            self.apply.setText(f"Use {_threads(advice['threads'])}")
+            self.apply.setText(t("Use {threads}", threads=check.threads_text(advice["threads"])))
         self.apply.setHidden(advice is None or one_source or advice["threads"] == self._threads)
         for button in self.turn_off.values():
             button.setHidden(not one_source)
@@ -263,6 +263,12 @@ class TestMyPcWindow(Page):
             self.changed.emit("recognition", "threads", threads)
         if source:
             self.changed.emit("sources", source, False)
-            self.status.say(APPLIED_ONE.format(SOURCES[source], _threads(threads)))
+        using = check.threads_text(threads)
+        if source == PC_AUDIO:
+            self.status.say(t("Done: PC audio is switched off (the tray switches it back on), and sessions from the "
+                              "next Start use {threads}.", threads=using))
+        elif source == MICROPHONE:
+            self.status.say(t("Done: the microphone is switched off (the tray switches it back on), and sessions from "
+                              "the next Start use {threads}.", threads=using))
         else:
-            self.status.say(APPLIED.format(_threads(threads)))
+            self.status.say(t("Done: sessions from the next Start use {threads}.", threads=using))

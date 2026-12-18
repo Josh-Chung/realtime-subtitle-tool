@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from realtime_subtitles.app import main
+from realtime_subtitles.infra.wording import ENGLISH, TRADITIONAL, language
 from realtime_subtitles.recognition import models
 from tests.recognition.test_models import tiny_model
 
@@ -98,3 +99,10 @@ def test_test_my_pc_runs_the_check_with_its_minutes_and_its_report_file(monkeypa
     assert main.main(["--test-my-pc"]) == 0 and calls == [(10, None)]
     assert main.main(["--test-my-pc", "--minutes", "1", "--report", str(tmp_path / "r.json")]) == 0
     assert calls[-1] == (1.0, tmp_path / "r.json")
+
+
+def test_test_my_pc_speaks_the_language_its_window_gives_it(monkeypatch):
+    spoken = []
+    monkeypatch.setattr(main.test_my_pc_command, "command", lambda out, minutes=10, report=None: spoken.append(language()) or 0)
+    assert main.main(["--test-my-pc"]) == 0 and main.main(["--test-my-pc", "--language", TRADITIONAL]) == 0
+    assert spoken == [ENGLISH, TRADITIONAL]  # a console run without it stays English

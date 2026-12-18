@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra.wording import ENGLISH
 from realtime_subtitles.pctest import test_my_pc as check
 from realtime_subtitles.ui import test_my_pc_window as module
 
@@ -16,8 +17,12 @@ BOTH = check.BOTH
 
 def record(threads=2, one_source=False, passed=True, advice="This PC keeps up with the default settings: 2 threads, both sources."):
     return {"recommendation": {"passed": passed, "threads": threads, "one_source": one_source}, "advice": advice,
-            "report": "Model: X-ASR\nRun 1, 2 threads, both sources: real-time factor 0.21 PC audio -- keeps up\n"
-                      "Accuracy on the public test slice: 10.2% mixed error rate\n\nRecommendation: " + advice}
+            "details": ["Model: X-ASR", "", "Run 1, 2 threads, both sources: real-time factor 0.21 PC audio -- keeps up",
+                        "Accuracy on the public test slice: 10.2% mixed error rate"]}
+
+
+def progress(*events):
+    return [check.progress_line(event) for event in events]
 
 
 class FakeCheck:
@@ -87,7 +92,7 @@ def test_it_says_what_it_does_and_starts_nothing_until_asked(make):
 
 def test_the_bar_follows_the_runs_and_the_clock_the_test_prints(make):
     runner = Later()
-    lines = [check.run_line(1, check.Setup(2, BOTH), 600), check.tick_line(150, 600)]
+    lines = progress(check.run_event(1, check.Setup(2, BOTH)), check.tick_event(150, 600))
     window = make(fake=FakeCheck(lines, report=record()), runner=runner)
     window.action.click()
     assert window.cancel.isVisible() and not window.bar.isHidden() and window.action.isHidden()
@@ -103,7 +108,7 @@ def test_when_it_ends_the_advice_comes_first_with_the_numbers_below(make):
     assert window.advice.text().startswith("This PC keeps up") and not window.advice.isHidden()
     assert window.intro.isHidden() and window.offers.isHidden()  # nothing above the advice, nothing to click
     assert "real-time factor 0.21" in window.details.text() and "10.2% mixed error rate" in window.details.text()
-    assert "Recommendation" not in window.details.text()  # said once, at the top
+    assert window.advice.text() not in window.details.text()  # said once, at the top
     assert window.apply.isHidden() and window.action.text() == "Start again" and window.cancel.isHidden()
 
 
@@ -155,11 +160,11 @@ def test_threads_changed_elsewhere_are_known_here_without_being_sent_back(make):
 
 def test_cancel_ends_the_test_process_and_says_nothing_changed(make):
     runner = Later()
-    window = make(fake=FakeCheck([check.run_line(1, check.Setup(2, BOTH), 600)]), runner=runner)
+    window = make(fake=FakeCheck(progress(check.run_event(1, check.Setup(2, BOTH)))), runner=runner)
     window.action.click()
     window.cancel.click()
     runner.finish()
-    assert window.fake.terminated and module.STOPPED in window.status.text()
+    assert window.fake.terminated and "Test stopped. Nothing was changed." in window.status.text()
     assert window.action.text() == "Start again" and window.advice.isHidden() and window.changes == []
 
 
@@ -174,14 +179,14 @@ def test_closing_the_window_ends_a_running_test(make):
 def test_it_will_not_start_while_a_session_runs_and_warns_if_one_starts_during_the_test(make):
     window = make()
     window.set_running(True)
-    assert not window.action.isEnabled() and module.SESSION_RUNS in window.warning.text()
+    assert not window.action.isEnabled() and "Stop the session first" in window.warning.text()
     window.set_running(False)
     assert window.action.isEnabled() and window.warning.isHidden()
     runner = Later()
     window._runner = runner
     window.action.click()
     window.set_running(True)
-    assert module.SESSION_STARTED in window.warning.text()
+    assert "A session started during the test" in window.warning.text()
 
 
 def test_a_test_that_fails_shows_what_it_printed_last(make):
@@ -194,9 +199,10 @@ def test_a_test_that_fails_shows_what_it_printed_last(make):
 def test_the_hidden_program_is_the_console_program_in_the_build_and_the_module_from_source(monkeypatch, tmp_path):
     report = tmp_path / "report.json"
     monkeypatch.delattr(sys, "frozen", raising=False)
-    assert module.check_command(report)[1:] == ["-m", "realtime_subtitles.app.main", "--test-my-pc", "--report", str(report)]
+    asked = ["--test-my-pc", "--report", str(report), "--language", ENGLISH]  # it reports in the window's language
+    assert module.check_command(report)[1:] == ["-m", "realtime_subtitles.app.main", *asked]
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "RealtimeSubtitles.exe"))
-    assert module.check_command(report) == [str(tmp_path / "RealtimeSubtitles-cli.exe"), "--test-my-pc", "--report", str(report)]
+    assert module.check_command(report) == [str(tmp_path / "RealtimeSubtitles-cli.exe"), *asked]
     spec = (Path(__file__).resolve().parents[2] / "packaging" / "realtime_subtitles.spec").read_text(encoding="utf-8")
     assert f'name="{module.CLI_PROGRAM.removesuffix(".exe")}",\n    console=True' in spec
