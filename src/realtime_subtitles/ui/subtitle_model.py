@@ -49,6 +49,7 @@ class Row:
     kind: str  # FINAL_ROW or PARTIAL_ROW
     translation_state: str  # TRANSLATED_STATE, PENDING_STATE, NOT_TRANSLATED or NONE_STATE
     age: int  # 0 for the newest final, 1 for the one before; 0 for a partial
+    key: tuple = ()  # the same while the row is shown, so the window can glide it to a new place (issue #6)
 
 
 @dataclass(frozen=True)
@@ -66,7 +67,7 @@ def _final_row(line: Line, age: int) -> Row:
         beneath, state = NOT_TRANSLATED_MARK, NOT_TRANSLATED
     else:
         beneath, state = line.translation, TRANSLATED_STATE
-    return Row(line.final.source, line.final.text, beneath, FINAL_ROW, state, age)
+    return Row(line.final.source, line.final.text, beneath, FINAL_ROW, state, age, (FINAL_ROW, line.number))
 
 
 class SubtitleModel:
@@ -83,7 +84,8 @@ class SubtitleModel:
     def handle(self, item) -> None:
         """One item from the UI queue."""
         if isinstance(item, Line):
-            self._partials.pop(item.final.source, None)
+            if item.number not in self._finals:  # its final; a translation comes back as the same line (issue #6)
+                self._partials.pop(item.final.source, None)
             self._finals[item.number] = item
             while len(self._finals) > _KEEP_FINALS:
                 del self._finals[next(iter(self._finals))]
@@ -129,7 +131,8 @@ class SubtitleModel:
         """The visible rows, oldest first: the newest pairs, then the sentences still being spoken."""
         finals = list(self._finals.values())
         rows = [_final_row(line, len(finals) - 1 - index) for index, line in enumerate(finals)]
-        rows += [Row(event.source, event.text, "", PARTIAL_ROW, NONE_STATE, 0) for event in self._partials.values()]
+        rows += [Row(event.source, event.text, "", PARTIAL_ROW, NONE_STATE, 0, (PARTIAL_ROW, event.source))
+                 for event in self._partials.values()]
         return rows[-self.pairs:] if self.pairs > 0 else []
 
     def marks(self) -> list[Mark]:

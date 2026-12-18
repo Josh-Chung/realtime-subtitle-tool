@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter
@@ -10,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionButton
 
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
-from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, SHORT_LABELS, RecognitionEvent
 from realtime_subtitles.ui import theme, tokens
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.placement import setup_key
@@ -258,7 +259,8 @@ def test_a_full_window_has_as_much_space_above_its_first_line_as_below_its_last(
 
     def spy(painter, text, font, color, area, bottom, tag=None):
         top = painted(painter, text, font, color, area, bottom, tag)
-        blocks.append((top, bottom))
+        if painter is not None:  # painted, not only measured for a glide
+            blocks.append((top, bottom))
         return top
 
     shown._paint_block = spy
@@ -346,3 +348,121 @@ def test_after_stop_the_window_keeps_the_last_lines_dimmed(window, qapp):
     assert count_far_from(image, look.surface) > 50  # but the lines are still there
     window.set_running(True)
     assert count_of(picture(window, qapp), look.original) > 50
+
+
+# --- Lines glide, they never jump (issue #6, MOTION_SCROLL_MS) ----------------------------
+
+@pytest.fixture
+def glide_window(qapp):
+    """A tall, locked window with room for every row, so the oldest line shown is never cut at the top."""
+    load_bundled_fonts()
+    shown = SubtitleWindow(SubtitleModel(pairs=5), theme.load_look("dark_glass"))
+    shown.setGeometry(120, 120, 900, 520)
+    shown.set_running(True)
+    shown.set_locked(True)  # no buttons in the band: only lines are drawn
+    shown.show()
+    qapp.processEvents()
+    yield shown
+    shown.close()
+    qapp.processEvents()
+
+
+def text_pixels(window) -> tuple[np.ndarray, float]:
+    """Which pixels hold text, and the window's scale.
+
+    Taken from the window as it is drawn right now, without running Qt's event loop, so the
+    picture right after a change is the one the eye sees first.
+    """
+    image = window.grab().toImage().convertToFormat(QImage.Format.Format_RGBA8888)
+    raw = np.frombuffer(image.constBits(), np.uint8, image.sizeInBytes()).reshape(image.height(), image.bytesPerLine())
+    pixels = raw[:, : image.width() * 4].reshape(image.height(), image.width(), 4)[..., :3].astype(int)
+    panel = np.array(QColor(window.look.surface).getRgb()[:3])
+    return np.abs(pixels - panel).sum(axis=2) > 120, image.devicePixelRatio()
+
+
+def text_top(window) -> float:
+    """Where the oldest line shown begins, in the window's pixels: the highest pixel row with text in it."""
+    text, ratio = text_pixels(window)
+    return np.nonzero(text.any(axis=1))[0][0] / ratio
+
+
+def text_left(window) -> float:
+    """Where the leftmost text begins, in the window's pixels."""
+    text, ratio = text_pixels(window)
+    return np.nonzero(text.any(axis=0))[0][0] / ratio
+
+
+def show(window, *items) -> None:
+    """Items reach the model, then the window is told once, as the UI pump does each tick."""
+    for item in items:
+        window.model.handle(item)
+    window.refresh()
+
+
+def settled_top(window) -> float:
+    QTest.qWait(tokens.MOTION_SCROLL_MS + 150)
+    return text_top(window)
+
+
+FIRST = line(1, "So the main idea is to start small.", translation="所以主要的想法是从小处开始。", status=TRANSLATED)
+SPEAKING = RecognitionEvent(PARTIAL, "and the first step", PC_AUDIO, 6.0, 7.0, "")
+
+
+def test_a_sentence_turning_final_moves_nothing_above_it(glide_window):
+    show(glide_window, FIRST, SPEAKING)
+    before = settled_top(glide_window)
+    show(glide_window, line(2, "and the first step"))  # its final; the translation still out: "..."
+    assert abs(text_top(glide_window) - before) <= 1  # not at the change
+    assert abs(settled_top(glide_window) - before) <= 1  # nor after: the partial kept a line for its translation
+
+
+def test_a_new_line_moves_the_lines_above_it_up_in_a_glide_not_a_jump(glide_window):
+    show(glide_window, FIRST)
+    before = settled_top(glide_window)
+    show(glide_window, SPEAKING)
+    tops = []
+    for step in range(7):  # the glide's own clock, set by hand, so a busy PC cannot skip past it
+        glide_window._glide.setCurrentTime(tokens.MOTION_SCROLL_MS * step // 6)
+        tops.append(text_top(glide_window))
+    after = settled_top(glide_window)
+    assert abs(tops[0] - before) <= 1  # nothing moves at the change itself
+    assert after < before - 20  # the older pair ends higher, making room for the new line
+    assert abs(tops[-1] - after) <= 1  # and the glide's end is that place
+    assert all(later <= earlier + 1 for earlier, later in zip(tops, tops[1:]))  # only ever up
+    assert sum(after + 2 < top < before - 2 for top in tops) >= 3  # through the space between: a glide
+
+
+def test_a_late_translation_taking_two_lines_moves_the_lines_above_it_in_a_glide(glide_window):
+    """A translation comes back while the next sentence is already being spoken below its line."""
+    show(glide_window, FIRST, line(2, "and the first step"), RecognitionEvent(PARTIAL, "is to write", PC_AUDIO, 9.0, 10.0, ""))
+    before = settled_top(glide_window)
+    long = ("and the first step, which matters more than any later one, is to write one small test that fails "
+            "before we change a single line of the code")
+    show(glide_window, line(2, "and the first step", translation=long, status=TRANSLATED))
+    assert abs(text_top(glide_window) - before) <= 1  # not at the change
+    assert settled_top(glide_window) < before - 10  # it took a second line, so the older pair made room
+
+
+def test_a_line_still_being_spoken_grows_to_the_right_and_its_words_stay_put(glide_window):
+    """Josh's review of issue #6: centered, every new word moved the words before it; lines start on the left."""
+    glide_window.set_show_source_marks(False)  # the first word is then the leftmost text
+    show(glide_window, RecognitionEvent(PARTIAL, "and the", PC_AUDIO, 6.0, 7.0, ""))
+    before = text_left(glide_window)
+    show(glide_window, RecognitionEvent(PARTIAL, "and the first step is to write", PC_AUDIO, 6.0, 8.0, ""))
+    assert abs(text_left(glide_window) - before) <= 1
+
+
+def test_every_line_starts_on_one_axis_after_the_source_marks(glide_window, qapp):
+    """H3: one axis per block -- the marks sit in a column of their own, and every line of both sources starts after it."""
+    starts = []
+    painted = glide_window._paint_words
+
+    def spy(painter, origin, font, words, color):
+        if words not in SHORT_LABELS.values():  # a mark's own label sits inside its box
+            starts.append(round(origin.x(), 1))
+        painted(painter, origin, font, words, color)
+
+    glide_window._paint_words = spy
+    show(glide_window, FIRST, line(2, "我觉得可以", MICROPHONE, translation="I think it works.", status=TRANSLATED), SPEAKING)
+    picture(glide_window, qapp)
+    assert len(starts) >= 5 and len(set(starts)) == 1, starts  # two pairs and a partial: every line on one edge

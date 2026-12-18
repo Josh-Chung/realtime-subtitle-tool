@@ -73,6 +73,30 @@ def test_both_sources_partials_show_and_each_leaves_with_its_own_final():
     assert [(row.original, row.kind) for row in model.rows()] == [("我觉得可以", FINAL_ROW), ("the speaker says", PARTIAL_ROW)]
 
 
+def test_a_translation_for_an_earlier_line_leaves_the_sentence_still_being_spoken_in_place():
+    """Issue #6: a translation comes back as its line again; the next sentence of that source must not blink out."""
+    model = SubtitleModel()
+    model.handle(final_line(1))
+    model.handle(partial("so the main"))
+    model.handle(replace(final_line(1), translation="第一句", status=TRANSLATED))
+    assert [(row.original, row.translation, row.kind) for row in model.rows()] == [
+        ("line 1", "第一句", FINAL_ROW), ("so the main", "", PARTIAL_ROW)]
+
+
+def test_each_row_keeps_one_key_while_it_is_shown_so_the_window_can_follow_it():
+    model = SubtitleModel()
+    model.handle(final_line(1))
+    model.handle(partial("so the main"))
+    first, speaking = model.rows()
+    model.handle(replace(final_line(1), translation="第一句", status=TRANSLATED))
+    model.handle(partial("so the main idea"))
+    assert [row.key for row in model.rows()] == [first.key, speaking.key]  # a translation, a longer partial: the same rows
+    model.handle(final_line(2, text="so the main idea is this"))
+    assert model.rows()[0].key == first.key and model.rows()[1].key != speaking.key  # a final is a row of its own
+    model.handle(partial("我觉得", MICROPHONE))
+    assert len({row.key for row in model.rows()}) == 3
+
+
 def test_a_partial_counts_toward_the_visible_pairs():
     model = SubtitleModel(pairs=3)
     for number in range(1, 4):

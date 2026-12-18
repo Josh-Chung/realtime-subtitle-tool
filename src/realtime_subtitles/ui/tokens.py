@@ -69,5 +69,6 @@ LINE_PAIRS_RANGE = (1, 6)  # the visible pairs the user can choose (DI2); three 
 WINDOW_WIDTH_SHARE = 0.6  # the subtitle window's default width, of the main screen's (DI1); its height fits the pairs
 
 MOTION_SCROLL_MS = 180  # an older pair moving up (T2: the only motion)
+MOTION_SCROLL_EASING = "OutCubic"  # Qt's curve name: quick at first, then settling, so the eye lands where the line stops
 
 CONTRAST_MIN = 4.5  # V1: every text against its background, the worse of pure black and pure white behind glass
