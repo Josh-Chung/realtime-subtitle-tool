@@ -241,9 +241,10 @@ once.**
   screen readers only in its screen reader optimized mode
   (`editor.accessibilitySupport`; VS Code's accessibility page, read
   2026-12-19), which turns off word wrap, the minimap and folding. So a
-  "nothing selected" cannot always be believed, which F1's design must
-  answer; copying instead is no blind fix, since VS Code's Ctrl+C with
-  nothing selected copies the whole line. Windows Terminal answers in a
+  "nothing selected" cannot always be believed, and the popup says "No
+  selected text was found" instead. F1 never copies in VS Code (its
+  terminal takes Ctrl+C as "stop"), so VS Code waits for OCR, the next
+  iteration. Windows Terminal answers in a
   PowerShell tab, and answered "nothing selected" in a tab running Claude
   Code, a full-screen program inside the terminal.
 - **Reading by copying** works in almost every program: send Ctrl+C, read
