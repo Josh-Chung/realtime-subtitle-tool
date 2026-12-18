@@ -1,0 +1,190 @@
+"""Selection translation's flow (#7): from the hotkey to what the popup shows.
+
+A lookup reads the selection (lookup/selection.py) off the GUI thread,
+checks it for private parts (lookup/privacy.py) and its length, then sends
+it to the lookup translator. Each step's result is a LookupState handed to
+`show`, from whichever thread reached it; the Qt adapter carries it to the
+popup on the GUI thread. A private part or an over-long text stops the
+lookup until the user chooses; nothing is sent before then.
+
+One lookup at a time: a new press replaces the one in progress, and a late
+answer or choice for an older lookup is dropped.
+
+The lookup translator is the subtitles' Translator with one worker of its
+own (TR8's attempts, limits and pause), built from the translator settings
+on first use and again whenever they change, and counting into the app's
+one usage counter. Nothing here logs the text (B1).
+"""
+
+import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Callable
+
+from realtime_subtitles.app.translate import provider_for as settings_provider
+from realtime_subtitles.lookup import selection
+from realtime_subtitles.lookup.privacy import PrivatePart, find_private, hide, put_back
+from realtime_subtitles.translation.direction import lookup_direction
+from realtime_subtitles.translation.presets import chosen_model, lookup_cost, prices_with
+from realtime_subtitles.translation.provider import TranslationRequest
+from realtime_subtitles.translation.quota import MICROSOFT
+from realtime_subtitles.translation.translator import Translator
+
+LIMIT = 2_000  # characters a lookup sends without asking (URD open point 2)
+
+# what the popup shows
+READING = "reading"
+NOTHING_SELECTED = "nothing selected"
+UNREADABLE = "unreadable"
+PRIVATE = "private"  # asks: HIDE, SEND or CANCEL
+TOO_LONG = "too long"  # asks: TRANSLATE_ANYWAY, or nothing
+TRANSLATING = "translating"
+TRANSLATED = "translated"
+NOT_TRANSLATED = "not translated"
+PAUSED = "paused"  # the free limit: the popup offers the switch prompt (B2)
+NO_TRANSLATOR = "no translator"  # no key, say: message says why
+
+# the user's choices
+HIDE, SEND, CANCEL, TRANSLATE_ANYWAY = "hide", "send", "cancel", "translate anyway"
+
+
+@dataclass(frozen=True)
+class LookupState:
+    number: int  # which lookup: a choice names it
+    kind: str
+    text: str = ""  # the selected text
+    translation: str = ""
+    private: tuple[PrivatePart, ...] = ()  # PRIVATE: where the private parts are in text
+    lost: tuple[str, ...] = ()  # TRANSLATED: hidden parts whose marker the translation lost, to show after it
+    message: str = ""  # NO_TRANSLATOR: why
+    paid: bool = False  # TOO_LONG: the translator is a paid one
+    cost: float | None = None  # TOO_LONG: estimated dollars, None when free or no price is known
+
+
+@dataclass(frozen=True)
+class _Waiting:
+    kind: str  # PRIVATE or TOO_LONG
+    text: str
+    sent: str = ""  # TOO_LONG: what would be sent
+    originals: tuple[str, ...] = ()
+    private: tuple[PrivatePart, ...] = ()
+
+
+class Lookups:
+    """look_up() and choose() are called on the GUI thread; show() is called from any thread."""
+
+    def __init__(self, settings: dict, show: Callable[[LookupState], None], usage, notify: Callable = lambda item: None,
+                 interface_is_chinese: bool = False, read: Callable[[], selection.Reading] = selection.read_selection,
+                 provider_for: Callable = settings_provider, run: Callable | None = None):
+        self._settings, self._show, self._usage, self._notify = settings, show, usage, notify
+        self._chinese, self._read, self._provider_for = interface_is_chinese, read, provider_for
+        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lookup") if run is None else None
+        self._run = run or self._pool.submit
+        self._lock = threading.Lock()  # guards everything below
+        self._number = 0
+        self._waiting: _Waiting | None = None
+        self._translator = self._provider = None
+        self._problem = ""
+        self._built_for = None
+
+    def look_up(self) -> None:
+        with self._lock:
+            self._number += 1
+            number, self._waiting = self._number, None
+        self._show(LookupState(number, READING))
+        self._run(lambda: self._after_reading(number))
+
+    def choose(self, number: int, choice: str) -> None:
+        with self._lock:
+            waiting = self._waiting if number == self._number else None
+            self._waiting = None if waiting else self._waiting
+        if waiting is None or choice == CANCEL:
+            return
+        if waiting.kind == PRIVATE:
+            sent, originals = hide(waiting.text, list(waiting.private)) if choice == HIDE else (waiting.text, [])
+            self._check_length(number, waiting.text, sent, tuple(originals))
+        elif waiting.kind == TOO_LONG and choice == TRANSLATE_ANYWAY:
+            self._send(number, waiting.text, waiting.sent, waiting.originals)
+
+    def close(self) -> None:
+        with self._lock:
+            self._number += 1  # any late answer is dropped
+            translator, self._translator = self._translator, None
+        if translator is not None:
+            translator.stop()
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+
+    def _say(self, state: LookupState) -> None:
+        with self._lock:
+            current = state.number == self._number
+        if current:
+            self._show(state)
+
+    def _wait_for_choice(self, number: int, waiting: _Waiting) -> bool:
+        with self._lock:
+            if number != self._number:
+                return False
+            self._waiting = waiting
+            return True
+
+    def _after_reading(self, number: int) -> None:
+        reading = self._read()
+        if reading.outcome == selection.NOTHING_SELECTED:
+            self._say(LookupState(number, NOTHING_SELECTED))
+        elif reading.outcome != selection.READ:
+            self._say(LookupState(number, UNREADABLE))
+        elif parts := tuple(find_private(reading.text)):
+            if self._wait_for_choice(number, _Waiting(PRIVATE, reading.text, private=parts)):
+                self._say(LookupState(number, PRIVATE, reading.text, private=parts))
+        else:
+            self._check_length(number, reading.text, reading.text, ())
+
+    def _check_length(self, number: int, text: str, sent: str, originals: tuple[str, ...]) -> None:
+        if len(sent) <= LIMIT:
+            self._send(number, text, sent, originals)
+            return
+        translator = self._settings["translator"]
+        provider = translator["provider"]
+        paid = provider != MICROSOFT
+        cost = lookup_cost(chosen_model(translator, provider), sent, prices_with(translator.get("prices", {}))) \
+            if paid else None
+        if self._wait_for_choice(number, _Waiting(TOO_LONG, text, sent, originals)):
+            self._say(LookupState(number, TOO_LONG, text, paid=paid, cost=cost))
+
+    def _send(self, number: int, text: str, sent: str, originals: tuple[str, ...]) -> None:
+        translator, provider, problem = self._translator_now()
+        if translator is None:
+            self._say(LookupState(number, NO_TRANSLATOR, text, message=problem))
+            return
+        if self._usage.paused_until(provider.name):
+            self._say(LookupState(number, PAUSED, text))
+            return
+        source, target = lookup_direction(sent, tuple(self._settings["language"]["pair"]), self._chinese)
+        self._say(LookupState(number, TRANSLATING, text))
+        translator.translate_request(TranslationRequest(sent, source, target, lookup=True),
+                                     lambda answer: self._answered(number, text, originals, provider, answer))
+
+    def _answered(self, number: int, text: str, originals: tuple[str, ...], provider, answer: str | None) -> None:
+        if answer is None:
+            self._say(LookupState(number, PAUSED if self._usage.paused_until(provider.name) else NOT_TRANSLATED, text))
+            return
+        translation, lost = put_back(answer, list(originals))
+        self._say(LookupState(number, TRANSLATED, text, translation, lost=tuple(lost)))
+
+    def _translator_now(self):
+        """(translator, provider, problem): built from the settings as they are now, again if they changed."""
+        wanted = json.dumps([self._settings["translator"], self._settings["language"]["pair"]], sort_keys=True)
+        with self._lock:
+            if wanted != self._built_for:
+                if self._translator is not None:
+                    self._translator.stop()
+                self._translator = None
+                self._provider, self._problem = self._provider_for(self._settings["translator"])
+                if self._provider is not None:
+                    self._translator = Translator(self._provider, tuple(self._settings["language"]["pair"]), workers=1,
+                                                  usage=self._usage, notify=self._notify)
+                    self._translator.start()
+                self._built_for = wanted
+            return self._translator, self._provider, self._problem

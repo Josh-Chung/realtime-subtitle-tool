@@ -1,0 +1,262 @@
+"""Selection translation's flow (#7): from the hotkey to what the popup shows."""
+
+import copy
+import queue
+import time
+
+import pytest
+
+from realtime_subtitles.app import lookups
+from realtime_subtitles.app.lookups import (CANCEL, HIDE, NO_TRANSLATOR, NOT_TRANSLATED, NOTHING_SELECTED, PAUSED,
+                                            PRIVATE, READING, SEND, TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED,
+                                            TRANSLATING, UNREADABLE, Lookups)
+from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.lookup import selection
+from realtime_subtitles.lookup.selection import Reading
+from realtime_subtitles.translation.provider import ProviderReply, Refused
+from realtime_subtitles.translation.quota import Usage
+from tests.translation.test_translator import StubProvider
+
+CARD = "4111 1111 1111 1111"
+
+
+@pytest.fixture
+def make_lookups():
+    """make(*selections, ...) -> (the flow, the queue of shown states, the provider, the provider_for calls)."""
+    made = []
+
+    def make(*selected, provider=None, problem="", usage=None, chinese=False, settings=None):
+        shown, asked = queue.Queue(), []
+        provider = provider or StubProvider()
+        readings = [item if isinstance(item, Reading) else Reading(selection.READ, item, "Discord.exe")
+                    for item in selected]
+        flow = Lookups(settings or copy.deepcopy(load_defaults()), shown.put, usage or Usage(None),
+                       interface_is_chinese=chinese, read=lambda: readings.pop(0),
+                       provider_for=lambda translator: asked.append(dict(translator)) or
+                       ((None, problem) if problem else (provider, "")),
+                       run=lambda work: work())
+        made.append(flow)
+        return flow, shown, provider, asked
+
+    yield make
+    for flow in made:
+        flow.close()
+
+
+def shown_until(shown: queue.Queue, *last: str, timeout: float = 3.0) -> list:
+    """The states shown, up to the first whose kind is one of last."""
+    states = []
+    while not states or states[-1].kind not in last:
+        states.append(shown.get(timeout=timeout))
+    return states
+
+
+def sent(provider) -> list[str]:
+    return provider.texts()
+
+
+def test_a_lookup_shows_at_once_then_translates_the_selection(make_lookups):
+    flow, shown, provider, _ = make_lookups("look this up")
+
+    flow.look_up()
+
+    states = shown_until(shown, TRANSLATED)
+    assert [s.kind for s in states] == [READING, TRANSLATING, TRANSLATED]
+    assert (states[-1].text, states[-1].translation) == ("look this up", "<zh> look this up")
+    request = provider.attempts[0][1]
+    assert (request.text, request.source, request.target, request.lookup) == ("look this up", "en", "zh", True)
+
+
+def test_nothing_selected_says_so_and_sends_nothing(make_lookups):
+    flow, shown, provider, _ = make_lookups(Reading(selection.NOTHING_SELECTED, "", "Discord.exe"))
+
+    flow.look_up()
+
+    assert [s.kind for s in shown_until(shown, NOTHING_SELECTED)] == [READING, NOTHING_SELECTED]
+    assert sent(provider) == []
+
+
+@pytest.mark.parametrize("outcome", [selection.NO_TEXT_PATTERN, selection.FAILED, selection.TIMED_OUT])
+def test_a_selection_that_could_not_be_read_says_so_and_sends_nothing(make_lookups, outcome):
+    flow, shown, provider, _ = make_lookups(Reading(outcome, "", "Weixin.exe"))
+
+    flow.look_up()
+
+    assert shown_until(shown, UNREADABLE)[-1].kind == UNREADABLE
+    assert sent(provider) == []
+
+
+def test_private_text_stops_and_asks_before_anything_is_sent(make_lookups):
+    flow, shown, provider, _ = make_lookups(f"My card is {CARD}, thanks")
+
+    flow.look_up()
+
+    asking = shown_until(shown, PRIVATE)[-1]
+    assert [asking.text[p.start:p.end] for p in asking.private] == [CARD]
+    time.sleep(0.2)
+    assert sent(provider) == []
+
+
+def test_hide_them_and_send_the_rest_never_sends_the_private_part_and_puts_it_back(make_lookups):
+    flow, shown, provider, _ = make_lookups(f"My card is {CARD}, thanks")
+    flow.look_up()
+    asking = shown_until(shown, PRIVATE)[-1]
+
+    flow.choose(asking.number, HIDE)
+
+    done = shown_until(shown, TRANSLATED)[-1]
+    assert CARD not in sent(provider)[0] and "⟦1⟧" in sent(provider)[0]
+    assert CARD in done.translation and done.lost == ()
+
+
+def test_a_hidden_part_the_translation_lost_is_reported(make_lookups):
+    flow, shown, provider, _ = make_lookups(f"My card is {CARD}", provider=StubProvider(
+        lambda request, timeout, attempt: ProviderReply("我的卡号")))
+    flow.look_up()
+    flow.choose(shown_until(shown, PRIVATE)[-1].number, HIDE)
+
+    assert shown_until(shown, TRANSLATED)[-1].lost == (CARD,)
+
+
+def test_send_anyway_sends_the_text_as_it_is(make_lookups):
+    flow, shown, provider, _ = make_lookups(f"My card is {CARD}")
+    flow.look_up()
+
+    flow.choose(shown_until(shown, PRIVATE)[-1].number, SEND)
+
+    shown_until(shown, TRANSLATED)
+    assert sent(provider) == [f"My card is {CARD}"]
+
+
+def test_cancel_sends_nothing(make_lookups):
+    flow, shown, provider, _ = make_lookups(f"My card is {CARD}")
+    flow.look_up()
+
+    flow.choose(shown_until(shown, PRIVATE)[-1].number, CANCEL)
+
+    time.sleep(0.2)
+    assert sent(provider) == [] and shown.empty()
+
+
+def test_a_selection_over_the_limit_asks_first_with_no_cost_for_the_free_translator(make_lookups):
+    long = "word " * (lookups.LIMIT // 5) + "x"
+    flow, shown, provider, _ = make_lookups(long)
+    flow.look_up()
+
+    asking = shown_until(shown, TOO_LONG)[-1]
+    assert len(asking.text) == lookups.LIMIT + 1 and (asking.paid, asking.cost) == (False, None)
+    time.sleep(0.2)
+    assert sent(provider) == []
+
+    flow.choose(asking.number, TRANSLATE_ANYWAY)
+    shown_until(shown, TRANSLATED)
+    assert sent(provider) == [long]
+
+
+def test_a_selection_at_the_limit_is_sent_without_asking(make_lookups):
+    flow, shown, provider, _ = make_lookups("x" * lookups.LIMIT)
+    flow.look_up()
+    assert TOO_LONG not in [s.kind for s in shown_until(shown, TRANSLATED)]
+
+
+def test_a_paid_translator_s_ask_carries_the_estimated_cost(make_lookups):
+    settings = copy.deepcopy(load_defaults())
+    settings["translator"]["provider"] = "claude"
+    flow, shown, _, _ = make_lookups("x" * (lookups.LIMIT + 1), settings=settings)
+    flow.look_up()
+
+    asking = shown_until(shown, TOO_LONG)[-1]
+    assert asking.paid and asking.cost is not None and asking.cost > 0
+
+
+def test_while_translation_is_paused_a_lookup_says_so_and_sends_nothing(make_lookups):
+    usage = Usage(None)
+    usage.pause("stub")
+    flow, shown, provider, _ = make_lookups("look this up", usage=usage)
+
+    flow.look_up()
+
+    assert shown_until(shown, PAUSED)[-1].text == "look this up"
+    assert sent(provider) == []
+
+
+def test_with_no_translator_the_lookup_says_why(make_lookups):
+    flow, shown, _, _ = make_lookups("look this up", problem="No key for Microsoft Translator.")
+
+    flow.look_up()
+
+    assert shown_until(shown, NO_TRANSLATOR)[-1].message == "No key for Microsoft Translator."
+
+
+def test_a_failed_translation_is_shown_as_not_translated(make_lookups):
+    def refuse(request, timeout, attempt):
+        raise Refused("empty reply")
+
+    flow, shown, _, _ = make_lookups("look this up", provider=StubProvider(refuse))
+    flow.look_up()
+
+    assert shown_until(shown, NOT_TRANSLATED)[-1].text == "look this up"
+
+
+def test_a_new_lookup_drops_the_late_answer_of_the_one_before(make_lookups):
+    def slow_first(request, timeout, attempt):
+        if request.text == "first":
+            time.sleep(0.3)
+        return ProviderReply(f"<{request.text}>")
+
+    flow, shown, _, _ = make_lookups("first", "second", provider=StubProvider(slow_first))
+    flow.look_up()
+    flow.look_up()
+
+    states = shown_until(shown, TRANSLATED)
+    time.sleep(0.5)
+    while not shown.empty():
+        states.append(shown.get())
+    assert [s.translation for s in states if s.kind == TRANSLATED] == ["<second>"]
+
+
+def test_a_choice_for_an_older_lookup_never_answers_the_newer_one_s_question(make_lookups):
+    flow, shown, provider, _ = make_lookups(f"card {CARD}", f"another card {CARD}")
+    flow.look_up()
+    old = shown_until(shown, PRIVATE)[-1]
+    flow.look_up()
+    new = shown_until(shown, PRIVATE)[-1]
+
+    flow.choose(old.number, SEND)
+
+    time.sleep(0.2)
+    assert sent(provider) == []
+    flow.choose(new.number, HIDE)
+    shown_until(shown, TRANSLATED)
+    assert CARD not in sent(provider)[0]
+
+
+@pytest.mark.parametrize("chinese, target", [(True, "zh"), (False, "en")])
+def test_a_tie_is_translated_into_the_interface_s_language(make_lookups, chinese, target):
+    flow, shown, provider, _ = make_lookups("OK 好", chinese=chinese)
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    assert provider.attempts[0][1].target == target
+
+
+def test_the_translator_is_built_once_and_again_when_its_settings_change(make_lookups):
+    settings = copy.deepcopy(load_defaults())
+    flow, shown, _, asked = make_lookups("one", "two", "three", settings=settings)
+    for _ in range(2):
+        flow.look_up()
+        shown_until(shown, TRANSLATED)
+    assert len(asked) == 1
+
+    settings["translator"]["provider"] = "claude"
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    assert [a["provider"] for a in asked] == ["microsoft", "claude"]
+
+
+def test_a_lookup_counts_into_the_app_s_usage(make_lookups):
+    usage = Usage(None)
+    flow, shown, _, _ = make_lookups("look this up", usage=usage, provider=StubProvider(
+        lambda request, timeout, attempt: ProviderReply("查一下", characters=len(request.text))))
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    assert usage.counts("stub")["characters"] == len("look this up")
