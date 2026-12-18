@@ -31,6 +31,7 @@ from realtime_subtitles.infra.log import log_event, start_log_file
 from realtime_subtitles.app.translate import chosen_provider, usage_file
 from realtime_subtitles.infra.paths import data_root
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, PENDING, TRANSLATED, Line
 from realtime_subtitles.pipeline.echo_guard import EchoGuardSettings
 from realtime_subtitles.pipeline.session import Session, StreamPlan
@@ -183,7 +184,7 @@ class LiveSession:
             return False
         self._translator.set_provider(provider)
         log_event("translation_switched", provider=provider.name)
-        self._ui.put(TranslationNotice(RESUMED, f"Translation goes on with {provider.label}."))
+        self._ui.put(TranslationNotice(RESUMED, t("Translation goes on with {provider}.", provider=provider.label)))
         return True
 
 

@@ -9,6 +9,7 @@ names those widgets, and they are left out of the scan.
 import copy
 import re
 import tomllib
+from datetime import date
 from functools import partial
 
 import pytest
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QL
                                QTabWidget, QWidget)
 
 from realtime_subtitles.app.gui import start_interface_language
-from realtime_subtitles.app.model_download import plan_download
+from realtime_subtitles.app.model_download import ModelNotReady, plan_download
 from realtime_subtitles.audio.level import CLIPPING, GOOD, QUIET
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
@@ -26,10 +27,11 @@ from realtime_subtitles.pipeline.session import SessionStarted
 from realtime_subtitles.pipeline.stream_worker import (BUSY, CAUGHT_UP, DISCONNECTED, FALLING_BEHIND, LISTENING,
                                                        STOPPED, stream_message)
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
-from realtime_subtitles.translation.presets import PRESETS, PRICES
+from realtime_subtitles.translation.presets import PRESETS, PRICES, build_provider
 from realtime_subtitles.translation.quota import FREE_CHARACTERS, Usage
-from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice
+from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice, Translator
 from realtime_subtitles.ui import settings_saving, theme
+from realtime_subtitles.ui.hotkeys import HotkeyHost
 from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
 from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
@@ -40,6 +42,7 @@ from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
+from tests.app.test_controller import app, settle  # noqa: F401 -- the controller with fake sessions and hotkeys
 from tests.app.test_model_download import FakeServer, tiny_spec
 
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
@@ -274,6 +277,34 @@ def test_the_model_download_window_shows_no_english(qapp, chinese, tmp_path):
     finally:
         for made in opened:
             made.close()
+
+
+def test_the_app_s_notices_show_no_english(qapp, chinese, app, tmp_path):
+    host = HotkeyHost()
+    texts = [Translator._paused_notice(date(2027, 1, 1)).message,
+             str(ModelNotReady(tmp_path, ["joiner.bin: missing"])),
+             host.register("start_stop_session", "Nonsense+Q"),  # not a combination: refused before Windows is asked
+             build_provider("custom", "made-up-key", "own-model", "https://example.invalid/v1").label]
+    host.deleteLater()
+    app.start()
+    settle(app, qapp)
+    app.set_saving("transcript", True)  # turned on mid-session: from the next one
+    app.set_saving("audio", True)
+    app.stop()
+    settle(app, qapp)
+    app.switch_translator("deepseek")  # chosen while stopped: it applies from the next session
+    settle(app, qapp)
+    assert len(app.messages) == 3
+    assert english_left(texts + app.messages, [str(tmp_path), "joiner.bin: missing", "Nonsense+Q"]) == []
+
+
+def test_clicking_the_paused_notice_in_chinese_offers_the_switch(qapp, chinese, app):
+    """The click is told apart by the notice itself, never by its English words (B2: the click only offers)."""
+    offered = []
+    app.offer_switch.connect(lambda: offered.append(True))
+    app.notice(TranslationNotice(PAUSED, Translator._paused_notice(date(2027, 1, 1)).message))
+    app.tray.message_clicked.emit()
+    assert offered == [True] and app.settings["translator"]["provider"] == "microsoft"
 
 
 # --- the term list ---------------------------------------------------------------------------------------------

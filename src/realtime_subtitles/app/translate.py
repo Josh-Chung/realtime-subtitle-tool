@@ -16,9 +16,10 @@ import time
 from pathlib import Path
 
 from realtime_subtitles.infra.paths import settings_root
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.pipeline.stumbles import CHINESE
 from realtime_subtitles.translation.direction import ENGLISH, direction
-from realtime_subtitles.translation.keys import PROVIDERS, load_key
+from realtime_subtitles.translation.keys import load_key, provider_label
 from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_FINAL, OUTPUT_TOKENS_PER_FINAL, PRESETS,
                                                     FINALS_PER_HOUR, build_provider, hourly_cost)
 from realtime_subtitles.translation.provider import Provider, ProviderError, TranslationRequest
@@ -36,11 +37,12 @@ def chosen_provider(provider: str, model: str = "", region: str = "", base_url: 
     """The provider with its kept key, or None and why it can't be used."""
     key = load_key(provider)
     if not key and provider != "claude":
-        return None, f"No {PROVIDERS[provider]} key is kept: enter one in Settings, Translation (or run --set-key {provider})."
+        return None, t("No {provider} key is kept: enter one in Settings, Translation (or run --set-key {name}).",
+                       provider=provider_label(provider), name=provider)
     try:
         return build_provider(provider, key, model, base_url, region), ""
     except ValueError as problem:
-        return None, f"{PROVIDERS[provider]} can't be used: {problem}."
+        return None, t("{provider} can't be used: {problem}.", provider=provider_label(provider), problem=problem)
 
 
 def provider_for(translator: dict) -> tuple[Provider | None, str]:

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED, SavingNotice, session_name
 from realtime_subtitles.pipeline.coordinator import TRANSLATED, Line
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO, SHORT_LABELS
@@ -116,7 +117,8 @@ class TranscriptFiles:
         self.folder: Path | None = None
         self._writers: list = []
         if self._open([chosen, default], wall_start, 0.0) and self.folder != chosen:
-            self._tell(SAVING_MOVED, f"The save folder {chosen} is not available. This session's transcript is saved in {self.folder}.")
+            self._tell(SAVING_MOVED, t("The save folder {chosen} is not available. This session's transcript is saved "
+                                       "in {folder}.", chosen=chosen, folder=self.folder))
 
     def write(self, line: Line) -> None:
         if not self._writers:
@@ -132,8 +134,8 @@ class TranscriptFiles:
         log_event("saving_moved", "transcript", error=error_name)
         moved_at = self._now()
         if self._open([self._default], moved_at, self._clock() - self._started):
-            self._tell(SAVING_MOVED, f"The save folder {lost} was lost. The transcript goes on in {self.folder}, "
-                                     f"in new files from {moved_at:%H:%M}.")
+            self._tell(SAVING_MOVED, t("The save folder {lost} was lost. The transcript goes on in {folder}, in new "
+                                       "files from {moved_at:%H:%M}.", lost=lost, folder=self.folder, moved_at=moved_at))
             self.write(line)
 
     def close(self) -> None:

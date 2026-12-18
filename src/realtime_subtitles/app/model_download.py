@@ -37,7 +37,8 @@ class ModelNotReady(FileNotFoundError):
     """A Start found the speech model missing or wrong: the download window offers to fetch it."""
 
     def __init__(self, folder: Path, problems: list[str]):
-        super().__init__(f"the speech model in {folder} is not usable: {'; '.join(problems)}")
+        super().__init__(t("the speech model in {folder} is not usable: {problems}", folder=folder,
+                           problems="; ".join(problems)))
         self.failing = {problem.split(": ", 1)[0] for problem in problems}  # each problem starts with its file's name
 
 

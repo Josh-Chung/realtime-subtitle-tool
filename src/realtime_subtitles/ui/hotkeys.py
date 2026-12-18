@@ -16,6 +16,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QWidget
 
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.infra.wording import t
 
 MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN = 0x1, 0x2, 0x4, 0x8
 MOD_NOREPEAT = 0x4000  # holding the keys down counts as one press
@@ -99,11 +100,12 @@ class HotkeyHost(QWidget):
         self._unregister(name)
         combination = parse(text)
         if combination is None:
-            return f'"{text}" can\'t be a hotkey: use Ctrl, Alt or Win with a letter, a digit or F1 to F24.'
+            return t('"{combination}" can\'t be a hotkey: use Ctrl, Alt or Win with a letter, a digit or F1 to F24.',
+                     combination=text)
         modifiers, key = combination
         if not _user32.RegisterHotKey(int(self.winId()), self.hotkey_id(name), modifiers | MOD_NOREPEAT, key):
             log_event("hotkey_refused", hotkey=self.hotkey_id(name), error=ctypes.get_last_error())
-            return f"{text} is taken by another program. Pick another combination in settings."
+            return t("{combination} is taken by another program. Pick another combination in settings.", combination=text)
         self._registered.add(name)
         return None
 

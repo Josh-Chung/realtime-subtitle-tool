@@ -40,6 +40,7 @@ from numpy.lib.stride_tricks import sliding_window_view
 
 from realtime_subtitles.audio.convert import RECOGNIZER_RATE
 from realtime_subtitles.infra.log import log_event
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED, SavingNotice, session_name
 
 AUDIO = "audio"  # the saving switch's name, in notices and logs
@@ -177,7 +178,8 @@ class AudioFile:
         self.session_start: float | None = None
         self._taking = self._open([chosen, default], wall_start)  # a move later leaves it as it is
         if self._taking and self.folder != chosen:
-            self._tell(SAVING_MOVED, f"The save folder {chosen} is not available. This session's audio is saved in {self.folder}.")
+            self._tell(SAVING_MOVED, t("The save folder {chosen} is not available. This session's audio is saved in "
+                                       "{folder}.", chosen=chosen, folder=self.folder))
 
     @property
     def written_until(self) -> int:
@@ -262,8 +264,8 @@ class AudioFile:
             return
         if not self._open([self._default], moved_at):
             return
-        self._tell(SAVING_MOVED, f"The save folder {lost} was lost. The audio goes on in {self.folder}, "
-                                 f"in a new file from {moved_at:%H:%M}.")
+        self._tell(SAVING_MOVED, t("The save folder {lost} was lost. The audio goes on in {folder}, in a new file "
+                                   "from {moved_at:%H:%M}.", lost=lost, folder=self.folder, moved_at=moved_at))
         try:
             self._encode(mixed, last)
         except OSError:

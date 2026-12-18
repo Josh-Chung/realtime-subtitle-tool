@@ -23,7 +23,7 @@ rejects is sent.
 
 import openai
 
-from realtime_subtitles.translation.keys import PROVIDERS
+from realtime_subtitles.translation.keys import provider_label
 from realtime_subtitles.translation.prompt import system_prompt, user_message
 from realtime_subtitles.translation.provider import (KeyRejected, ProviderError, ProviderReply, RateLimited, Refused,
                                                      TranslationRequest)
@@ -38,7 +38,7 @@ class OpenAICompatibleTranslator:
     def __init__(self, name: str, key: str, model: str, base_url: str | None = None):
         """name: the provider's key entry ("openai", "xai", "deepseek", "custom"); base_url None is OpenAI's own."""
         self.name = name
-        self.label = PROVIDERS[name]
+        self.label = provider_label(name)  # made at a session's start, in the interface's language
         self._model = model
         self._client = openai.OpenAI(api_key=key, base_url=base_url, max_retries=0) if key.strip() else None
 
