@@ -126,6 +126,7 @@ self-evident. Conflicts with instruction files: surface to the user.
 | 12 | Never move Josh's real mouse pointer without his OK: no `QTest.mouseMove(widget, ...)` or `QCursor.setPos` in tests or probes; simulate with events, or ask him to check by hand | On Windows `QTest.mouseMove` with a widget moves the real pointer; a probe did so on 2026-12-18 while Josh was at the PC | 2026-12-18 | Active |
 | 13 | A Python script that writes a repo file passes `newline="\n"` (`write_text(..., encoding="utf-8", newline="\n")`) | On Windows, Python otherwise writes every line ending as CRLF; `core.autocrlf=input` stores LF in the commit but leaves the working copy changed throughout (found 2026-12-18 on `MEMORY.md` and `llms.txt`) | 2026-12-18 | Active |
 | 14 | Check the installer script by compiling with `--output-dir=` a folder under `.tmp/` (with `--no-compression`), never into `build/installer` | Inno Setup's compiler deletes the previous installer in its output folder when it starts, even with output off (`/O-`); on 2026-12-18 that deleted the local v0.1.0 installer (restored from the release; archived Error row) | 2026-12-18 | Active |
+| 15 | A Bash command that runs tests and then stages or commits starts with `set -o pipefail`, so a pipe to `tail` or `grep` cannot hide pytest's exit code | On 2026-12-18 a test path that did not exist printed "no tests ran" (pytest exit 4), and `pytest ... | tail -1 && git add ...` staged the files anyway: `tail` succeeded | 2026-12-18 | Active |
 
 ---
 
