@@ -9,7 +9,8 @@ import pytest
 
 
 class StubServer:
-    """Records each POST (path, query, headers -- case-insensitive, as in HTTP -- and JSON body); answers as respond(record) says."""
+    """Records each POST or GET (method, path, query, headers -- case-insensitive, as in HTTP -- and JSON body, None
+    for a GET); answers as respond(record) says."""
 
     def __init__(self, respond, keep_alive: bool = False):
         self.records = []
@@ -24,10 +25,16 @@ class StubServer:
                 super().setup()
 
             def do_POST(self):
-                url = urlparse(self.path)
                 raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-                record = {"path": url.path, "query": parse_qs(url.query), "headers": self.headers,
-                          "body": json.loads(raw.decode("utf-8"))}
+                self._answer("POST", json.loads(raw.decode("utf-8")))
+
+            def do_GET(self):
+                self._answer("GET", None)
+
+            def _answer(self, method, body):
+                url = urlparse(self.path)
+                record = {"method": method, "path": url.path, "query": parse_qs(url.query), "headers": self.headers,
+                          "body": body}
                 server_self.records.append(record)
                 status, headers, body = server_self.respond(record)
                 data = json.dumps(body, ensure_ascii=False).encode("utf-8") if not isinstance(body, bytes) else body

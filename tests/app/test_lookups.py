@@ -25,7 +25,8 @@ def make_lookups():
     """make(*selections, ...) -> (the flow, the queue of shown states, the provider, the provider_for calls)."""
     made = []
 
-    def make(*selected, provider=None, problem="", usage=None, chinese=False, settings=None, keys=None):
+    def make(*selected, provider=None, problem="", usage=None, chinese=False, settings=None, keys=None,
+             warm_for=lookups.WARM_SECONDS, warm_gap=lookups.WARM_GAP_SECONDS):
         shown, asked = queue.Queue(), []
         keys = keys if keys is not None else {}
         provider = provider or StubProvider()
@@ -35,7 +36,8 @@ def make_lookups():
                        interface_is_chinese=chinese, read=lambda: readings.pop(0),
                        provider_for=lambda translator: asked.append(dict(translator)) or
                        ((None, problem) if problem else (provider, "")),
-                       key_of=lambda provider: keys.get(provider), run=lambda work: work())
+                       key_of=lambda provider: keys.get(provider), run=lambda work: work(),
+                       warm_for=warm_for, warm_gap=warm_gap)
         made.append(flow)
         return flow, shown, provider, asked
 
@@ -293,3 +295,46 @@ def test_each_lookup_step_is_logged_with_its_time_and_never_its_text(make_lookup
     assert 'outcome="no text pattern"' in read[1] and 'program="Weixin.exe"' in read[1]
     assert any("lookup_translator_built" in line and 'provider="stub"' in line and "ms=" in line for line in lines)
     assert any("lookup_answered" in line and 'outcome="translated"' in line and "ms=" in line for line in lines)
+
+
+class WarmProvider(StubProvider):
+    """A provider that can keep its connection open; its first warm-up fails, as on a connection just closed."""
+
+    def __init__(self):
+        super().__init__()
+        self.warmed = []
+
+    def warm(self, timeout):
+        self.warmed.append(time.monotonic())
+        if len(self.warmed) == 1:
+            raise RuntimeError("the client has been closed")
+
+
+def test_the_connection_is_kept_warm_for_a_while_after_a_lookup_and_no_longer(make_lookups):
+    """Josh's choice B (2026-12-19): warm-ups go out only for a while after a lookup, so an idle app sends nothing,
+    and a reading session's lookups after the first find the connection open."""
+    provider = WarmProvider()
+    flow, shown, _, _ = make_lookups("one", provider=provider, warm_for=0.3, warm_gap=0.05)
+    time.sleep(0.2)
+    assert provider.warmed == []  # no lookup yet: nothing goes out
+
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    time.sleep(0.6)
+    count = len(provider.warmed)
+    assert 3 <= count <= 8  # about one every 0.05 s for 0.3 s; the first one's failure stopped none after it
+    time.sleep(0.3)
+    assert len(provider.warmed) == count  # the while has passed
+
+
+def test_closing_the_flow_stops_its_warm_ups(make_lookups):
+    provider = WarmProvider()
+    flow, shown, _, _ = make_lookups("one", provider=provider, warm_for=10.0, warm_gap=0.05)
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    time.sleep(0.2)
+    flow.close()
+    time.sleep(0.1)  # a warm-up under way ends
+    count = len(provider.warmed)
+    time.sleep(0.3)
+    assert count >= 2 and len(provider.warmed) == count

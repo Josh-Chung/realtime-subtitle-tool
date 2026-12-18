@@ -17,6 +17,13 @@ counting into the app's one usage counter. Keys live in Credential Manager,
 not in the settings, so each lookup reads the key and compares a SHA-256
 fingerprint of it; no second copy is kept (TR9). The log gets each step's
 outcome and time, and the program's file name; never the text (B1).
+
+A new connection to Microsoft costs 1.5-2 s through a proxy, an open one
+0.2-0.4 s (the log of 2026-12-19), and lookups come minutes apart. So for
+WARM_SECONDS after each lookup sent, a provider that can (Microsoft's warm())
+is asked every WARM_GAP_SECONDS to keep its connection open, with a request
+that carries no key and no text; an idle app sends nothing (Josh's choice B,
+2026-12-19).
 """
 
 import hashlib
@@ -39,6 +46,9 @@ from realtime_subtitles.translation.quota import MICROSOFT
 from realtime_subtitles.translation.translator import Translator
 
 LIMIT = 2_000  # characters a lookup sends without asking (URD open point 2)
+WARM_SECONDS = 600.0  # the connection is kept open this long after a lookup (Josh's choice B: about 10 minutes)
+WARM_GAP_SECONDS = 60.0  # one warm-up this often: a lookup 80 s after the last found it open (the log of 2026-12-19)
+WARM_TIMEOUT_SECONDS = 5.0
 
 # what the popup shows
 READING = "reading"
@@ -84,7 +94,7 @@ class Lookups:
     def __init__(self, settings: dict, show: Callable[[LookupState], None], usage, notify: Callable = lambda item: None,
                  interface_is_chinese: bool = False, read: Callable[[], selection.Reading] = selection.read_selection,
                  provider_for: Callable = settings_provider, key_of: Callable[[str], str] = load_key,
-                 run: Callable | None = None):
+                 run: Callable | None = None, warm_for: float = WARM_SECONDS, warm_gap: float = WARM_GAP_SECONDS):
         self._settings, self._show, self._usage, self._notify = settings, show, usage, notify
         self._chinese, self._read, self._provider_for, self._key_of = interface_is_chinese, read, provider_for, key_of
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lookup") if run is None else None
@@ -96,6 +106,10 @@ class Lookups:
         self._problem = ""
         self._built_for = None
         self._began = 0.0  # when the newest lookup's hotkey came
+        self._warm_for, self._warm_gap = warm_for, warm_gap
+        self._warm_until = 0.0
+        self._warmer: threading.Thread | None = None
+        self._closed = threading.Event()
 
     def look_up(self) -> None:
         with self._lock:
@@ -117,6 +131,7 @@ class Lookups:
             self._send(number, waiting.text, waiting.sent, waiting.originals)
 
     def close(self) -> None:
+        self._closed.set()
         with self._lock:
             self._number += 1  # any late answer is dropped
             translator, self._translator = self._translator, None
@@ -177,6 +192,24 @@ class Lookups:
         sent_at = time.perf_counter()
         translator.translate_request(TranslationRequest(sent, source, target, lookup=True),
                                      lambda answer: self._answered(number, text, originals, provider, answer, sent_at))
+        self._keep_warm_for_a_while()
+
+    def _keep_warm_for_a_while(self) -> None:
+        with self._lock:
+            self._warm_until = time.perf_counter() + self._warm_for
+            if self._warmer is None and not self._closed.is_set():
+                self._warmer = threading.Thread(target=self._keep_warm, name="lookup-warm", daemon=True)
+                self._warmer.start()
+
+    def _keep_warm(self) -> None:
+        while not self._closed.wait(self._warm_gap):
+            with self._lock:
+                warm = getattr(self._provider, "warm", None) if time.perf_counter() < self._warm_until else None
+            if warm is not None:
+                try:
+                    warm(timeout=WARM_TIMEOUT_SECONDS)
+                except Exception:  # e.g. a provider closed as the settings changed: it costs only speed
+                    pass
 
     def _answered(self, number: int, text: str, originals: tuple[str, ...], provider, answer: str | None,
                   sent_at: float) -> None:

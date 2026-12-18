@@ -106,7 +106,11 @@ documents and PDFs.
 - In a browser, a chat app and a PDF viewer, selecting a sentence and
   pressing the hotkey shows the popup with the selected text within half a
   second, and its translation within 1.5 s for 9 lookups in 10 (the
-  subtitles' own target: free provider, normal network).
+  subtitles' own target: free provider, normal network). Amended
+  2026-12-19, Josh's choice B: this holds within 10 minutes of the last
+  lookup, while the translator's connection is kept open (F3); the first
+  lookup after a longer pause opens a new connection, which took 1.7 s
+  through the builder's proxy (the lookup log, 2026-12-19).
 - After a lookup, the clipboard holds exactly what it held before.
 - Text with a test card number or a test API key is not sent until a choice
   is made; with "Hide them and send the rest", the translator receives the
@@ -231,6 +235,17 @@ once.**
   one-reading misses of Typora and 哔哩哔哩 may be the same case); WeChat
   (`Weixin.exe`, three runs) and Telegram never answer. So two of the
   three chat apps need reading by copying.
+- **The first working lookups** (Josh, 2026-12-19): Discord, Chrome, Edge
+  and Typora answer. VS Code (`Code.exe`) answers "nothing selected" with
+  text selected, three readings out of three: its editor shows its text to
+  screen readers only in its screen reader optimized mode
+  (`editor.accessibilitySupport`; VS Code's accessibility page, read
+  2026-12-19), which turns off word wrap, the minimap and folding. So a
+  "nothing selected" cannot always be believed, which F1's design must
+  answer; copying instead is no blind fix, since VS Code's Ctrl+C with
+  nothing selected copies the whole line. Windows Terminal answers in a
+  PowerShell tab, and answered "nothing selected" in a tab running Claude
+  Code, a full-screen program inside the terminal.
 - **Reading by copying** works in almost every program: send Ctrl+C, read
   the clipboard, put back what it held. But the copy happens before the
   privacy check, and Windows' clipboard history (Win+V; on, on Josh's PC)
@@ -359,6 +374,19 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   never instructions (TR5).
 - **Over 2,000 characters,** the popup asks first, with the count and, for a
   paid provider, the estimated cost from the presets' prices.
+- **Kept warm for a while** (decided 2026-12-19, Josh's choice B of three:
+  always warm; warm for a while after each lookup; no change). The lookup
+  log showed 0.16-0.40 s from the hotkey to the translation on an open
+  connection and 2.0 s on a new one, 1.7 s of it opening the connection
+  through a proxy; lookups come minutes apart and the connection closes
+  after 120 s idle. For 10 minutes after each lookup sent, Microsoft's
+  connector asks every 60 s for its language list, `GET /languages?
+  api-version=3.0&scope=translation`, which "Authentication isn't required"
+  for; its ETag makes each later one a 304 with no body (Microsoft's
+  languages page, updated 2026-12-16, read 2026-12-19). It goes without the
+  key, so it cannot touch the user's quota, which that page does not
+  mention, and it carries no text. An idle app sends nothing. The AI
+  connectors are not kept warm. The README's privacy list says so (F9).
 
 **F4. The popup** (`ui/lookup_popup.py`)
 
@@ -445,7 +473,8 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 - **M6** (release): PK1 and PK4 (the WinRT bindings bundled and listed),
   PK7 (the friends' guides).
 - **Step 5:** the network scan finds no new destination: only the
-  translator connectors.
+  translator connectors (F3's keep-warm request goes to the same Microsoft
+  host, with no key and no text).
 - **PC-test impact: none.** Recognition does not change.
 
 ### Tests start from
