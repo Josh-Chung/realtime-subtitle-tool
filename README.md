@@ -197,6 +197,12 @@ Windows 10 22H2 or Windows 11, x64.
    tokens sent are counted per provider per month in
    `%APPDATA%\RealtimeSubtitles\usage.json`.
 
+   Selection translation (issue #7, being built): `--read-selection
+   SECONDS` waits that long while you select text in another program, then
+   reads the selection through UI Automation three times, half a second
+   apart, and prints what each attempt found. Nothing is copied, pressed or
+   saved.
+
    The PC test itself (milestone M2) needs the shortlist's model files (each
    with its source and pin in `models.toml`) and the public test slice: put
    ASCEND's test file in the data folder's `test-sets/ascend/`, then run

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from realtime_subtitles.app import model_download, test_my_pc_command
+from realtime_subtitles.app import model_download, read_selection, test_my_pc_command
 from realtime_subtitles.app.capture_test import capture_command
 from realtime_subtitles.app.live import live_command
 from realtime_subtitles.app.record import default_folder, record_command
@@ -100,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
                       help=f"keep a translation key in Windows Credential Manager ({', '.join(sorted(PROVIDERS))})")
     mode.add_argument("--translate-test", choices=sorted(PROVIDERS), metavar="PROVIDER",
                       help="translate two fixed test lines with this provider, and check the replies")
+    mode.add_argument("--read-selection", type=float, metavar="SECONDS",
+                      help="wait, then read the text selected in another program (nothing is copied)")
     parser.add_argument("--model-dir", type=Path, help="folder with the model files (default: your models folder)")
     parser.add_argument("--out", type=Path, help="also write the decoded finals to this file, as UTF-8")
     parser.add_argument("--record-dir", type=Path, help="folder for --record (default: pc-test in the data folder)")
@@ -152,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
         return model_download.download_command(folder=args.model_dir)
     if args.test_my_pc:
         return test_my_pc_command.command(sys.stdout, minutes=args.minutes, report=args.report)
+    if args.read_selection is not None:
+        return read_selection.read_selection_command(args.read_selection, sys.stdout)
     from realtime_subtitles.app import gui
 
     code = gui.run_app()
