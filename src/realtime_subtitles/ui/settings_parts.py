@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QStyleOptionSpinBox, QVBoxLayout, QWidget,
 )
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import theme, tokens
 
 HAIRLINE = 1  # the thinnest line a screen draws: control borders and swatch edges (T1: not a decision)
@@ -160,8 +161,6 @@ class HelpText(QLabel):
 class WarningText(QLabel):
     """A warning, in words: hidden while there is none."""
 
-    LEAD = "Warning:"
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFont(settings_font("body"))
@@ -171,7 +170,7 @@ class WarningText(QLabel):
         self.say([])
 
     def say(self, problems: list[str]) -> None:
-        self.setText("".join(_rich(problem, self.LEAD) for problem in problems))
+        self.setText("".join(_rich(problem, t("Warning:")) for problem in problems))
         self.setMinimumHeight(self.heightForWidth(self.width()) if problems else 0)
         self.setHidden(not problems)
 

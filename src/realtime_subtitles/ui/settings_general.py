@@ -8,17 +8,15 @@ shows beside the field, which goes back to the combination that works.
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QCheckBox, QKeySequenceEdit
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui.hotkeys import from_qt, to_qt
 from realtime_subtitles.ui.settings_parts import HelpText, Page, WarningText
 
-HOTKEYS = {"start_stop_session": "Start or stop a session", "show_hide_window": "Show or hide the window",
-           "toggle_microphone": "Turn the microphone on or off"}
-HOW = "Click a field and press the keys: Ctrl, Alt or Win with a letter, a digit or F1 to F24."
-STOPPED_AT_LAUNCH = "Otherwise the app opens stopped, holding no microphone or speakers, until you press Start."
-
 
 class GeneralPage(Page):
-    title = "General"
+    @property
+    def title(self) -> str:
+        return t("General")
 
     def __init__(self, settings: dict):
         super().__init__()
@@ -27,20 +25,22 @@ class GeneralPage(Page):
         self.hotkey_edits: dict[str, QKeySequenceEdit] = {}
         self.hotkey_warnings: dict[str, WarningText] = {}
 
-        self.group("Hotkeys")
-        for name, label in HOTKEYS.items():
+        self.group(t("Hotkeys"))
+        hotkeys = {"start_stop_session": t("Start or stop a session"), "show_hide_window": t("Show or hide the window"),
+                   "toggle_microphone": t("Turn the microphone on or off")}
+        for name, label in hotkeys.items():
             edit = QKeySequenceEdit()
             edit.setMaximumSequenceLength(1)
             self.hotkey_edits[name] = edit
             self.row(label, edit)
             self.hotkey_warnings[name] = WarningText()
             self.full_row(self.hotkey_warnings[name])
-        self.full_row(HelpText(HOW))
+        self.full_row(HelpText(t("Click a field and press the keys: Ctrl, Alt or Win with a letter, a digit or F1 to F24.")))
 
-        self.group("Start-up")
-        self.start_at_launch_box = QCheckBox("Start a session when the app opens")
+        self.group(t("Start-up"))
+        self.start_at_launch_box = QCheckBox(t("Start a session when the app opens"))
         self.full_row(self.start_at_launch_box)
-        self.full_row(HelpText(STOPPED_AT_LAUNCH))
+        self.full_row(HelpText(t("Otherwise the app opens stopped, holding no microphone or speakers, until you press Start.")))
 
         self._show()
         for name, edit in self.hotkey_edits.items():

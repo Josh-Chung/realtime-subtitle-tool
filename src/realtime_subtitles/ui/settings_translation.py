@@ -19,6 +19,7 @@ from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
 
 from realtime_subtitles.app.translate import translate_test_command, usage_file
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.translation.keys import PROVIDERS, load_key, masked, save_key
 from realtime_subtitles.translation.presets import (INPUT_TOKENS_PER_FINAL, OUTPUT_TOKENS_PER_FINAL, PRESETS, PRICES,
                                                     FINALS_PER_HOUR, hourly_cost, prices_with)
@@ -60,7 +61,9 @@ def per_hour(cost: float, sources: int) -> str:
 
 
 class TranslationPage(Page):
-    title = "Translation"
+    @property
+    def title(self) -> str:
+        return t("Translation")
     _tested = Signal(str)  # the test's report, from its thread
 
     def __init__(self, settings: dict, keys=None, usage: Callable[[], Usage] | None = None,

@@ -6,29 +6,37 @@ shows is read -- labels, buttons, menu items, list items, tooltips, titles. Only
 names those widgets, and they are left out of the scan.
 """
 
+import copy
 import re
 import tomllib
 
 import pytest
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QMenu, QTabWidget, QWidget
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QListWidget, QMenu, QTabWidget,
+                               QWidget)
 
-from realtime_subtitles.infra import wording
+from realtime_subtitles.app.gui import start_interface_language
+from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, Line
 from realtime_subtitles.pipeline.session import SessionStarted
 from realtime_subtitles.pipeline.stream_worker import (BUSY, CAUGHT_UP, DISCONNECTED, FALLING_BEHIND, LISTENING,
                                                        STOPPED, stream_message)
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
+from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice
 from realtime_subtitles.ui import theme
+from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
+from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
 
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
 # Names the URD keeps in English (requirement 7), longest first so a name inside another is read whole.
 NAMES = sorted([APP_NAME, "Microsoft Translator", "Microsoft", "Windows", "Claude", "Anthropic", "OpenAI", "GPT",
-                "Grok", "xAI", "DeepSeek", "MP3", "SRT", "TXT", "Ctrl", "Alt", "Shift"], key=len, reverse=True)
+                "Grok", "xAI", "DeepSeek", "MP3", "SRT", "TXT", "Ctrl", "Alt", "Shift", "Win"], key=len, reverse=True)
+KEY_NAMES = re.compile(r"(?<![A-Za-z])F\d{1,2}(?![A-Za-z0-9])")  # the function keys, F1 to F24
 WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
 
 
@@ -39,6 +47,7 @@ def english_left(texts) -> list[str]:
         plain = re.sub(r"<[^>]+>|&[a-z]+;", " ", text).replace("&", "")  # rich text's tags, menus' mnemonics
         for name in NAMES:
             plain = plain.replace(name, " ")
+        plain = KEY_NAMES.sub(" ", plain)
         if WORD.search(plain):
             left.append(text)
     return left
@@ -63,20 +72,24 @@ def shown_texts(root: QWidget, names_shown=()) -> list[str]:
             texts += [widget.tabText(i) for i in range(widget.count())]
         if isinstance(widget, QMenu):
             texts += [action.text() for action in widget.actions()]
+        if isinstance(widget, QListWidget):
+            texts += [widget.item(i).text() for i in range(widget.count())]
     return [text for text in texts if text]
 
 
 @pytest.fixture(params=SCRIPTS)
-def chinese(request):
-    """The real catalogs of one script, loaded for the test (the shared guard puts English back after it)."""
-    wording.use(request.param)
-    return request.param
+def chinese(request, qapp):
+    """One script loaded as the app loads it -- our catalogs and Qt's own -- for one test; English after it."""
+    translator = start_interface_language(qapp, {"interface": {"language": request.param}})
+    yield request.param
+    qapp.removeTranslator(translator)
 
 
 def test_the_scan_finds_english_and_lets_names_through():
     assert english_left(["开始会话", "保存音频 (MP3)", f"{APP_NAME} 设置", "Microsoft Translator 免费翻译"]) == []
     assert english_left(["Start session", "设置 (Settings)", "<b>Quit</b>", "&Open"]) == [
         "Start session", "设置 (Settings)", "<b>Quit</b>", "&Open"]
+    assert english_left(["按 Ctrl、Alt 或 Win 加 F1 到 F24"]) == [] and english_left(["Find"]) == ["Find"]
 
 
 def test_the_tray_menu_shows_no_english(qapp, chinese):
@@ -110,6 +123,46 @@ def test_the_subtitle_window_s_buttons_tags_marks_and_stream_notices_show_no_eng
         window.deleteLater()
 
 
+class QuietMeter(QObject):
+    """A level meter that never opens a device."""
+
+    reading = Signal(float, str)
+    problem = Signal(str)
+
+    def start(self, name, channel):
+        pass
+
+    def stop(self):
+        pass
+
+
+class NoKeys:
+    """A key store that never touches Windows Credential Manager."""
+
+    def load(self, provider):
+        return None
+
+    def save(self, provider, key):
+        pass
+
+
+def test_the_settings_window_s_title_and_page_names_show_no_english(qapp, chinese):
+    window = SettingsWindow(copy.deepcopy(load_defaults()), list_devices=lambda: [], meter=QuietMeter(), keys=NoKeys(),
+                            usage=lambda: Usage(None))
+    try:
+        assert english_left([window.windowTitle()] + [page.title for page in window.pages]
+                            + shown_texts(window.page_list)) == []
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_the_general_page_shows_no_english(qapp, chinese):
+    page = GeneralPage(copy.deepcopy(load_defaults()))
+    page.show_hotkey_problem("start_stop_session", "已被其他程序占用")  # the reason comes from the notices
+    assert english_left(shown_texts(page)) == []
+
+
 # --- the term list ---------------------------------------------------------------------------------------------
 
 def terms() -> dict[str, dict[str, str]]:
@@ -134,6 +187,13 @@ def terms_in(key: str) -> list[str]:
     return found
 
 
+# A word that is a key term in one meaning only, used here in another; each with what it means instead.
+OTHER_MEANINGS = {
+    ("Click a field and press the keys: Ctrl, Alt or Win with a letter, a digit or F1 to F24.", "key"):
+        "the keyboard's keys (按键), not a provider's key",
+}
+
+
 def catalog_lines(script: str) -> dict[str, str]:
     lines = {}
     for path in sorted((catalog_folder() / script).glob("*.toml")):
@@ -153,6 +213,7 @@ def test_the_term_finder_reads_the_longest_term_and_plurals():
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_every_line_words_its_key_terms_as_the_term_list_does(script):
     listed = terms()
-    wrong = {english: [term for term in terms_in(english) if listed[term][script] not in own]
+    wrong = {english: [term for term in terms_in(english)
+                       if listed[term][script] not in own and (english, term) not in OTHER_MEANINGS]
              for english, own in catalog_lines(script).items()}
     assert {english: missed for english, missed in wrong.items() if missed} == {}

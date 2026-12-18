@@ -13,6 +13,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QListWidget, QScrollArea, QStackedWidget, QWidget
 
 from realtime_subtitles.audio.devices import list_wasapi_devices
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
@@ -29,7 +30,7 @@ class SettingsWindow(QWidget):
     def __init__(self, settings: dict, pick_color: Callable | None = None, pick_folder: Callable | None = None,
                  list_devices: Callable | None = None, meter=None, keys=None, usage: Callable | None = None):
         super().__init__(None, Qt.WindowType.Window)
-        self.setWindowTitle(f"Settings - {APP_NAME}")
+        self.setWindowTitle(t("Settings - {app}", app=APP_NAME))
         self.setWindowIcon(app_icon())
         self.setStyleSheet(style_sheet())
         self._general = GeneralPage(settings)

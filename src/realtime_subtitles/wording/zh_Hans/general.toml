@@ -1,0 +1,9 @@
+# Settings > General (ui/settings_general.py), Simplified Chinese. Terms: ../terms.toml.
+"Hotkeys" = "快捷键"
+"Start or stop a session" = "开始或停止会话"
+"Show or hide the window" = "显示或隐藏窗口"
+"Turn the microphone on or off" = "打开或关闭麦克风"
+"Click a field and press the keys: Ctrl, Alt or Win with a letter, a digit or F1 to F24." = "点击输入框，然后按下按键：Ctrl、Alt 或 Win 加一个字母、数字或 F1 到 F24。"
+"Start-up" = "启动"
+"Start a session when the app opens" = "软件打开时开始会话"
+"Otherwise the app opens stopped, holding no microphone or speakers, until you press Start." = "否则软件打开后处于停止状态，不占用麦克风或扬声器，直到你按下“开始”。"

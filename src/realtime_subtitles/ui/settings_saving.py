@@ -15,6 +15,7 @@ from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QLabel, QPushButton
 
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.output.save_folder import in_onedrive, resolve
 from realtime_subtitles.ui.settings_parts import HelpText, Page, WarningText, measure, settings_font
 
@@ -36,7 +37,9 @@ def _ask_folder(current: str) -> str | None:
 
 
 class SavingPage(Page):
-    title = "Saving"
+    @property
+    def title(self) -> str:
+        return t("Saving")
 
     def __init__(self, settings: dict, pick_folder: Callable[[str], str | None] | None = None):
         super().__init__()

@@ -1,0 +1,9 @@
+# Settings > General (ui/settings_general.py), Traditional Chinese (Taiwan). Terms: ../terms.toml.
+"Hotkeys" = "快速鍵"
+"Start or stop a session" = "開始或停止會話"
+"Show or hide the window" = "顯示或隱藏視窗"
+"Turn the microphone on or off" = "開啟或關閉麥克風"
+"Click a field and press the keys: Ctrl, Alt or Win with a letter, a digit or F1 to F24." = "點選輸入欄位，然後按下按鍵：Ctrl、Alt 或 Win 加上一個字母、數字或 F1 到 F24。"
+"Start-up" = "啟動"
+"Start a session when the app opens" = "軟體開啟時開始會話"
+"Otherwise the app opens stopped, holding no microphone or speakers, until you press Start." = "否則軟體開啟後處於停止狀態，不佔用麥克風或喇叭，直到你按下「開始」。"

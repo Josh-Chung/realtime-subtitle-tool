@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton
 
 from realtime_subtitles.audio.convert import BOTH, INPUT_1, INPUT_2
 from realtime_subtitles.audio.devices import INPUT, AudioDevice, find_device, list_wasapi_devices
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui.level_meter import HINTS, LevelBar, MicLevel
 from realtime_subtitles.ui.settings_parts import Choice, HelpText, Page, WarningText, measure
@@ -49,7 +50,9 @@ OPTIONS = (("microphone", "device"), ("microphone", "input_channel"),
 
 
 class SourcesPage(Page):
-    title = "Sources"
+    @property
+    def title(self) -> str:
+        return t("Sources")
 
     def __init__(self, settings: dict, list_devices: Callable[[], list[AudioDevice]] = list_wasapi_devices, meter=None):
         super().__init__()

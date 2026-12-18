@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCheckBox, QColorDialog, QLabel, QPushButton, QSlider
 from PySide6.QtCore import Qt
 
+from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import theme, tokens
 from realtime_subtitles.ui.settings_parts import (
     HAIRLINE, Choice, FontChoice, HelpText, Number, Page, WarningText, settings_font,
@@ -29,7 +30,9 @@ def _ask_color(initial: str, title: str) -> str | None:
 
 
 class LookPage(Page):
-    title = "Subtitles"
+    @property
+    def title(self) -> str:
+        return t("Subtitles")
 
     def __init__(self, shown: dict, pick_color: Callable[[str, str], str | None] | None = None):
         """shown: the window section of the settings."""
