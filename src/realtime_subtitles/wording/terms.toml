@@ -182,3 +182,28 @@ zh_Hant = "執行緒"
 ["real-time factor"]
 zh_Hans = "实时率"
 zh_Hant = "即時率"
+
+# --- selection translation (issue #7, docs/selection-translation.md) ---------------------------
+# Reviewed and approved by Josh, 2026-12-19, before any of its lines was drafted. "lookup" is the stem
+# 划词 / 劃詞, so the feature's name 划词翻译 / 劃詞翻譯, its history 划词记录 / 劃詞紀錄 and the switch
+# 保存划词记录 / 儲存劃詞紀錄 all hold it. The clipboard words are Windows' own (Microsoft's support
+# article "Clipboard in Windows", zh-cn and zh-tw, read 2026-12-19).
+[lookup]
+zh_Hans = "划词"
+zh_Hant = "劃詞"
+
+[private]
+zh_Hans = "敏感信息"
+zh_Hant = "敏感資訊"
+
+["Read it by copying"]
+zh_Hans = "通过复制读取"
+zh_Hant = "透過複製讀取"
+
+[clipboard]
+zh_Hans = "剪贴板"
+zh_Hant = "剪貼簿"
+
+["clipboard history"]
+zh_Hans = "剪贴板历史记录"
+zh_Hant = "剪貼簿歷程記錄"

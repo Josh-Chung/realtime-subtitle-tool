@@ -410,9 +410,15 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 **F8. Wording** (issue #5)
 
 - A new area, `wording/zh_Hans|zh_Hant/lookup.toml`. Josh reviews the new
-  key terms first, before any other line is drafted, as for #5: "lookup"
-  (for example 查词 / 查詞, or 划词翻译 / 劃詞翻譯), "Read by copying",
-  "hidden".
+  key terms first, before any other line is drafted, as for #5.
+- **The terms** (Josh, 2026-12-19; in `wording/terms.toml`): "lookup" is
+  划词 / 劃詞 (the feature 划词翻译 / 劃詞翻譯, its history 划词记录 /
+  劃詞紀錄); "private" is 敏感信息 / 敏感資訊; "Read it by copying" is
+  通过复制读取 / 透過複製讀取. "Clipboard" and "clipboard history" are
+  Windows' own words, 剪贴板 / 剪贴板历史记录 and 剪貼簿 / 剪貼簿歷程記錄
+  (Microsoft's support article "Clipboard in Windows", read 2026-12-19).
+  "Show subtitle window" is built from the approved terms: 显示字幕窗口 /
+  顯示字幕視窗.
 
 **F9. Docs** (Living Documentation)
 
