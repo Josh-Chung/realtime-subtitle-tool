@@ -98,7 +98,9 @@ def test_older_pairs_fade_one_step_each_and_keep_the_last_step():
 def test_the_settings_window_text_meets_the_bar():
     colors = theme.settings_colors()
     surface, control, accent = rgb(colors["surface_settings"]), rgb(colors["surface_control"]), rgb(colors["accent_control"])
-    for text, background in [("text_settings", surface), ("text_help", surface), ("text_settings", control), ("text_on_accent", accent)]:
+    hovered = rgb(colors["accent_control_hover"])  # Start or Stop under the mouse (issue #3)
+    for text, background in [("text_settings", surface), ("text_help", surface), ("text_settings", control), ("text_on_accent", accent),
+                             ("text_on_accent", hovered)]:
         assert ratio(rgb(colors[text]), background) >= tokens.CONTRAST_MIN, text
 
 

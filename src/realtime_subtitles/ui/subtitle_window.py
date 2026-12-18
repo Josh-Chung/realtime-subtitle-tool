@@ -1,8 +1,9 @@
 """The subtitle window: frameless, always on top, painted from the subtitle model (DI1-DI3, V1).
 
 Unlocked, it shows its Start and Stop buttons, moves when dragged and
-resizes from its edges. Locked, it hides them and lets every click through
-to the program beneath: Qt's "transparent for input" flag, set on the live
+resizes from its edges. A button that can be clicked deepens one step under
+the mouse, while the pointer stays an arrow, as Windows advises (issue #3).
+Locked, it hides them and lets every click through to the program beneath: Qt's "transparent for input" flag, set on the live
 window so it never hides or flickers (win32_flags reads it back). Outline
 only has no background, and Windows passes clicks through a fully clear
 pixel even when unlocked, so the unlocked panel never goes below the lowest
@@ -134,6 +135,7 @@ class SubtitleWindow(QWidget):
         self._controls.setStyleSheet(
             f"QPushButton {{ background: {colors['accent_control']}; color: {colors['text_on_accent']}; border: none;"
             f" border-radius: {radius}px; padding: {space['space_icon_gap']}px {space['space_pair_gap']}px; }}"
+            f" QPushButton:hover {{ background: {colors['accent_control_hover']}; }}"  # clickable shows by color; the arrow stays
             f" QPushButton:disabled {{ background: {disabled.name(QColor.NameFormat.HexArgb)}; color: {look.disabled_text}; }}")
         for button in (self.start_button, self.stop_button):
             button.setFont(self._fonts["tag"])
