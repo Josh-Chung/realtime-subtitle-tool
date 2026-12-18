@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QStyleOptionSpinBox, QVBoxLayout, QWidget,
 )
 
+from realtime_subtitles.infra import wording
 from realtime_subtitles.infra.wording import t
 from realtime_subtitles.ui import theme, tokens
 
@@ -28,7 +29,8 @@ def settings_font(job: str) -> QFont:
     """The font for one of the three text styles: heading, body or help."""
     size, weight = JOBS[job]
     font = QFont()
-    font.setFamilies([tokens.FONT_FAMILY, tokens.FONT_FALLBACK])
+    traditional = [tokens.FONT_TRADITIONAL] if wording.language() == wording.TRADITIONAL else []
+    font.setFamilies([*traditional, tokens.FONT_FAMILY, tokens.FONT_FALLBACK])
     font.setPointSize(tokens.TYPE_SIZES[size])
     font.setWeight(QFont.Weight(tokens.WEIGHTS[weight]))
     return font

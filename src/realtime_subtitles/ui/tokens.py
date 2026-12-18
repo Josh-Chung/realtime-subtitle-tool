@@ -54,6 +54,10 @@ FONT_SIZE_RANGE = (12, 40)  # the user's font size: the original line's points; 
 MEASURE_CHARACTERS = 72  # H4: settings text wraps before this many average characters
 FONT_FAMILY = "Noto Sans SC"  # bundled (ui/fonts.toml); covers Chinese and Latin in one face
 FONT_FALLBACK = "Microsoft YaHei UI"  # built into Windows, CJK-capable, used while the bundled face is missing
+# The settings windows' face in a Traditional interface (issue #5): the bundled face draws mainland shapes. In the
+# main table of Microsoft's Windows 11 font list, not a Feature on Demand (learn.microsoft.com/typography/fonts/
+# windows_11_font_list, updated 2022-06-16, read 2026-12-18).
+FONT_TRADITIONAL = "Microsoft JhengHei UI"
 
 RADII = {"radius_panel": 8, "radius_small": 4}  # panels and windows; marks and controls (G4)
 
