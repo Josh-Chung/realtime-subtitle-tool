@@ -28,6 +28,17 @@ def test_it_installs_for_this_user_only_and_asks_for_no_admin_rights():
     assert setup("DefaultDirName").startswith("{autopf}\\")  # the user's own Programs folder in a per-user install
 
 
+def test_setup_speaks_the_language_windows_shows_in_english_simplified_or_traditional_chinese():
+    """As the app's Follow Windows: Windows' UI language if it is one of the three, else English (issue #5)."""
+    languages = re.findall(r'^Name: "(\w+)"; MessagesFile: "compiler:([^"]+)"$', SCRIPT, re.MULTILINE)
+    assert languages == [("en", "Default.isl"), ("zh_Hans", "Languages\\ChineseSimplified.isl"),
+                         ("zh_Hant", "Languages\\ChineseTraditional.isl")]  # English first: no match falls back to it
+    assert setup("LanguageDetectionMethod") == "uilanguage" and setup("ShowLanguageDialog") == "no"
+    compiler = make_installer.find_compiler()
+    if compiler is not None:  # each file ships with Inno Setup itself
+        assert [name for _, name in languages if not (compiler.parent / name).is_file()] == []
+
+
 def test_the_start_menu_entry_opens_the_app_with_no_console_window():
     entries = re.findall(r'^Name: "\{autoprograms\}\\([^"]+)"; Filename: "\{app\}\\([^"]+)"', SCRIPT, re.MULTILINE)
     assert entries == [("Realtime Subtitles", "RealtimeSubtitles.exe")]
