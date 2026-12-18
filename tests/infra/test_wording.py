@@ -44,3 +44,12 @@ def test_each_script_reads_only_its_own_folder(tmp_path):
 def test_a_language_the_app_does_not_know_is_refused():
     with pytest.raises(ValueError):
         wording.use("fr")
+
+
+def test_one_english_word_with_two_meanings_is_told_apart_by_its_context(tmp_path):
+    """"Saving" is a status mark (saving now) and a settings page (about saving): each has its own line."""
+    folder = catalogs(tmp_path, SIMPLIFIED, window={"mark|Saving": "保存中"}, settings={"Saving": "保存"})
+    wording.use(SIMPLIFIED, folder)
+    assert t("Saving", context="mark") == "保存中" and t("Saving") == "保存"
+    wording.use(ENGLISH)
+    assert t("Saving", context="mark") == "Saving"  # the context is never shown

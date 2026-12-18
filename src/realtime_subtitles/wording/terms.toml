@@ -2,6 +2,7 @@
 # Every catalog line whose English uses a term must use its Chinese here (tests/test_wording_catalogs.py).
 # English terms follow .workflow-references/glossary.md. Simplified keeps the words the Chinese friends'
 # guide already uses; Traditional uses Taiwan's software vocabulary (Hong Kong and Macao read it too).
+# A term with a context ("mark|Saving": the status mark, not the settings page) counts only in lines with it.
 # Reviewed and approved by Josh, 2026-12-18, before any other line was drafted.
 
 # --- what the app works with -----------------------------------------------------------------
@@ -153,7 +154,7 @@ zh_Hant = "結束"
 zh_Hans = "录音"
 zh_Hant = "錄音"
 
-[Saving]
+["mark|Saving"]
 zh_Hans = "保存中"
 zh_Hant = "儲存中"
 

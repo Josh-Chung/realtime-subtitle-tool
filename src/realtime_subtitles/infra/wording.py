@@ -7,6 +7,8 @@ With no catalog loaded -- the default, tests included -- every lookup gives the 
 
 Text is looked up where it is shown, never when a module loads, and blanks are filled after the lookup by name,
 so a translation may put them in its own order: t("{source} stopped: recognition failed", source=...).
+One English word with two meanings is told apart by a context, which is never shown: t("Saving", context="mark")
+is the status mark (saving now), its catalog line "mark|Saving"; t("Saving") is the settings page.
 """
 
 import tomllib
@@ -47,7 +49,12 @@ def language() -> str:
     return _language
 
 
-def t(english: str, **blanks) -> str:
+def catalog_key(english: str, context: str = "") -> str:
+    """The catalog line's key: the English, after its context if it has one."""
+    return f"{context}|{english}" if context else english
+
+
+def t(english: str, context: str = "", **blanks) -> str:
     """The text for this English in the run's language -- the English itself if it has no line yet -- blanks filled."""
-    text = _words.get(english) or english
+    text = _words.get(catalog_key(english, context)) or english
     return text.format(**blanks) if blanks else text

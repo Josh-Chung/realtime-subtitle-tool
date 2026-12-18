@@ -4,7 +4,7 @@
 "PC" = "系统音"
 "Mic" = "麦克风"
 "REC" = "录音"
-"Saving" = "保存中"
+"mark|Saving" = "保存中"
 "PC audio off" = "系统音频已关"
 "Mic off" = "麦克风已关"
 "Translation paused" = "翻译已暂停"

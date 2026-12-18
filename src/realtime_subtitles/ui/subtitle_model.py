@@ -147,7 +147,7 @@ class SubtitleModel:
         if self._recording:
             marks.append(Mark(RECORDING, t("REC")))
         if self._saving:
-            marks.append(Mark(SAVING, t("Saving")))
+            marks.append(Mark(SAVING, t("Saving", context="mark")))
         if self._listening is not None:
             off = {PC_AUDIO: t("PC audio off"), MICROPHONE: t("Mic off")}  # PC audio first, as everywhere
             marks += [Mark(SOURCE_OFF, label) for source, label in off.items() if source not in self._listening]

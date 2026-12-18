@@ -14,14 +14,15 @@ from pathlib import Path
 
 import pytest
 
-from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder
+from realtime_subtitles.infra.wording import SIMPLIFIED, TRADITIONAL, catalog_folder, catalog_key
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "realtime_subtitles"
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
 
 
 def looked_up() -> tuple[dict[str, list[str]], list[str]]:
-    """Each English string passed to t(), with where it is; and every call whose English is not written out."""
+    """Each catalog key looked up -- the English passed to t(), after its context -- with where it is; and every
+    call whose English or context is not written out."""
     found, unreadable = {}, []
     for path in sorted(SRC.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -29,8 +30,9 @@ def looked_up() -> tuple[dict[str, list[str]], list[str]]:
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "t":
                 where = f"{path.relative_to(SRC)}:{node.lineno}"
                 first = node.args[0] if node.args else None
-                if isinstance(first, ast.Constant) and isinstance(first.value, str):
-                    found.setdefault(first.value, []).append(where)
+                context = next((word.value for word in node.keywords if word.arg == "context"), ast.Constant(""))
+                if all(isinstance(part, ast.Constant) and isinstance(part.value, str) for part in (first, context)):
+                    found.setdefault(catalog_key(first.value, context.value), []).append(where)
                 else:
                     unreadable.append(where)
     return found, unreadable
@@ -75,8 +77,8 @@ def test_no_line_is_left_that_no_code_looks_up(script):
 
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_each_line_keeps_the_english_blanks_with_their_formats(script):
-    wrong = {english: own for english, own in catalog(script).items()
-             if isinstance(own, str) and blanks(own) != blanks(english)}
+    wrong = {key: own for key, own in catalog(script).items()  # a key's context ("mark|") is not text
+             if isinstance(own, str) and blanks(own) != blanks(key.rpartition("|")[2])}
     assert wrong == {}
 
 

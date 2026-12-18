@@ -116,14 +116,18 @@ def terms() -> dict[str, dict[str, str]]:
     return tomllib.loads((catalog_folder() / "terms.toml").read_text(encoding="utf-8"))
 
 
-def terms_in(english: str) -> list[str]:
-    """The key terms an English string uses, longest first, each span read once (so "audio file" is not also
-    "file"); a plural counts. A term written with a capital ("REC", "Saving") is a mark and matched as written.
-    A blank such as {source} is not a word."""
+def terms_in(key: str) -> list[str]:
+    """The key terms a catalog key's English uses, longest first, each span read once (so "audio file" is not
+    also "file"); a plural counts. A term written with a capital ("REC") is a mark and matched as written; a term
+    with a context ("mark|Saving") counts only in a key with that context. A blank such as {source} is no word."""
+    context, _, english = key.rpartition("|")
     found, rest = [], re.sub(r"\{[^}]*\}", " ", english)
     for term in sorted(terms(), key=len, reverse=True):
-        flags = 0 if term != term.lower() and " " not in term else re.IGNORECASE
-        pattern = re.compile(rf"(?<![A-Za-z]){re.escape(term)}s?(?![A-Za-z])", flags)
+        term_context, _, word = term.rpartition("|")
+        if term_context and term_context != context:
+            continue
+        flags = 0 if word != word.lower() and " " not in word else re.IGNORECASE
+        pattern = re.compile(rf"(?<![A-Za-z]){re.escape(word)}s?(?![A-Za-z])", flags)
         if pattern.search(rest):
             found.append(term)
             rest = pattern.sub(" ", rest)
@@ -141,7 +145,8 @@ def test_the_term_finder_reads_the_longest_term_and_plurals():
     assert terms_in("Open save folder") == ["save folder"]
     assert terms_in("Saved audio files") == ["audio file"]
     assert terms_in("Two sources") == ["source"]
-    assert terms_in("Saving") == ["Saving"] and "Saving" not in terms_in("Transcript saving is on")
+    assert terms_in("mark|Saving") == ["mark|Saving"] and terms_in("Saving") == []  # the settings page
+    assert "mark|Saving" not in terms_in("Transcript saving is on")
     assert terms_in("{source} disconnected") == []
 
 
