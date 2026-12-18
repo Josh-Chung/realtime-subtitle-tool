@@ -26,19 +26,20 @@ from realtime_subtitles.pipeline.stream_worker import (BUSY, CAUGHT_UP, DISCONNE
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.translation.translator import KEY_REJECTED, PAUSED, TranslationNotice
-from realtime_subtitles.ui import theme
+from realtime_subtitles.ui import settings_saving, theme
 from realtime_subtitles.ui.settings_general import GeneralPage
 from realtime_subtitles.ui.settings_look import LookPage
 from realtime_subtitles.ui.settings_sources import SourcesPage
-from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.settings_window import SettingsWindow
+from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
 
 SCRIPTS = (SIMPLIFIED, TRADITIONAL)
 # Names the URD keeps in English (requirement 7), longest first so a name inside another is read whole.
 NAMES = sorted([APP_NAME, "Microsoft Translator", "Microsoft", "Windows", "Claude", "Anthropic", "OpenAI", "GPT",
-                "Grok", "xAI", "DeepSeek", "MP3", "SRT", "TXT", "Ctrl", "Alt", "Shift", "Win"], key=len, reverse=True)
+                "Grok", "xAI", "DeepSeek", "OneDrive", "MP3", "SRT", "TXT", ".txt", ".srt", "Ctrl", "Alt", "Shift", "Win"],
+               key=len, reverse=True)
 KEY_NAMES = re.compile(r"(?<![A-Za-z])F\d{1,2}(?![A-Za-z0-9])")  # the function keys, F1 to F24
 COLOR_VALUES = re.compile(r"#[0-9A-Fa-f]{6}\b")  # a color as the settings show it: #F2E8DC
 WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
@@ -189,6 +190,17 @@ def test_the_sources_page_shows_no_english(qapp, chinese):
         page.meter.reading.emit(0.5, hint)
         texts.append(page.level_hint.text())
     assert english_left(texts) == []
+
+
+def test_the_saving_page_shows_no_english(qapp, chinese, monkeypatch):
+    monkeypatch.setattr(settings_saving, "in_onedrive", lambda folder: True)  # its warning shows
+    page = settings_saving.SavingPage(copy.deepcopy(load_defaults()))
+    page.set_running(True)
+    page.transcript_box.setChecked(True)  # turned on mid-session: it waits for the next session
+    page.audio_box.setChecked(True)
+    page.reflect("save_folder", "path", "D:/Elsewhere")
+    assert not (page.transcript_note.isHidden() or page.folder_note.isHidden() or page.onedrive_warning.isHidden())
+    assert english_left(shown_texts(page, names_shown=[page.folder_path])) == []  # a path is a name
 
 
 # --- the term list ---------------------------------------------------------------------------------------------
