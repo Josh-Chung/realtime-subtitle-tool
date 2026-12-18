@@ -15,18 +15,20 @@ own (TR8's attempts, limits and pause), built from the translator settings
 on first use and again whenever they or the provider's key change, and
 counting into the app's one usage counter. Keys live in Credential Manager,
 not in the settings, so each lookup reads the key and compares a SHA-256
-fingerprint of it; no second copy is kept (TR9). Nothing here logs the
-text (B1).
+fingerprint of it; no second copy is kept (TR9). The log gets each step's
+outcome and time, and the program's file name; never the text (B1).
 """
 
 import hashlib
 import json
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Callable
 
 from realtime_subtitles.app.translate import provider_for as settings_provider
+from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.lookup import selection
 from realtime_subtitles.lookup.privacy import PrivatePart, find_private, hide, put_back
 from realtime_subtitles.translation.direction import lookup_direction
@@ -93,11 +95,12 @@ class Lookups:
         self._translator = self._provider = None
         self._problem = ""
         self._built_for = None
+        self._began = 0.0  # when the newest lookup's hotkey came
 
     def look_up(self) -> None:
         with self._lock:
             self._number += 1
-            number, self._waiting = self._number, None
+            number, self._waiting, self._began = self._number, None, time.perf_counter()
         self._show(LookupState(number, READING))
         self._run(lambda: self._after_reading(number))
 
@@ -136,7 +139,9 @@ class Lookups:
             return True
 
     def _after_reading(self, number: int) -> None:
+        began = time.perf_counter()
         reading = self._read()
+        log_event("lookup_read", outcome=reading.outcome, program=reading.program, ms=_ms_since(began))
         if reading.outcome == selection.NOTHING_SELECTED:
             self._say(LookupState(number, NOTHING_SELECTED))
         elif reading.outcome != selection.READ:
@@ -169,19 +174,31 @@ class Lookups:
             return
         source, target = lookup_direction(sent, tuple(self._settings["language"]["pair"]), self._chinese)
         self._say(LookupState(number, TRANSLATING, text))
+        sent_at = time.perf_counter()
         translator.translate_request(TranslationRequest(sent, source, target, lookup=True),
-                                     lambda answer: self._answered(number, text, originals, provider, answer))
+                                     lambda answer: self._answered(number, text, originals, provider, answer, sent_at))
 
-    def _answered(self, number: int, text: str, originals: tuple[str, ...], provider, answer: str | None) -> None:
+    def _answered(self, number: int, text: str, originals: tuple[str, ...], provider, answer: str | None,
+                  sent_at: float) -> None:
+        with self._lock:
+            since_hotkey = _ms_since(self._began) if number == self._number else -1
         if answer is None:
-            self._say(LookupState(number, PAUSED if self._usage.paused_until(provider.name) else NOT_TRANSLATED, text))
+            kind = PAUSED if self._usage.paused_until(provider.name) else NOT_TRANSLATED
+        else:
+            kind = TRANSLATED
+        log_event("lookup_answered", outcome=kind, provider=provider.name, ms=_ms_since(sent_at),
+                  since_hotkey_ms=since_hotkey)
+        if answer is None:
+            self._say(LookupState(number, kind, text))
             return
         translation, lost = put_back(answer, list(originals))
         self._say(LookupState(number, TRANSLATED, text, translation, lost=tuple(lost)))
 
     def _translator_now(self):
         """(translator, provider, problem): built from the settings as they are now, again if they changed."""
+        began = time.perf_counter()
         key = self._key_of(self._settings["translator"]["provider"]) or ""
+        key_ms = _ms_since(began)
         wanted = json.dumps([self._settings["translator"], self._settings["language"]["pair"],
                              hashlib.sha256(key.encode("utf-8")).hexdigest()], sort_keys=True)
         with self._lock:
@@ -194,5 +211,11 @@ class Lookups:
                     self._translator = Translator(self._provider, tuple(self._settings["language"]["pair"]), workers=1,
                                                   usage=self._usage, notify=self._notify)
                     self._translator.start()
+                    log_event("lookup_translator_built", provider=self._provider.name, key_ms=key_ms,
+                              ms=_ms_since(began))
                 self._built_for = wanted
             return self._translator, self._provider, self._problem
+
+
+def _ms_since(began: float) -> int:
+    return round((time.perf_counter() - began) * 1000)

@@ -15,7 +15,7 @@ from realtime_subtitles.lookup import selection
 from realtime_subtitles.lookup.selection import Reading
 from realtime_subtitles.translation.provider import ProviderReply, Refused
 from realtime_subtitles.translation.quota import Usage
-from tests.translation.test_translator import StubProvider
+from tests.translation.test_translator import StubProvider, log_lines  # noqa: F401 (a fixture)
 
 CARD = "4111 1111 1111 1111"
 
@@ -277,3 +277,19 @@ def test_a_lookup_counts_into_the_app_s_usage(make_lookups):
     flow.look_up()
     shown_until(shown, TRANSLATED)
     assert usage.counts("stub")["characters"] == len("look this up")
+
+
+def test_each_lookup_step_is_logged_with_its_time_and_never_its_text(make_lookups, log_lines):
+    flow, shown, _, _ = make_lookups("look this up", Reading(selection.NO_TEXT_PATTERN, "", "Weixin.exe"))
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    flow.look_up()
+    shown_until(shown, UNREADABLE)
+
+    lines = log_lines()
+    assert not any("look this up" in line or "查" in line for line in lines)
+    read = [line for line in lines if "lookup_read" in line]
+    assert 'outcome="read"' in read[0] and 'program="Discord.exe"' in read[0] and "ms=" in read[0]
+    assert 'outcome="no text pattern"' in read[1] and 'program="Weixin.exe"' in read[1]
+    assert any("lookup_translator_built" in line and 'provider="stub"' in line and "ms=" in line for line in lines)
+    assert any("lookup_answered" in line and 'outcome="translated"' in line and "ms=" in line for line in lines)
