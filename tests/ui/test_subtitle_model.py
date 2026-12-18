@@ -5,14 +5,16 @@ from dataclasses import replace
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED, SavingNotice
 from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line, SentenceClosed
-from realtime_subtitles.pipeline.session import SavingEnded, SessionStarted, SessionStopped
+from realtime_subtitles.pipeline.session import SavingEnded, SessionStarted, SessionStopped, SourceSwitched
 from realtime_subtitles.pipeline.stream_worker import CAUGHT_UP, FALLING_BEHIND, LISTENING, STOPPED, StreamNotice
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PARTIAL, PC_AUDIO, RecognitionEvent
 from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
 from realtime_subtitles.ui.subtitle_model import (
-    FINAL_ROW, PARTIAL_ROW, PENDING_TEXT, RECORDING, SAVING, STREAM_STOPPED, STREAM_TROUBLE, TRANSLATION_PAUSED,
-    SubtitleModel,
+    FINAL_ROW, PARTIAL_ROW, PENDING_TEXT, RECORDING, SAVING, SOURCE_OFF, STREAM_STOPPED, STREAM_TROUBLE,
+    TRANSLATION_PAUSED, SubtitleModel,
 )
+
+BOTH = (PC_AUDIO, MICROPHONE)  # both sources listening
 
 
 def final_line(number, source=PC_AUDIO, text=None, start=None):
@@ -182,15 +184,15 @@ def test_a_session_beginning_empties_the_window_and_shows_what_it_saves():
     model = SubtitleModel()
     model.handle(final_line(1))
     model.handle(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"))
-    model.handle(SessionStarted(saving=("transcript",)))  # audio saving was switched on too late for this session
+    model.handle(SessionStarted(saving=("transcript",), sources=BOTH))  # audio saving was switched on too late for this session
     assert model.rows() == [] and [mark.kind for mark in model.marks()] == [SAVING]
-    model.handle(SessionStarted(saving=("transcript", "audio")))
+    model.handle(SessionStarted(saving=("transcript", "audio"), sources=BOTH))
     assert [mark.kind for mark in model.marks()] == [RECORDING, SAVING]
 
 
 def test_a_session_ending_keeps_the_lines_and_takes_the_session_marks_away():
     model = SubtitleModel()
-    model.handle(SessionStarted(saving=("transcript", "audio")))
+    model.handle(SessionStarted(saving=("transcript", "audio"), sources=(PC_AUDIO,)))  # the microphone's mark goes too
     model.handle(final_line(1))
     model.handle(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"))
     model.handle(SessionStopped())
@@ -199,8 +201,31 @@ def test_a_session_ending_keeps_the_lines_and_takes_the_session_marks_away():
 
 def test_a_file_switched_off_mid_session_takes_its_mark_away_and_leaves_the_other():
     model = SubtitleModel()
-    model.handle(SessionStarted(saving=("transcript", "audio")))
+    model.handle(SessionStarted(saving=("transcript", "audio"), sources=BOTH))
     model.handle(SavingEnded("audio"))
     assert [mark.kind for mark in model.marks()] == [SAVING]
     model.handle(SavingEnded("transcript"))
     assert model.marks() == []
+
+
+def test_while_a_session_runs_each_source_not_listening_shows_its_off_mark():
+    """Issue #1: a source switched off -- or already off at Start -- says so, locked window or not; stopped, nothing."""
+    model = SubtitleModel()
+    model.handle(SessionStarted(sources=(PC_AUDIO,)))  # the microphone was off at Start
+    assert [(mark.kind, mark.label) for mark in model.marks()] == [(SOURCE_OFF, "Mic off")]
+    model.handle(SourceSwitched(MICROPHONE, True))
+    assert model.marks() == []
+    model.handle(SourceSwitched(MICROPHONE, False))
+    model.handle(SourceSwitched(PC_AUDIO, False))
+    assert [mark.label for mark in model.marks()] == ["PC audio off", "Mic off"]  # PC audio first, as everywhere
+    model.handle(SessionStopped())
+    assert model.marks() == []
+
+
+def test_the_off_marks_follow_the_saving_marks_and_come_before_stream_and_translation_marks():
+    model = SubtitleModel()
+    model.handle(SessionStarted(saving=("transcript", "audio"), sources=(PC_AUDIO,)))
+    model.handle(StreamNotice(PC_AUDIO, FALLING_BEHIND, "PC audio is falling behind"))
+    model.handle(TranslationNotice(PAUSED, "Free translation limit reached."))
+    kinds = [mark.kind for mark in model.marks()]
+    assert kinds == [RECORDING, SAVING, SOURCE_OFF, STREAM_TROUBLE, TRANSLATION_PAUSED]

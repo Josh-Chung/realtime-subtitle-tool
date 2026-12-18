@@ -30,6 +30,12 @@ def test_the_page_opens_on_the_saved_combinations(page):
     assert not page.start_at_launch_box.isChecked()
 
 
+def test_the_microphone_hotkey_has_its_own_row_beside_the_other_two(page):
+    """Issue #1: a third hotkey, changed like the other two."""
+    assert list(page.hotkey_edits) == ["start_stop_session", "show_hide_window", "toggle_microphone"]
+    assert shown(page, "toggle_microphone") == "Ctrl+Alt+M"
+
+
 def test_a_recorded_combination_is_said_in_the_hotkeys_own_words(page):
     page.hotkey_edits["show_hide_window"].setKeySequence(QKeySequence("Ctrl+Alt+J"))
     page.hotkey_edits["start_stop_session"].setKeySequence(QKeySequence("Meta+F9"))

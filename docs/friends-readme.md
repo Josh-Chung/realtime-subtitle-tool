@@ -107,12 +107,17 @@ A change made while subtitles run applies from the next session.
   translation line beneath it, scrolling up.
 - **Stop:** **Stop session**, or **Ctrl+Alt+S** again.
 - **Show or hide the window:** **Ctrl+Alt+H**.
+- **Microphone on or off:** **Ctrl+Alt+M**, which works even while the
+  window is locked or hidden.
 - **Move and resize:** drag the window, or drag its edges. **Lock window**
   in the tray menu makes clicks pass through it; **Reset position** brings
   it back to its starting place.
 - **Two sources:** **PC audio** (everything the PC plays) and
-  **Microphone** each have a switch in the tray menu. Either can be switched
-  off or on during a session; the other keeps running.
+  **Microphone** each have a switch in the tray menu, and a button on the
+  window -- **PC** and **Mic**, beside Start and Stop while the window is
+  unlocked. Either can be switched off or on during a session; the other
+  keeps running. A source that is off shows "PC audio off" or "Mic off" at
+  the window's top right.
 
 More in **Settings...**: the hotkeys and "Start a session when the app
 opens" (**General**), the window's look (**Subtitles**).

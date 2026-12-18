@@ -253,7 +253,7 @@ def test_launch_takes_the_hotkeys_and_starts_no_session_unless_asked(app, qapp):
     app.hotkey_problem.connect(lambda *problem: problems.append(problem))
     app.launch()
     settle(app, qapp)
-    assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S"}
+    assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S", "toggle_microphone": "Ctrl+Alt+M"}
     assert any("Ctrl+Alt+H" in text for text in app.messages)  # the user picks another
     assert [name for name, text in problems if text] == ["show_hide_window"]  # shown beside its field too
     assert app.window.isVisible() and app.sessions.log == []  # SE1: opens stopped
@@ -464,3 +464,39 @@ def test_a_provider_that_cannot_be_built_changes_nothing_and_says_why(app, qapp)
 def test_switching_while_stopped_applies_from_the_next_session(app, qapp):
     app.switch_translator("deepseek")
     assert app.saved == [("translator", "provider", "deepseek")] and "next session" in app.messages[-1]
+
+
+def test_the_microphone_hotkey_switches_the_microphone_as_a_click_on_mic_does(app, qapp):
+    """Issue #1: Ctrl+Alt+M works with the window locked or hidden; stopped, it sets the next session's microphone."""
+    app.start()
+    app.hotkeys.pressed.emit("toggle_microphone")
+    app.hotkeys.pressed.emit("toggle_microphone")
+    settle(app, qapp)
+    assert app.sessions.log == [("start", 1), ("stop_source", MICROPHONE, 1), ("start_source", MICROPHONE, 1)]
+    app.stop()
+    app.hotkeys.pressed.emit("toggle_microphone")
+    settle(app, qapp)
+    assert app.settings["sources"][MICROPHONE] is False and app.sessions.log[-1] == ("stop", 1)
+    assert app.saved[-1] == ("sources", MICROPHONE, False)
+
+
+def shown_sources(controller) -> list[dict]:
+    """Each source's state as the window's buttons and the tray's check marks show it."""
+    window = {source: button.isChecked() for source, button in controller.window.source_buttons.items()}
+    tray = {source: action.isChecked() for source, action in controller.tray._sources.items()}
+    return [window, tray]
+
+
+def test_the_window_buttons_the_hotkey_and_the_tray_always_show_one_state(app, qapp):
+    """Issue #1: every switch goes through set_source, and each of them shows its result."""
+    app.launch()
+    settle(app, qapp)
+    assert shown_sources(app) == [{PC_AUDIO: True, MICROPHONE: True}] * 2
+    app.window.source_buttons[MICROPHONE].click()
+    assert app.settings["sources"][MICROPHONE] is False
+    assert shown_sources(app) == [{PC_AUDIO: True, MICROPHONE: False}] * 2
+    app.hotkeys.pressed.emit("toggle_microphone")
+    assert shown_sources(app) == [{PC_AUDIO: True, MICROPHONE: True}] * 2
+    app.tray.source_toggled.emit(PC_AUDIO, False)
+    assert shown_sources(app) == [{PC_AUDIO: False, MICROPHONE: True}] * 2
+    app.tray.icon.hide()

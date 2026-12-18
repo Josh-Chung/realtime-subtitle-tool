@@ -235,9 +235,13 @@ Windows 10 22H2 or Windows 11, x64.
    ```
 
    Press **Start** in the window (or Ctrl+Alt+S) to begin a session and
-   **Stop** to end it; with the Outline only theme, while a session runs, the
-   two buttons show while the mouse is over the window. Ctrl+Alt+H shows or
-   hides the window. Right-click the
+   **Stop** to end it; the **PC** and **Mic** buttons beside them switch each
+   source on or off, and are outlined instead of filled while it is off. With the Outline
+   only theme, while a session runs, the buttons show while the mouse is over
+   the window. Ctrl+Alt+H shows or hides the window, and Ctrl+Alt+M turns the
+   microphone on or off, even while the window is locked. While a source is
+   off, the window says "PC audio off" or "Mic off" at its top right.
+   Right-click the
    tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
    saving a transcript or MP3, **Settings...**, **Test my PC** and **Quit**.
 

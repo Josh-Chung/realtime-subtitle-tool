@@ -89,6 +89,7 @@ show_source_mark = true
 # DI4; checked at registration, and a refused combination is reported
 start_stop_session = "Ctrl+Alt+S"
 show_hide_window = "Ctrl+Alt+H"
+toggle_microphone = "Ctrl+Alt+M"  # issue #1: works while the window is locked or hidden
 
 [transcript]
 # TF1-TF2: off by default; when on, plain text on and SRT off
