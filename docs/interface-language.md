@@ -213,6 +213,12 @@ They are part of Qt, already recorded (LGPL-3.0).
   project already records; the third-party notices name them. Setup picks
   the language Windows uses; the exact directive is taken from Inno
   Setup's documentation at build time (B4).
+  *As built:* `LanguageDetectionMethod=uilanguage` (Windows' UI language,
+  the same call as the app's Follow Windows) and `ShowLanguageDialog=no`:
+  any other Windows language gets English, the first listed, without a
+  question, as the app does. Inno excludes Simplified for a Traditional UI
+  language, so Hong Kong and Macao get Traditional (Inno Setup 7.1.1's own
+  help, read 2026-12-18).
 - The installer has no text of its own beyond Inno's standard messages,
   which those files translate.
 
@@ -222,6 +228,12 @@ They are part of Qt, already recorded (LGPL-3.0).
   tags). A Traditional font would add about 15 MB to the installer for
   them; Settings → Subtitles already lets a reader pick a Windows font. So
   none is added; the few characters in mainland shapes are a known limit.
+- *As built:* URD point 3 assumed the settings windows already looked
+  right in Traditional. They did not: their font list puts the bundled
+  Noto Sans SC first, then Microsoft YaHei UI, both Simplified designs.
+  In Traditional they now put Microsoft JhengHei UI first, a Windows 11
+  font that needs no download (Microsoft's Windows 11 font list, read
+  2026-12-18); English and Simplified keep the list as it was.
 
 **F7. Docs** (Living Documentation)
 

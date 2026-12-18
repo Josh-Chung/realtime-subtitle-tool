@@ -122,6 +122,11 @@ A change made while subtitles run applies from the next session.
 More in **Settings...**: the hotkeys and "Start a session when the app
 opens" (**General**), the window's look (**Subtitles**).
 
+**Language:** the app's menus, settings and notices follow Windows' display
+language -- English, Simplified Chinese or Traditional Chinese, and English
+for any other. To pick one yourself: **Settings...**, **General**,
+**Interface language**, then **Restart now**.
+
 ---
 
 ## 5. Translation: the free Microsoft key

@@ -131,7 +131,7 @@ flowchart LR
     CV1 -- "16 kHz copy (saving on)" --> MIX
     CV2 -- "16 kHz copy (saving on)" --> MIX
     MIX --> MP3
-    RUN -. "progress lines over a UTF-8 pipe; the report through a scratch file" .-> WIN
+    RUN -. "progress as JSON lines over a UTF-8 pipe; the report, worded in the language the window passed, through a scratch file" .-> WIN
 ```
 
 What each path carries, and what it never carries:
@@ -150,7 +150,7 @@ What each path carries, and what it never carries:
 | Device monitor to PortAudio | "Something changed": the defaults or the set of active devices differ from a second ago | Any change to a device (B3): Core Audio is only read |
 | Hugging Face to the models folder | The speech model's files, once, inbound; each request carries only the file's public address and the byte to continue from | Audio, text, keys, anything about the user (B1) |
 | GitHub release to the test-sets folder | The public test slice (its WAV, its reference text and its credit), once, inbound, each file SHA-256 checked; each request carries only the file's public address and the byte to continue from | Audio, text, keys, anything about the user (B1) |
-| Test my PC to its results and its window | Each run's numbers -- real-time factor, lag, CPU, memory, mixed error rate -- and the advice: a JSON file in the data folder's `pc-test`, and the report through a scratch file the window deletes | Any text the recognizer heard; it opens no microphone or speaker |
+| Test my PC to its results and its window | Each run's numbers -- real-time factor, lag, CPU, memory, mixed error rate -- and the advice: a JSON file in the data folder's `pc-test`. To the window: progress as JSON events (the run's threads and sources, then seconds elapsed), and the report through a scratch file the window deletes, its lines worded in the interface language the window passes (`--language`, issue #5) | Any text the recognizer heard; it opens no microphone or speaker |
 | Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |
 
 ## State machines
