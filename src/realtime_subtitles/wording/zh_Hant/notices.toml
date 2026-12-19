@@ -21,6 +21,8 @@
 "The save folder {lost} was lost. The audio goes on in {folder}, in a new file from {moved_at:%H:%M}." = "儲存資料夾 {lost} 已遺失。音訊繼續儲存在 {folder}，從 {moved_at:%H:%M} 起寫入新檔案。"
 "The save folder {chosen} is not available. This session's transcript is saved in {folder}." = "儲存資料夾 {chosen} 無法使用。本次會話的逐字稿儲存在 {folder}。"
 "The save folder {lost} was lost. The transcript goes on in {folder}, in new files from {moved_at:%H:%M}." = "儲存資料夾 {lost} 已遺失。逐字稿繼續儲存在 {folder}，從 {moved_at:%H:%M} 起寫入新檔案。"
+"The save folder {chosen} is not available. Lookups are saved in {folder}." = "儲存資料夾 {chosen} 無法使用。劃詞記錄儲存在 {folder}。"
+"Lookups can't be saved: no save folder can be written." = "無法儲存劃詞記錄：沒有可寫入的儲存資料夾。"
 "the speech model in {folder} is not usable: {problems}" = "{folder} 中的語音模型無法使用：{problems}"
 "Translation goes on with {provider}." = "翻譯改由 {provider} 繼續。"
 "No {provider} key is kept: enter one in Settings, Translation (or run --set-key {name})." = "未儲存 {provider} 的密鑰：請在「設定 > 翻譯」中輸入（或執行 --set-key {name}）。"

@@ -268,6 +268,14 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   ```
 
 - A hidden private part is saved hidden, as `[hidden]`.
+- It holds the lookups the history gets (each translation the popup
+  shows), while `[lookups] save` is on, read at each lookup; the flow
+  hands them over off the GUI thread. A line break inside a text becomes
+  a space, as in the transcript, so each lookup is those four lines.
+- A folder that cannot be written is told once, in a tray notification
+  as the transcript's is, until where lookups go changes; with no folder
+  to write, the lookup is not saved. Its notice never clears the
+  session's saving marks. Built 2026-12-19.
 - Switching it on with the save folder in OneDrive shows the same note as
   for transcripts (SF2).
 

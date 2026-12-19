@@ -22,6 +22,11 @@ not in the settings, so each lookup reads the key and compares a SHA-256
 fingerprint of it; no second copy is kept (TR9). The log gets each step's
 outcome and time, and the program's file name; never the text (B1).
 
+While Save lookups is on, each translation the popup shows -- the ones the
+history gets -- is also handed to the lookups file (output/lookups_file.py,
+F6) with the parts hidden from the translator, off the GUI thread, so a
+slow drive never holds the subtitles up. The setting is read per lookup.
+
 A new connection to Microsoft costs 1.5-2 s through a proxy, an open one
 0.2-0.4 s (the log of 2026-12-19), and lookups come minutes apart. So for
 WARM_SECONDS after each lookup sent, a provider that can (Microsoft's warm())
@@ -44,6 +49,7 @@ from realtime_subtitles.infra.log import log_event
 from realtime_subtitles.lookup import copying, selection
 from realtime_subtitles.lookup.clipboard_history import history_and_sync
 from realtime_subtitles.lookup.privacy import PrivatePart, find_private, hide, put_back
+from realtime_subtitles.output.save_folder import resolve
 from realtime_subtitles.translation.direction import lookup_direction
 from realtime_subtitles.translation.keys import load_key
 from realtime_subtitles.translation.presets import chosen_model, lookup_cost, prices_with
@@ -130,11 +136,13 @@ class Lookups:
                  copy_selection: Callable[[int], copying.Copied] = copy_selection,
                  may_copy: Callable[[int], bool] = copying.copy_allowed,
                  clipboard_state: Callable[[], tuple[bool, bool]] = clipboard_state,
-                 remember: Callable = lambda section, key, value: None):
+                 remember: Callable = lambda section, key, value: None,
+                 save_lookup: Callable = lambda folder, text, translation, hidden: None):
         self._settings, self._show, self._usage, self._notify = settings, show, usage, notify
         self._chinese, self._read, self._provider_for, self._key_of = interface_is_chinese, read, provider_for, key_of
         self._copy, self._may_copy, self._clipboard_state = copy_selection, may_copy, clipboard_state
         self._remember = remember  # keeps a setting: the copy offer's Always
+        self._save_lookup = save_lookup  # the lookups file's add()
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lookup") if run is None else None
         self._run = run or self._pool.submit
         self._lock = threading.Lock()  # guards everything below
@@ -188,11 +196,13 @@ class Lookups:
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)
 
-    def _say(self, state: LookupState) -> None:
+    def _say(self, state: LookupState) -> bool:
+        """Shows state if its lookup is still the newest; says whether it did."""
         with self._lock:
             current, notes = state.number == self._number, self._notes
         if current:
             self._show(replace(state, copy=notes) if notes else state)
+        return current
 
     def _wait_for_choice(self, number: int, waiting: _Waiting) -> bool:
         with self._lock:
@@ -300,7 +310,10 @@ class Lookups:
             self._say(LookupState(number, kind, text))
             return
         translation, lost = put_back(answer, list(originals))
-        self._say(LookupState(number, TRANSLATED, text, translation, lost=tuple(lost)))
+        if self._say(LookupState(number, TRANSLATED, text, translation, lost=tuple(lost))) \
+                and self._settings["lookups"]["save"]:
+            folder = self._settings["save_folder"]["path"]
+            self._run(lambda: self._save_lookup(resolve(folder), text, translation, originals))
 
     def _translator_now(self):
         """(translator, provider, problem): built from the settings as they are now, again if they changed."""

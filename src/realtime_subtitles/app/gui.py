@@ -22,6 +22,7 @@ from realtime_subtitles.app.model_download import ModelNotReady, plan_download
 from realtime_subtitles.app.translate import provider_for, usage_file
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.output.audio_file import AUDIO, AudioFile
+from realtime_subtitles.output.lookups_file import LookupsFile
 from realtime_subtitles.output.save_folder import resolve, session_name
 from realtime_subtitles.output.transcript import TranscriptFiles
 from realtime_subtitles.recognition import models
@@ -235,7 +236,8 @@ def run_app(argv: list[str] | None = None) -> int:
                             window, tray, hotkeys, os.startfile, default_folder)
     lookups = Lookups(settings, ui.put, usage, notify=ui.put,
                       interface_is_chinese=wording.language() != wording.ENGLISH,
-                      remember=controller.apply_setting)  # the copy offer's answer, kept and shown in settings
+                      remember=controller.apply_setting,  # the copy offer's answer, kept and shown in settings
+                      save_lookup=LookupsFile(default_folder, notify=ui.put).add)  # while Save lookups is on
     popup = LookupPopup(give_back=lambda: link.give_back())
     history_window = LookupHistoryWindow()
     history = LookupHistory(changed=lambda: history_window.show_lookups(history.lookups()))  # memory only (B1)

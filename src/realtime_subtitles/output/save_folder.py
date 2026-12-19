@@ -32,7 +32,7 @@ class SavingNotice:
 
     kind: str
     message: str
-    name: str = "transcript"  # which saving switch's file: "transcript" or "audio"
+    name: str = "transcript"  # which saving switch's file: "transcript", "audio" or "lookups"
 
 
 class _GUID(ctypes.Structure):

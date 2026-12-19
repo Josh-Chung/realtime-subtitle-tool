@@ -3,6 +3,8 @@
 import copy
 import queue
 import time
+from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +18,7 @@ from realtime_subtitles.lookup import copying, selection
 from realtime_subtitles.lookup.clipboard_history import DELETED, NOT_FOUND
 from realtime_subtitles.lookup.copying import Copied
 from realtime_subtitles.lookup.selection import Reading
+from realtime_subtitles.output.lookups_file import LookupsFile
 from realtime_subtitles.translation.provider import ProviderReply, Refused
 from realtime_subtitles.translation.quota import Usage
 from tests.translation.test_translator import StubProvider, log_lines  # noqa: F401 (a fixture)
@@ -31,7 +34,7 @@ def make_lookups():
 
     def make(*selected, provider=None, problem="", usage=None, chinese=False, settings=None, keys=None,
              warm_for=lookups.WARM_SECONDS, warm_gap=lookups.WARM_GAP_SECONDS, copier=None, may_copy=True,
-             clipboard=(True, False), remembered=None):
+             clipboard=(True, False), remembered=None, save_lookup=None):
         shown, asked = queue.Queue(), []
         keys = keys if keys is not None else {}
         provider = provider or StubProvider()
@@ -45,7 +48,8 @@ def make_lookups():
                        warm_for=warm_for, warm_gap=warm_gap,
                        copy_selection=copier or (lambda window: pytest.fail("nothing may be copied here")),
                        may_copy=lambda window: may_copy, clipboard_state=lambda: clipboard,
-                       remember=lambda *choice: remembered.append(choice) if remembered is not None else None)
+                       remember=lambda *choice: remembered.append(choice) if remembered is not None else None,
+                       save_lookup=save_lookup or (lambda *lookup: None))
         made.append(flow)
         return flow, shown, provider, asked
 
@@ -492,3 +496,98 @@ def test_a_copy_is_logged_with_its_outcome_and_never_its_text(make_lookups, log_
     assert len(copied) == 1 and 'outcome="copied"' in copied[0] and 'history="deleted"' in copied[0]
     assert "pushed_out=1" in copied[0] and "ms=" in copied[0]
     assert not any("copied text" in line for line in lines)
+
+
+# --- the lookups file (F6) ---
+
+def saving(on: bool, folder: str = r"C:\Saves") -> dict:
+    settings = copy.deepcopy(load_defaults())
+    settings["lookups"]["save"] = on
+    settings["save_folder"]["path"] = folder
+    return settings
+
+
+def test_a_translated_lookup_is_saved_in_the_save_folder_while_save_lookups_is_on(make_lookups):
+    saved = queue.Queue()
+    flow, _, _, _ = make_lookups("look this up", settings=saving(True), save_lookup=lambda *lookup: saved.put(lookup))
+
+    flow.look_up()
+
+    assert saved.get(timeout=3) == (Path(r"C:\Saves"), "look this up", "<zh> look this up", ())
+
+
+def test_nothing_is_saved_while_save_lookups_is_off_as_it_is_by_default(make_lookups):
+    saved = queue.Queue()
+    flow, shown, _, _ = make_lookups("look this up", save_lookup=lambda *lookup: saved.put(lookup))
+
+    flow.look_up()
+
+    shown_until(shown, TRANSLATED)
+    time.sleep(0.2)
+    assert load_defaults()["lookups"]["save"] is False and saved.empty()
+
+
+@pytest.mark.parametrize("choice, hidden", [(HIDE, (CARD,)), (SEND, ())])
+def test_the_file_is_told_which_private_parts_were_hidden_from_the_translator(make_lookups, choice, hidden):
+    saved = queue.Queue()
+    flow, shown, _, _ = make_lookups(f"My card is {CARD}", settings=saving(True),
+                                     save_lookup=lambda *lookup: saved.put(lookup))
+    flow.look_up()
+
+    flow.choose(shown_until(shown, PRIVATE)[-1].number, choice)
+
+    _, text, translation, told = saved.get(timeout=3)
+    assert told == hidden and CARD in text and CARD in translation  # the file hides what it is told
+
+
+def test_a_lookup_not_translated_is_not_saved(make_lookups):
+    def refuse(request, timeout, attempt):
+        raise Refused("empty reply")
+
+    saved = queue.Queue()
+    flow, shown, _, _ = make_lookups("look this up", provider=StubProvider(refuse), settings=saving(True),
+                                     save_lookup=lambda *lookup: saved.put(lookup))
+    flow.look_up()
+
+    shown_until(shown, NOT_TRANSLATED)
+    time.sleep(0.2)
+    assert saved.empty()
+
+
+def test_a_lookup_a_newer_one_replaced_is_not_saved(make_lookups):
+    def slow_first(request, timeout, attempt):
+        if request.text == "first":
+            time.sleep(0.3)
+        return ProviderReply(f"<{request.text}>")
+
+    saved = queue.Queue()
+    flow, _, _, _ = make_lookups("first", "second", provider=StubProvider(slow_first), settings=saving(True),
+                                 save_lookup=lambda *lookup: saved.put(lookup))
+    flow.look_up()
+    flow.look_up()
+
+    assert saved.get(timeout=3)[1] == "second"
+    time.sleep(0.5)
+    assert saved.empty()
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_with_save_lookups_on_the_day_s_file_holds_the_lookup_and_with_it_off_nothing_is_on_the_disk(
+        make_lookups, tmp_path, on):
+    folder, done = tmp_path / "saves", queue.Queue()
+    folder.mkdir()
+    lookups_file = LookupsFile(tmp_path / "default")
+    flow, shown, _, _ = make_lookups("look this up", settings=saving(on, str(folder)),
+                                     save_lookup=lambda *lookup: (lookups_file.add(*lookup), done.put(True)))
+    flow.look_up()
+
+    shown_until(shown, TRANSLATED)
+    if on:
+        done.get(timeout=3)
+    time.sleep(0.2)
+    files = [path for path in tmp_path.rglob("*") if path.is_file()]
+    if on:
+        assert files == [folder / f"lookups_{date.today():%Y-%m-%d}.txt"]
+        assert files[0].read_text(encoding="utf-8").endswith("\nlook this up\n<zh> look this up\n\n")
+    else:
+        assert files == []
