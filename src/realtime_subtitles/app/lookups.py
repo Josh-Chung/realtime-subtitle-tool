@@ -32,7 +32,9 @@ A new connection to Microsoft costs 1.5-2 s through a proxy, an open one
 WARM_SECONDS after each lookup sent, a provider that can (Microsoft's warm())
 is asked every WARM_GAP_SECONDS to keep its connection open, with a request
 that carries no key and no text; an idle app sends nothing (Josh's choice B,
-2026-12-19).
+2026-12-19). Each lookup and each warm-up is logged with the connections the
+provider has opened so far: the same number again means the connection held,
+a higher one that it had to be opened anew.
 """
 
 import hashlib
@@ -295,12 +297,15 @@ class Lookups:
     def _keep_warm(self) -> None:
         while not self._closed.wait(self._warm_gap):
             with self._lock:
-                warm = getattr(self._provider, "warm", None) if time.perf_counter() < self._warm_until else None
-            if warm is not None:
+                provider = self._provider if time.perf_counter() < self._warm_until else None
+            if (warm := getattr(provider, "warm", None)) is not None:
+                began = time.perf_counter()
                 try:
-                    warm(timeout=WARM_TIMEOUT_SECONDS)
+                    answered = warm(timeout=WARM_TIMEOUT_SECONDS)
                 except Exception:  # e.g. a provider closed as the settings changed: it costs only speed
-                    pass
+                    answered = False
+                log_event("lookup_warmed", outcome="answered" if answered else "failed", provider=provider.name,
+                          ms=_ms_since(began), **_connections(provider))
 
     def _answered(self, number: int, text: str, originals: tuple[str, ...], provider, answer: str | None,
                   sent_at: float) -> None:
@@ -311,7 +316,7 @@ class Lookups:
         else:
             kind = TRANSLATED
         log_event("lookup_answered", outcome=kind, provider=provider.name, ms=_ms_since(sent_at),
-                  since_hotkey_ms=since_hotkey)
+                  since_hotkey_ms=since_hotkey, **_connections(provider))
         if answer is None:
             self._say(LookupState(number, kind, text))
             return
@@ -346,3 +351,9 @@ class Lookups:
 
 def _ms_since(began: float) -> int:
     return round((time.perf_counter() - began) * 1000)
+
+
+def _connections(provider) -> dict[str, int]:
+    """The connections a provider has opened so far, for the log; nothing from one that does not count them."""
+    count = getattr(provider, "connections", None)
+    return {} if count is None else {"connections": count}

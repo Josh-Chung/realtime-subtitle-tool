@@ -39,7 +39,9 @@ ETag sent back in If-None-Match gets "status code 304 and an empty response
 body" (Microsoft's languages page, updated 2026-12-16, read 2026-12-19). It
 goes without the key, so it cannot touch the user's quota, which the page
 does not mention; the key therefore travels with each translation request
-instead of with the client.
+instead of with the client. connections counts the connections opened, from
+the HTTP library's trace, so the lookup log can tell one held open from a
+new one.
 """
 
 import json
@@ -69,13 +71,15 @@ class MicrosoftTranslator:
                                keepalive_expiry=KEEP_ALIVE_SECONDS)
         self._client = httpx2.Client(base_url=endpoint, limits=limits)
         self._etag = ""
+        self.connections = 0  # opened so far, through a proxy or not
 
     def translate(self, request: TranslationRequest, timeout: float) -> ProviderReply:
         body = {"inputs": [{"text": request.text, "language": LANGUAGE_CODES[request.source],
                             "targets": [{"language": LANGUAGE_CODES[request.target]}]}]}
         try:
             response = self._client.post("/translate", params={"api-version": API_VERSION}, json=body,
-                                         headers=self._headers, timeout=timeout)
+                                         headers=self._headers, timeout=timeout,
+                                         extensions={"trace": self._count_connections})
         except httpx2.TransportError as failed:  # a timeout, a refused or lost connection
             raise ProviderError(type(failed).__name__) from None
         if response.status_code != 200:
@@ -89,15 +93,21 @@ class MicrosoftTranslator:
         metered = response.headers.get("X-metered-usage", "")
         return ProviderReply(text, characters=int(metered) if metered.isdigit() else len(request.text))
 
-    def warm(self, timeout: float) -> None:
-        """Keep the connection open with a request that carries no key and no text; a failure is left unsaid."""
+    def warm(self, timeout: float) -> bool:
+        """Keep the connection open with a request that carries no key and no text; says whether an answer came."""
         headers = {"If-None-Match": self._etag} if self._etag else {}
         try:
             response = self._client.get("/languages", params={"api-version": LANGUAGES_API_VERSION,
-                                                              "scope": "translation"}, headers=headers, timeout=timeout)
+                                                              "scope": "translation"}, headers=headers, timeout=timeout,
+                                        extensions={"trace": self._count_connections})
         except httpx2.TransportError:
-            return
+            return False
         self._etag = response.headers.get("ETag", self._etag)
+        return True
+
+    def _count_connections(self, event: str, info: dict) -> None:
+        if event == "connection.connect_tcp.complete":
+            self.connections += 1
 
     def close(self) -> None:
         self._client.close()

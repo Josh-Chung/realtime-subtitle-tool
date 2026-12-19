@@ -217,6 +217,9 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   key, so it cannot touch the user's quota, which that page does not
   mention, and it carries no text. An idle app sends nothing. The AI
   connectors are not kept warm. The README's privacy list says so (F9).
+  Since 2026-12-19 the log records each request (`lookup_warmed`) and, with
+  it and with each `lookup_answered`, how many connections the connector
+  has opened so far: the same number again means the connection held.
 
 **F4. The popup** (`ui/lookup_popup.py`)
 

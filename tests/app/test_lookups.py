@@ -320,6 +320,7 @@ class WarmProvider(StubProvider):
         self.warmed.append(time.monotonic())
         if len(self.warmed) == 1:
             raise RuntimeError("the client has been closed")
+        return True
 
 
 def test_the_connection_is_kept_warm_for_a_while_after_a_lookup_and_no_longer(make_lookups):
@@ -337,6 +338,32 @@ def test_the_connection_is_kept_warm_for_a_while_after_a_lookup_and_no_longer(ma
     assert 3 <= count <= 8  # about one every 0.05 s for 0.3 s; the first one's failure stopped none after it
     time.sleep(0.3)
     assert len(provider.warmed) == count  # the while has passed
+
+
+def test_the_log_tells_whether_a_lookup_found_the_connection_open(make_lookups, log_lines):
+    """Each lookup and each warm-up is logged with the connections opened so far: the same number again means the
+    connection held, one more means a new one had to be opened. Never the text (B1)."""
+    provider = WarmProvider()
+    provider.connections = 1
+    flow, shown, _, _ = make_lookups("look this up", provider=provider, warm_for=0.3, warm_gap=0.05)
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    time.sleep(0.25)
+    flow.close()
+    lines = log_lines()
+    answered = [line for line in lines if "lookup_answered" in line]
+    warmed = [line for line in lines if "lookup_warmed" in line]
+    assert len(answered) == 1 and "connections=1" in answered[0]
+    assert len(warmed) >= 2 and all('provider="stub"' in line and "ms=" in line and "connections=1" in line for line in warmed)
+    assert 'outcome="failed"' in warmed[0] and 'outcome="answered"' in warmed[1]  # the first one raises
+    assert not any("look this up" in line for line in lines)
+
+
+def test_a_provider_that_counts_no_connections_is_logged_without_them(make_lookups, log_lines):
+    flow, shown, _, _ = make_lookups("look this up")
+    flow.look_up()
+    shown_until(shown, TRANSLATED)
+    assert [line for line in log_lines() if "lookup_answered" in line and "connections" not in line]
 
 
 def test_closing_the_flow_stops_its_warm_ups(make_lookups):

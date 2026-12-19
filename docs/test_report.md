@@ -462,9 +462,23 @@ command-line program, three rounds each, back to back:
 
 The built connector is as fast as the one run from source, so the build
 itself does not explain the slower lookups; one of them took 934 ms only
-11 s after the one before, which points at the network in that hour. Not
-settled: the log does not record warm-ups, so whether the keep-warm held
-the connection open in the built app is not shown.
+11 s after the one before, which points at the network in that hour.
+
+**Keep-warm, measured the same evening** (22:13-22:27, from source): the log
+now gives each lookup and each keep-warm request the number of connections
+opened so far. The real lookup flow ran against the real Microsoft through
+this PC's proxy, all three rows at the same time:
+
+| Lookups | Opened a new connection | Median | Under 500 ms |
+|---|---|---|---|
+| Every 150 s, with keep-warm | 0 of 15 | 179 ms | 14 of 15 |
+| Every 150 s, without | 15 of 15 | 977 ms | 0 of 15 |
+| Every 30 s, as a control | 0 of 27 | 205 ms | 26 of 27 |
+
+So keep-warm holds the connection, and a lookup after a pause is then as
+fast as one in a busy minute. A slow one still comes now and then on an open
+connection (1,009 ms once in 15): the network. The built app runs the same
+code; its own log will show the count from the next build on.
 
 ### The gates as the instruction files stand now
 
