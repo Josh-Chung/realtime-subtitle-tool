@@ -231,7 +231,7 @@ flowchart LR
 | Lookup translator to usage file | Characters and tokens, in the same monthly count as subtitles (TR7) | Lookup text |
 | Popup to history | Each translation shown, with hidden parts put back, in memory | Anything on disk |
 | Lookup worker to lookups file | While Save lookups is on: the time, the text and its translation, a hidden part as `[hidden]` | Anything while it is off; a lookup that was not translated |
-| Anything to logs | Each step's outcome and time, the program's file name | The text, the translation |
+| Anything to logs | Each step's outcome and time, each keep-warm request's too, the program's file name, how many connections the connector has opened | The text, the translation |
 
 ## State machines
 

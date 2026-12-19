@@ -159,8 +159,8 @@ def test_a_warm_up_keeps_the_translation_s_connection_open_and_sends_no_key_and_
     server = stub_server(languages_or_translated, keep_alive=True)
     translator = MicrosoftTranslator(KEY, region="eastasia", endpoint=server.url)
     try:
-        translator.warm(timeout=2.0)
-        translator.warm(timeout=2.0)
+        assert translator.warm(timeout=2.0) is True
+        assert translator.warm(timeout=2.0) is True
         translator.translate(request(), timeout=2.0)
     finally:
         translator.close()
@@ -176,9 +176,27 @@ def test_a_warm_up_keeps_the_translation_s_connection_open_and_sends_no_key_and_
     assert server.connections == 1  # the warm-ups opened the very connection the translation then used
 
 
-def test_a_warm_up_that_finds_no_server_raises_nothing():
+@pytest.mark.parametrize("keep_alive, opened", [(True, [1, 1, 1]), (False, [1, 2, 3])])
+def test_the_connections_opened_are_counted_so_the_log_can_tell_a_held_one(stub_server, monkeypatch, keep_alive, opened):
+    """#7: whether keep-warm held the connection was not to be seen in the log; the count staying the same shows it."""
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    server = stub_server(languages_or_translated, keep_alive=keep_alive)  # without it, the server closes after each answer
+    translator = MicrosoftTranslator(KEY, endpoint=server.url)
+    counts = []
+    try:
+        assert translator.connections == 0
+        for send in (lambda: translator.translate(request(), timeout=2.0), lambda: translator.warm(timeout=2.0),
+                     lambda: translator.translate(request(), timeout=2.0)):
+            send()
+            counts.append(translator.connections)
+    finally:
+        translator.close()
+    assert counts == opened and server.connections == opened[-1]
+
+
+def test_a_warm_up_that_finds_no_server_raises_nothing_and_says_so():
     """A failed warm-up costs only the next lookup's speed."""
     with socket.socket() as unused:
         unused.bind(("127.0.0.1", 0))
         port = unused.getsockname()[1]
-    MicrosoftTranslator(KEY, endpoint=f"http://127.0.0.1:{port}").warm(timeout=1.0)
+    assert MicrosoftTranslator(KEY, endpoint=f"http://127.0.0.1:{port}").warm(timeout=1.0) is False
