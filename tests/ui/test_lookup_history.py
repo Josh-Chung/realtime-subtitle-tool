@@ -126,3 +126,12 @@ def test_a_size_the_user_chose_is_kept_when_fewer_lookups_come(window, qapp):
     window.show_lookups([])
     qapp.processEvents()
     assert window.height() == tall
+
+
+def test_its_note_says_lookups_are_also_saved_while_save_lookups_is_on(window):
+    window.open([])
+    assert "memory only" in window.note.text()
+    window.set_saving(True)
+    assert "memory only" not in window.note.text() and "save folder" in window.note.text()
+    window.set_saving(False)
+    assert "memory only" in window.note.text()

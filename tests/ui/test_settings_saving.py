@@ -28,7 +28,7 @@ def page(qapp, monkeypatch):
 
 def test_the_page_opens_on_the_saved_values(page):
     assert not page.transcript_box.isChecked() and page.plain_text_box.isChecked() and not page.srt_box.isChecked()
-    assert not page.audio_box.isChecked()
+    assert not page.audio_box.isChecked() and not page.lookups_box.isChecked()
     assert page.folder_path.toolTip() == str(resolve(DEFAULT_FOLDER))
 
 
@@ -37,8 +37,10 @@ def test_each_switch_says_what_changed(page):
     page.srt_box.setChecked(True)
     page.plain_text_box.setChecked(False)
     page.audio_box.setChecked(True)
+    page.lookups_box.setChecked(True)
     assert page.changes == [("transcript", "enabled", True), ("transcript", "srt", True),
-                            ("transcript", "plain_text", False), ("audio_file", "enabled", True)]
+                            ("transcript", "plain_text", False), ("audio_file", "enabled", True),
+                            ("lookups", "save", True)]
 
 
 def test_the_formats_wait_until_transcript_saving_is_on(page):
@@ -68,6 +70,7 @@ def test_a_folder_inside_onedrive_draws_the_warning(page, tmp_path, monkeypatch)
     page.picked.append(str(tmp_path / "OneDrive" / "Subtitles"))
     page.browse_button.click()
     assert not page.onedrive_warning.isHidden() and "OneDrive" in page.onedrive_warning.text()
+    assert "lookups" in page.onedrive_warning.text()  # #7 F6: they are saved there too
     page.picked.append(str(tmp_path / "Local"))
     page.browse_button.click()
     assert page.onedrive_warning.isHidden()
@@ -114,3 +117,12 @@ def test_a_long_folder_path_is_shortened_in_the_middle_and_whole_in_its_tooltip(
     shown = page.folder_path.text()
     assert page.folder_path.toolTip() == deep and shown != deep and "…" in shown
     assert shown.startswith("D:\\") and shown.endswith("Subtitles")
+
+
+def test_save_lookups_applies_from_the_next_lookup_so_a_session_never_makes_it_wait(page):
+    assert "hidden" in page.lookups_note.text() and "next lookup" in page.lookups_note.text()
+    page.set_running(True)
+    page.lookups_box.setChecked(True)
+    assert all(note.isHidden() for note in (page.transcript_note, page.audio_note, page.folder_note))
+    page.reflect("lookups", "save", False)  # switched in the tray
+    assert not page.lookups_box.isChecked() and page.changes == [("lookups", "save", True)]

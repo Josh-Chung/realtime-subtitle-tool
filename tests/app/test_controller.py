@@ -384,6 +384,28 @@ def test_other_settings_are_saved_for_the_next_start_and_leave_the_session_alone
     assert app.sessions.made[1].settings["save_folder"]["path"] == "D:/elsewhere"
 
 
+def save_lookups_item(controller):
+    return next(item for item in controller.tray.menu.actions() if item.text() == "Save lookups")
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_save_lookups_from_the_tray_is_remembered_and_applies_from_the_next_lookup(app, qapp, running):
+    if running:
+        app.start()
+    app.tray.lookups_saving_toggled.emit(True)
+    settle(app, qapp)
+    assert app.settings["lookups"]["save"] is True and ("lookups", "save", True) in app.saved
+    assert save_lookups_item(app).isChecked()
+    assert app.messages == [] and app.sessions.log == ([("start", 1)] if running else [])  # no session's business
+    app.tray.lookups_saving_toggled.emit(False)
+    assert app.settings["lookups"]["save"] is False and not save_lookups_item(app).isChecked()
+
+
+def test_save_lookups_switched_in_settings_shows_in_the_tray(app):
+    app.apply_setting("lookups", "save", True)
+    assert save_lookups_item(app).isChecked() and ("lookups", "save", True) in app.saved
+
+
 def test_every_saved_change_is_told_so_an_open_settings_window_can_follow_the_tray(app):
     told = []
     app.setting_changed.connect(lambda *change: told.append(change))

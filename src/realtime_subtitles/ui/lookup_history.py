@@ -87,8 +87,8 @@ class LookupHistoryWindow(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(*[space["space_settings_padding"]] * 4)
         column.setSpacing(space["space_settings_section"])
-        self.note = HelpText(t("The lookups of this run, newest first. They are kept in memory only, so quitting the "
-                               "app clears them."))
+        self.note = HelpText()
+        self.set_saving(False)
         self.empty = HelpText(t("No lookups yet."))
         self._list = QWidget()
         self._rows = QVBoxLayout(self._list)
@@ -110,6 +110,13 @@ class LookupHistoryWindow(QWidget):
         column.setStretchFactor(self.scroller, 1)
         column.addLayout(row)
         self.entries: list[_Entry] = []
+
+    def set_saving(self, on: bool) -> None:
+        """Save lookups: the note says where else the lookups are while it is on."""
+        self.note.say(t("The lookups of this run, newest first. Quitting the app clears this list, but Save "
+                        "lookups is on: each lookup is also in the day's file in the save folder.") if on else
+                      t("The lookups of this run, newest first. They are kept in memory only, so quitting the "
+                        "app clears them."))
 
     def open(self, lookups: list[Lookup]) -> None:
         """Shown with these lookups, newest first, tall enough for them within the screen."""

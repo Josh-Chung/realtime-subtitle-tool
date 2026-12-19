@@ -293,6 +293,10 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   and, under it, **Tell me when a copy pushes out a clipboard history
   entry** (on; the popup's Don't tell me again turns it off).
   Settings → Saving: **Save lookups**.
+- Save lookups built 2026-12-19: the tray switch and Settings → Saving's
+  Lookups group apply from the next lookup, with or without a session; the
+  OneDrive warning names lookups, and while it is on the history's note
+  says each lookup is also in the day's file.
 - The window's shown or hidden state is saved whenever it changes (tray,
   Ctrl+Alt+H, the tray icon) and applied at start. Starting a session shows
   the window (URD open point 8).

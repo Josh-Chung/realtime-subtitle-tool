@@ -33,5 +33,6 @@
 # The history window (ui/lookup_history.py)
 "Lookups - {app}" = "划词记录 - {app}"
 "The lookups of this run, newest first. They are kept in memory only, so quitting the app clears them." = "本次运行的划词记录，最新的在前。它们只保存在内存中，退出应用后即被清除。"
+"The lookups of this run, newest first. Quitting the app clears this list, but Save lookups is on: each lookup is also in the day's file in the save folder." = "本次运行的划词记录，最新的在前。退出应用后此列表会被清除，但“保存划词记录”已开启：每次划词也会保存在保存文件夹中当天的文件里。"
 "No lookups yet." = "还没有划词记录。"
 "Clear" = "清除"

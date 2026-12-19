@@ -95,6 +95,7 @@ class Controller(QObject):
         tray.reset_position.connect(window.reset_position)
         tray.transcript_toggled.connect(lambda on: self.set_saving("transcript", on))
         tray.audio_toggled.connect(lambda on: self.set_saving("audio", on))
+        tray.lookups_saving_toggled.connect(lambda on: self.set_lookups_saving(on))
         tray.open_save_folder.connect(self.open_save_folder)
         tray.show_window.connect(self.show_window)
         tray.switch_asked.connect(self.offer_switch.emit)
@@ -196,6 +197,8 @@ class Controller(QObject):
             self.set_saving("transcript" if section == "transcript" else "audio", value)
         elif (section, key) == ("window", "locked"):
             self.set_locked(value)
+        elif (section, key) == ("lookups", "save"):
+            self.set_lookups_saving(value)
         elif (section, key) == ("lines", "one_sentence_per_line"):
             self.set_one_sentence(value)
         elif section == "hotkeys":
@@ -251,6 +254,12 @@ class Controller(QObject):
                                   else t("Saving audio applies from the next session."))
             else:
                 self._tasks.submit(self._saving_off_task, name)
+        self._show_state()
+
+    def set_lookups_saving(self, on: bool) -> None:
+        """Save lookups (#7): the lookup flow reads it at each lookup, so it applies from the next one, with or
+        without a session."""
+        self._remember("lookups", "save", on)
         self._show_state()
 
     def _saving_off_task(self, name: str) -> None:
@@ -352,4 +361,4 @@ class Controller(QObject):
         self.window.set_sources(self.settings["sources"])
         self.tray.set_state(self.running, self.settings["sources"], self.settings["window"]["locked"],
                             self.settings["transcript"]["enabled"], self.settings["audio_file"]["enabled"],
-                            self.settings["lines"]["one_sentence_per_line"])
+                            self.settings["lines"]["one_sentence_per_line"], self.settings["lookups"]["save"])

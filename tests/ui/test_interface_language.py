@@ -129,7 +129,7 @@ def test_the_tray_menu_shows_no_english(qapp, chinese):
     try:
         tray.set_paused(True)  # the switch item shows only while free translation is paused
         stopped = shown_texts(tray.menu)
-        tray.set_state(True, {}, False, False, False, False)
+        tray.set_state(True, {}, False, False, False, False, True)
         assert english_left(stopped + shown_texts(tray.menu) + [tray.icon.toolTip()]) == []
     finally:
         tray.icon.hide()
@@ -274,6 +274,8 @@ def test_the_lookup_history_window_shows_no_english(qapp, chinese):
     try:
         window.open([])  # empty: it says so
         empty = shown_texts(window)
+        window.set_saving(True)  # its note then says where else they go
+        empty += shown_texts(window)
         window.open([Lookup(datetime(2026, 12, 19, 14, 5), "划词", "lookup")])  # a lookup's own words are not ours
         entries = [entry.translation for entry in window.entries]
         assert english_left(empty + shown_texts(window, entries)) == []

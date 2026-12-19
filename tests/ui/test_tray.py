@@ -7,7 +7,7 @@ from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui.tray import Tray
 
 ITEMS = ["Start session", "Switch translator...", "PC audio", "Microphone", "One sentence per line", "Lock window", "Reset position", "Save transcript",
-         "Save audio (MP3)", "Open save folder", "Lookups...", "Settings...", "Test my PC", "Quit"]
+         "Save audio (MP3)", "Save lookups", "Open save folder", "Lookups...", "Settings...", "Test my PC", "Quit"]
 
 
 def labels(tray):
@@ -22,7 +22,7 @@ def action(tray, text):
 def tray(qapp):
     made = Tray()
     made.set_state(running=False, sources={PC_AUDIO: True, MICROPHONE: True}, locked=False, transcript=False, audio=False,
-                   one_sentence=True)
+                   one_sentence=True, lookups=False)
     return made
 
 
@@ -32,20 +32,20 @@ def test_the_menu_holds_every_item_in_order(tray):
 
 def test_the_menu_shows_the_current_state(tray):
     tray.set_state(running=True, sources={PC_AUDIO: True, MICROPHONE: False}, locked=True, transcript=True, audio=False,
-                   one_sentence=False)
+                   one_sentence=False, lookups=True)
     assert labels(tray)[0] == "Stop session"
     checked = {item.text(): item.isChecked() for item in tray.menu.actions() if item.isCheckable()}
     assert checked == {"PC audio": True, "Microphone": False, "One sentence per line": False, "Lock window": True,
-                       "Save transcript": True, "Save audio (MP3)": False}
+                       "Save transcript": True, "Save audio (MP3)": False, "Save lookups": True}
 
 
 def test_showing_the_state_tells_the_app_nothing(tray):
     heard = []
     for signal in (tray.source_toggled, tray.one_sentence_toggled, tray.lock_toggled, tray.transcript_toggled,
-                   tray.audio_toggled):
+                   tray.audio_toggled, tray.lookups_saving_toggled):
         signal.connect(lambda *args: heard.append(args))
     tray.set_state(running=True, sources={PC_AUDIO: False, MICROPHONE: False}, locked=True, transcript=True, audio=True,
-                   one_sentence=False)
+                   one_sentence=False, lookups=True)
     assert heard == []
 
 
@@ -58,6 +58,7 @@ def test_each_item_tells_the_app(tray):
     tray.reset_position.connect(lambda: heard.append("reset"))
     tray.transcript_toggled.connect(lambda on: heard.append(("transcript", on)))
     tray.audio_toggled.connect(lambda on: heard.append(("audio", on)))
+    tray.lookups_saving_toggled.connect(lambda on: heard.append(("save lookups", on)))
     tray.open_save_folder.connect(lambda: heard.append("folder"))
     tray.open_lookups.connect(lambda: heard.append("lookups"))
     tray.open_settings.connect(lambda: heard.append("settings"))
@@ -66,7 +67,7 @@ def test_each_item_tells_the_app(tray):
     for text in ITEMS:
         action(tray, text).trigger()
     assert heard == ["start_stop", (PC_AUDIO, False), (MICROPHONE, False), ("one_sentence", False), ("lock", True), "reset",
-                     ("transcript", True), ("audio", True), "folder", "lookups", "settings", "test", "quit"]
+                     ("transcript", True), ("audio", True), ("save lookups", True), "folder", "lookups", "settings", "test", "quit"]
 
 
 def test_clicking_the_icon_brings_the_window_back(tray):
