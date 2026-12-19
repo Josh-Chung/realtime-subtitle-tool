@@ -1,8 +1,10 @@
 """The lookups file (#7 F6): one file a day, each lookup added and the file closed at once."""
 
+import re
 import shutil
 from datetime import datetime
 
+from realtime_subtitles.infra import wording
 from realtime_subtitles.output.lookups_file import HIDDEN_MARK, LookupsFile
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SAVING_STOPPED
 from tests.translation.test_translator import log_lines  # noqa: F401 (a fixture)
@@ -135,3 +137,14 @@ def test_neither_the_text_nor_its_translation_reaches_the_log(tmp_path, log_line
     assert any("saving_moved source=lookups" in line for line in lines)
     assert any("saving_stopped source=lookups" in line for line in lines)
     assert not any("secret" in line or "秘密" in line for line in lines)
+
+
+def test_its_notices_speak_the_interface_s_language(tmp_path):
+    wording.use(wording.SIMPLIFIED)
+    blocked = tmp_path / "a file, not a folder"
+    blocked.write_text("", encoding="utf-8")
+    notices = []
+    lookups_file(tmp_path / "default", notices).add(tmp_path / "missing", "text", "文字")
+    lookups_file(blocked, notices).add(tmp_path / "missing", "text", "文字")
+    assert [notice.kind for notice in notices] == [SAVING_MOVED, SAVING_STOPPED]
+    assert all(re.search("[\u4e00-\u9fff]", notice.message) for notice in notices)  # looked up: Chinese, not English

@@ -316,6 +316,12 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   (Microsoft's support article "Clipboard in Windows", read 2026-12-19).
   "Show subtitle window" is built from the approved terms: 显示字幕窗口 /
   顯示字幕視窗.
+- Checked 2026-12-19: every #7 line is in both scripts (the catalog scan);
+  "lookups" is a term-list entry, so 划词记录 / 劃詞紀錄 is checked in each
+  line; the popup in every state, the history window, the tray and the
+  two settings groups show no English in either script but names (Win+V,
+  `--set-key`), every label fits in all three languages, and the lookups
+  file's notices are looked up.
 
 **F9. Docs** (Living Documentation)
 
