@@ -156,10 +156,10 @@ class FakePopup:
 
 class FakeFlow:
     def __init__(self):
-        self.looked = 0
+        self.windows = []
 
-    def look_up(self):
-        self.looked += 1
+    def look_up(self, window):
+        self.windows.append(window)
 
 
 def test_a_lookup_remembers_the_program_in_front_and_opens_its_popup_by_the_pointer_once(qapp):
@@ -172,7 +172,7 @@ def test_a_lookup_remembers_the_program_in_front_and_opens_its_popup_by_the_poin
     for kind in (READING, TRANSLATING, TRANSLATED):
         link.show(LookupState(1, kind, "look this up"))
 
-    assert flow.looked == 1
+    assert flow.windows == [4242]  # the flow copies only from the program that was in front
     assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", TRANSLATING), ("keyboard",),
                            ("show", TRANSLATED)]
     link.give_back()
@@ -240,3 +240,17 @@ def test_in_english_no_catalog_and_no_qt_translator_is_loaded(qapp):
 
 def test_by_default_the_interface_follows_windows():
     assert load_defaults()["interface"]["language"] == FOLLOW_WINDOWS
+
+
+def test_after_yes_to_copying_the_program_keeps_the_keyboard_until_the_copy_is_read(qapp):
+    from realtime_subtitles.app.lookups import ASK_COPY, COPYING, READING, TRANSLATED, TRANSLATING, LookupState
+
+    popup = FakePopup()
+    link = gui.LookupLink(FakeFlow(), popup, pointer=lambda: "the pointer", foreground=lambda: 4242,
+                          give_focus=lambda window: None)
+    link.look_up()
+    for kind in (READING, ASK_COPY, COPYING, TRANSLATING, TRANSLATED):
+        link.show(LookupState(1, kind))
+
+    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", ASK_COPY), ("keyboard",),
+                           ("show", COPYING), ("show", TRANSLATING), ("keyboard",), ("show", TRANSLATED)]

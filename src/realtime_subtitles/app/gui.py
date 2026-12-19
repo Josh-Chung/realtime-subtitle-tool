@@ -129,16 +129,19 @@ class LookupLink:
 
     def look_up(self) -> None:
         self._source = self._foreground()
-        self._lookups.look_up()
+        self._lookups.look_up(self._source)
 
     def show(self, state) -> None:
-        from realtime_subtitles.app.lookups import READING
+        """While the selection is read, by UI Automation or by copying after the offer's yes, the program keeps
+        the keyboard."""
+        from realtime_subtitles.app.lookups import COPYING, READING
 
         if state.kind == READING:
             self._popup.open_at(self._pointer())
+        if state.kind in (READING, COPYING):
             self._has_keyboard = False
         self._popup.show_state(state)
-        if not self._has_keyboard and state.kind != READING:
+        if not self._has_keyboard and state.kind not in (READING, COPYING):
             self._popup.take_keyboard()
             self._has_keyboard = True
 
@@ -188,11 +191,13 @@ def run_app(argv: list[str] | None = None) -> int:
     controller = Controller(settings, session_maker(ui, SpeechModel(), default_folder, usage), save_setting,
                             window, tray, hotkeys, os.startfile, default_folder)
     lookups = Lookups(settings, ui.put, usage, notify=ui.put,
-                      interface_is_chinese=wording.language() != wording.ENGLISH)
+                      interface_is_chinese=wording.language() != wording.ENGLISH,
+                      remember=controller.apply_setting)  # the copy offer's answer, kept and shown in settings
     popup = LookupPopup(give_back=lambda: link.give_back())
     link = LookupLink(lookups, popup)
     controller.lookup_asked.connect(link.look_up)
     popup.chosen.connect(lookups.choose)
+    popup.quiet_asked.connect(lambda: controller.apply_setting("lookups", "tell_pushed_out", False))
     pump = UiPump(ui, model, window, on_notice=controller.notice, on_lookup=link.show)
     settings_window = SettingsWindow(settings)
     settings_window.changed.connect(controller.apply_setting)

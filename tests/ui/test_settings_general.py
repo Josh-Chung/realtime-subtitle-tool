@@ -142,3 +142,20 @@ def test_starting_a_session_at_launch_is_a_switch(page):
 def test_a_saved_combination_in_the_hotkeys_words_shows_in_its_field(page, ours, qt):
     page.reflect("hotkeys", "show_hide_window", ours)
     assert shown(page, "show_hide_window") == qt
+
+
+def test_reading_by_copying_is_ask_first_yes_or_no_and_saved_at_once(page):
+    box = page.copy_box
+    assert [box.itemData(i) for i in range(box.count())] == ["ask", "yes", "no"] and box.currentData() == "ask"
+    box.setCurrentIndex(box.findData("yes"))
+    assert page.changes == [("lookups", "copy_to_read", "yes")]
+    page.reflect("lookups", "copy_to_read", "no")  # the popup's answer shows in an open window
+    assert box.currentData() == "no" and len(page.changes) == 1
+
+
+def test_telling_a_pushed_out_entry_is_a_switch_the_popup_can_turn_off(page):
+    assert page.tell_pushed_out_box.isChecked()
+    page.tell_pushed_out_box.setChecked(False)
+    assert page.changes == [("lookups", "tell_pushed_out", False)]
+    page.reflect("lookups", "tell_pushed_out", True)
+    assert page.tell_pushed_out_box.isChecked() and len(page.changes) == 1

@@ -336,7 +336,7 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   that pinning keeps one. After each copy the tool compares the history's
   entry IDs from before the copy with those after its own entry is
   deleted, never reading what an entry holds; when one is gone, the popup
-  adds "Your oldest clipboard history entry was pushed out." That line
+  adds "Your oldest unpinned clipboard history entry was pushed out." That line
   has **Don't tell me again** (Josh), and Settings turns it back on (F7).
 - **The library:** Python's WinRT bindings (`winrt-runtime` 4.2.1 and
   `winrt-Windows.ApplicationModel.DataTransfer`, both MIT, read from the
@@ -457,8 +457,9 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   `[window] shown = true`.
 - The tray: **Lookups...**; **Save lookups** beside the other saving
   switches; **Show subtitle window** beside Lock window.
-- Settings → General: the lookup hotkey with the other three, and **Read by
-  copying when a program cannot share its selection** (Ask / Yes / No)
+- Settings → General: the lookup hotkey with the other three, and under
+  Selection translation, **Read it by copying when a program cannot share
+  its selection** (Ask first / Yes / No)
   and, under it, **Tell me when a copy pushes out a clipboard history
   entry** (on; the popup's Don't tell me again turns it off).
   Settings → Saving: **Save lookups**.

@@ -3,10 +3,13 @@
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QWidget
 
-from realtime_subtitles.app.lookups import (CANCEL, HIDE, NO_TRANSLATOR, NOT_TRANSLATED, NOTHING_SELECTED, PAUSED,
-                                            PRIVATE, READING, SEND, TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED,
-                                            TRANSLATING, UNREADABLE, LookupState)
+from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_NO, COPY_YES, COPYING, HIDE, NO_TRANSLATOR,
+                                            NOT_TRANSLATED, NOTHING_SELECTED, PAUSED, PRIVATE, READING, SEND,
+                                            TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED, TRANSLATING, UNREADABLE,
+                                            CopyNotes, LookupState)
+from realtime_subtitles.lookup.clipboard_history import DELETED, FAILED, HISTORY_OFF, NOT_FOUND, REFUSED
 from realtime_subtitles.lookup.privacy import find_private
 from realtime_subtitles.ui import lookup_popup
 from realtime_subtitles.ui.lookup_popup import LookupPopup, popup_place
@@ -17,11 +20,13 @@ CARD = "4111 1111 1111 1111"
 
 @pytest.fixture
 def popup(qapp):
-    copied, given_back, chosen, switch = [], [], [], []
+    copied, given_back, chosen, switch, quiet = [], [], [], [], []
     made = LookupPopup(copy=copied.append, give_back=lambda: given_back.append(True))
     made.chosen.connect(lambda number, choice: chosen.append((number, choice)))
     made.switch_asked.connect(lambda: switch.append(True))
+    made.quiet_asked.connect(lambda: quiet.append(True))
     made.copied, made.given_back, made.choices, made.switch = copied, given_back, chosen, switch
+    made.quiet = quiet
     yield made
     made.close()
     made.deleteLater()
@@ -156,3 +161,82 @@ def test_the_popup_shows_at_once_but_takes_the_keyboard_only_when_told(popup, qa
 
     popup.take_keyboard()
     assert QTest.qWaitForWindowActive(popup, 1000)
+
+
+# --- reading by copying (F1) ---------------------------------------------------------------------------------
+
+def test_the_copy_offer_says_what_copying_does_and_enter_answers_no(popup, qapp):
+    """Its default is No, so a hurried Enter never turns copying on (the PRD)."""
+    popup.open_at(QPoint(200, 200))
+    popup.show_state(LookupState(4, ASK_COPY, history_on=True, cloud_sync_on=False))
+    popup.take_keyboard()
+    assert QTest.qWaitForWindowActive(popup, 1000)
+
+    assert buttons_shown(popup) == ["Read it by copying", "Don't copy"]
+    words = popup.message.text()
+    assert "on the clipboard for a moment" in words and "removed from clipboard history" in words
+    assert "oldest unpinned entry" in words and "other devices" not in words
+    QTest.keyClick(popup, Qt.Key.Key_Return)
+    assert popup.choices == [(4, COPY_NO)]
+
+
+@pytest.mark.parametrize("history_on, cloud_sync_on, said, unsaid", [
+    (True, True, ["removed from clipboard history", "other devices"], []),
+    (False, False, ["on the clipboard for a moment"], ["clipboard history", "other devices"]),
+])
+def test_the_offer_says_only_what_windows_settings_make_true(popup, history_on, cloud_sync_on, said, unsaid):
+    popup.show_state(LookupState(4, ASK_COPY, history_on=history_on, cloud_sync_on=cloud_sync_on))
+    words = popup.message.text()
+    assert all(part in words for part in said) and not any(part in words for part in unsaid)
+
+
+def test_yes_hands_the_keyboard_back_and_stays_open_while_the_program_copies(popup, qapp):
+    popup.open_at(QPoint(200, 200))
+    popup.show_state(LookupState(4, ASK_COPY, history_on=True))
+    popup.take_keyboard()
+    assert QTest.qWaitForWindowActive(popup, 1000)
+
+    click(popup, "Read it by copying")
+    assert popup.given_back == [True] and popup.choices == [(4, COPY_YES)]
+    elsewhere = QWidget()
+    elsewhere.show()
+    elsewhere.activateWindow()
+    assert QTest.qWaitForWindowActive(elsewhere, 1000)  # the program in front gets the keyboard back
+    qapp.processEvents()
+    assert popup.isVisible()  # it is not a click elsewhere: the popup waits for the copy
+    elsewhere.close()
+
+
+def test_don_t_copy_sends_its_answer(popup):
+    popup.show_state(LookupState(4, ASK_COPY, history_on=True))
+    click(popup, "Don't copy")
+    assert popup.choices == [(4, COPY_NO)]
+
+
+def test_while_copying_the_translation_waits_and_nothing_is_asked(popup):
+    popup.show_state(LookupState(4, COPYING))
+    assert popup.translation.text() == "..." and buttons_shown(popup) == []
+
+
+def test_a_copy_that_pushed_out_an_entry_says_so_until_told_not_to(popup):
+    popup.show_state(LookupState(4, TRANSLATED, "copied", "复制的", copy=CopyNotes(DELETED, pushed_out=True)))
+    assert "oldest unpinned clipboard history entry was pushed out" in popup.message.text()
+    assert buttons_shown(popup) == ["Copy", "Don't tell me again"]
+
+    click(popup, "Don't tell me again")
+    assert popup.quiet == [True]
+    assert buttons_shown(popup) == ["Copy"] and "pushed out" not in popup.message.text()
+
+
+@pytest.mark.parametrize("notes, said", [
+    (CopyNotes(NOT_FOUND), ["stayed in clipboard history"]),
+    (CopyNotes(REFUSED), ["stayed in clipboard history"]),
+    (CopyNotes(FAILED, put_back=False), ["stayed in clipboard history", "could not be put back"]),
+    (CopyNotes(DELETED), []),
+    (CopyNotes(HISTORY_OFF), []),
+])
+def test_what_a_copy_left_behind_is_said_after_the_lookup_s_own_message(popup, notes, said):
+    popup.show_state(LookupState(4, UNREADABLE, copy=notes))
+    words = popup.message.text()
+    assert "Could not read the selected text" in words and all(part in words for part in said)
+    assert ("clipboard" in words.replace("Could not read the selected text.", "")) == bool(said)

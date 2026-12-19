@@ -10,8 +10,16 @@ alone, and named in the message (H5).
 It takes the keyboard when it opens, so Esc reaches it: Esc and Cancel close
 it and give the keyboard back to the program the lookup came from; a click
 elsewhere closes it too.
+
+Where a program cannot share its selection, it offers once to read it by
+copying, saying what copying does as Windows' settings make it true; Enter
+answers No. Yes hands the keyboard back to that program, which must be in
+front to copy, and the popup stays open meanwhile. What a copy left behind
+follows the lookup's own message; a pushed-out history entry is told with
+Don't tell me again (Josh, 2026-12-19).
 """
 
+from dataclasses import replace
 from html import escape
 from typing import Callable
 
@@ -19,10 +27,12 @@ from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QTextLayout
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-from realtime_subtitles.app.lookups import (CANCEL, HIDE, LIMIT, NO_TRANSLATOR, NOT_TRANSLATED, NOTHING_SELECTED,
-                                            PAUSED, PRIVATE, READING, SEND, TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED,
-                                            TRANSLATING, UNREADABLE, LookupState)
+from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_NO, COPY_YES, COPYING, HIDE, LIMIT, NO_TRANSLATOR,
+                                            NOT_TRANSLATED, NOTHING_SELECTED, PAUSED, PRIVATE, READING, SEND,
+                                            TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED, TRANSLATING, UNREADABLE,
+                                            CopyNotes, LookupState)
 from realtime_subtitles.infra.wording import t
+from realtime_subtitles.lookup.clipboard_history import DELETED, HISTORY_OFF
 from realtime_subtitles.lookup.privacy import CARD, ID, KEY, PASSWORD
 from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_parts import HAIRLINE, HelpText, measure, settings_font, style_sheet
@@ -69,6 +79,7 @@ def popup_place(pointer: tuple[int, int], size: tuple[int, int], area: tuple[int
 class LookupPopup(QFrame):
     chosen = Signal(int, str)  # (the lookup's number, the user's choice)
     switch_asked = Signal()  # paused: the user asked for the switch window (B2)
+    quiet_asked = Signal()  # Don't tell me again: a pushed-out history entry is no longer told
 
     def __init__(self, copy: Callable[[str], None] | None = None, give_back: Callable[[], None] | None = None):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
@@ -80,6 +91,7 @@ class LookupPopup(QFrame):
         self._copy = copy or (lambda text: QGuiApplication.clipboard().setText(text))
         self._give_back = give_back or (lambda: None)
         self._number, self._translated, self._pointer, self._was_active = 0, "", None, False
+        self._state: LookupState | None = None
         column = QVBoxLayout(self)
         column.setContentsMargins(*[space["space_settings_padding"]] * 4)
         column.setSpacing(space["space_settings_row"])
@@ -96,8 +108,9 @@ class LookupPopup(QFrame):
         row.setSpacing(space["space_settings_row"])
         self._buttons = {}
         for name, label in (("copy", t("Copy")), (HIDE, t("Hide them and send the rest")), (SEND, t("Send anyway")),
-                            (TRANSLATE_ANYWAY, t("Translate anyway")), (CANCEL, t("Cancel")),
-                            ("switch", t("Switch translator..."))):
+                            (TRANSLATE_ANYWAY, t("Translate anyway")), (COPY_YES, t("Read it by copying")),
+                            (COPY_NO, t("Don't copy")), (CANCEL, t("Cancel")),
+                            ("switch", t("Switch translator...")), ("quiet", t("Don't tell me again"))):
             button = QPushButton(label)
             button.setFont(settings_font("body"))
             row.addWidget(button)
@@ -110,6 +123,9 @@ class LookupPopup(QFrame):
                                                                                                          choice))
         self._buttons[CANCEL].clicked.connect(self._dismiss)
         self._buttons["switch"].clicked.connect(self._switch)
+        self._buttons[COPY_YES].clicked.connect(self._copy_yes)
+        self._buttons[COPY_NO].clicked.connect(lambda: self.chosen.emit(self._number, COPY_NO))
+        self._buttons["quiet"].clicked.connect(self._quiet)
 
     @staticmethod
     def _label(font: QFont, color: str = "") -> QLabel:
@@ -126,17 +142,22 @@ class LookupPopup(QFrame):
         return list(self._buttons.values())
 
     def show_state(self, state: LookupState) -> None:
-        self._number, self._translated = state.number, state.translation
+        self._state, self._number, self._translated = state, state.number, state.translation
         self.selected.setText(self._selected_html(state))
         self.selected.setHidden(not state.text)
-        waiting = state.kind in (READING, TRANSLATING)
+        waiting = state.kind in (READING, COPYING, TRANSLATING)
         self.translation.setText(WAITING if waiting else state.translation)
         self.translation.setHidden(not (waiting or state.kind == TRANSLATED))
-        self.message.say(self._message(state))
+        main = self._message(state)
+        self.message.say_lines(([main] if main else []) + self._offer(state) + self._notes(state.copy))
         shown = {TRANSLATED: ["copy"], PRIVATE: [HIDE, SEND, CANCEL], TOO_LONG: [TRANSLATE_ANYWAY, CANCEL],
-                 PAUSED: ["switch"]}.get(state.kind, [])
+                 PAUSED: ["switch"], ASK_COPY: [COPY_YES, COPY_NO]}.get(state.kind, [])
+        if state.copy and state.copy.pushed_out:
+            shown = shown + ["quiet"]
         for name, button in self._buttons.items():
             button.setHidden(name not in shown)
+        if state.kind == ASK_COPY:
+            self._buttons[COPY_NO].setFocus()  # Space, like Enter, never answers yes by accident
         self.adjustSize()
         if self.isVisible() and self._pointer is not None:
             self._place()
@@ -181,6 +202,35 @@ class LookupPopup(QFrame):
             return t("Not placed in the translation: {parts}", parts=t(", ", context="list").join(state.lost))
         return ""
 
+    @staticmethod
+    def _offer(state: LookupState) -> list[str]:
+        """The copy offer: what copying does, as Windows' clipboard settings make it true."""
+        if state.kind != ASK_COPY:
+            return []
+        lines = [t("This program does not share its selected text. Read it by copying?"),
+                 t("The text will be on the clipboard for a moment, where programs that watch the clipboard can "
+                   "see it. Then your clipboard is put back.")]
+        if state.history_on:  # 25: Windows' limit (Microsoft's "Using the clipboard", read 2026-12-19)
+            lines.append(t("The copy is then removed from clipboard history. When the history is full (25 "
+                           "entries), each copy pushes out its oldest unpinned entry: pin entries in Win+V to "
+                           "keep them."))
+            if state.cloud_sync_on:
+                lines.append(t("Clipboard history syncs to your other devices, so the copy may reach them "
+                               "before it is removed."))
+        return lines + [t("You can change this later in Settings.")]
+
+    @staticmethod
+    def _notes(notes: CopyNotes | None) -> list[str]:
+        """What reading by copying left behind."""
+        if notes is None:
+            return []
+        lines = [t("Your oldest unpinned clipboard history entry was pushed out.")] if notes.pushed_out else []
+        if notes.history not in (DELETED, HISTORY_OFF):
+            lines.append(t("The copy stayed in clipboard history; you can delete it in Win+V."))
+        if not notes.put_back:
+            lines.append(t("Your clipboard could not be put back."))
+        return lines
+
     def open_at(self, pointer: QPoint) -> None:
         """Shown by the pointer, inside its screen's work area, without the keyboard: the selection is still being
         read from the program that has it, and a popup holding the keyboard would be read in its place."""
@@ -204,6 +254,8 @@ class LookupPopup(QFrame):
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self._dismiss()
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._state and self._state.kind == ASK_COPY:
+            self.chosen.emit(self._number, COPY_NO)  # the offer's default is No (the PRD)
         else:
             super().keyPressEvent(event)
 
@@ -220,6 +272,18 @@ class LookupPopup(QFrame):
         self.chosen.emit(self._number, CANCEL)
         self.close()
         self._give_back()
+
+    def _copy_yes(self) -> None:
+        """The program must be in front to copy: the keyboard goes back to it, and losing it does not close the
+        popup, which shows the copy's lookup."""
+        self._was_active = False
+        self._give_back()
+        self.chosen.emit(self._number, COPY_YES)
+
+    def _quiet(self) -> None:
+        self.quiet_asked.emit()
+        if self._state is not None and self._state.copy is not None:
+            self.show_state(replace(self._state, copy=replace(self._state.copy, pushed_out=False)))
 
     def _switch(self) -> None:
         self.close()
