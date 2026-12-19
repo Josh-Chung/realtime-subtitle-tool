@@ -108,9 +108,10 @@ with a human owner making the decisions.
   records every library, model and tool with its license, before it is added.
 - **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
   with the alternatives considered, and lessons learned; what a session
-  rarely needs (decisions about one finished area, the milestones' gate
-  evidence, errors already fixed) moves to
-  [`MEMORY-archive.md`](MEMORY-archive.md).
+  rarely needs moves to [`MEMORY-archive.md`](MEMORY-archive.md) (decisions
+  about one finished area, the milestones' gate evidence) and
+  [`MEMORY-archive-errors.md`](MEMORY-archive-errors.md) (errors already
+  fixed).
 
 ## Development setup
 

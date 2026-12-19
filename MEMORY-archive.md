@@ -1,16 +1,15 @@
 # MEMORY-archive.md - Archived Project Memory
 
-> **Scope:** rows moved out of `MEMORY.md` to keep it under 32 KB: Error
-> rows once `Promoted` (a test or another structural guard now prevents
-> them) or `Resolved`; area-specific decisions once built and tested (listed
-> by area in `MEMORY.md`'s Decision Memory); finished milestones' gate
-> evidence and other rows a session rarely needs; and Cleanup Log lines
-> older than the latest pass.
-> Rows move verbatim, and each table keeps its order: new Error rows go on
-> top, new log lines at the bottom. Not read at session start: search it
-> (`grep -n`) before work in an area it covers, or where a past failure may
-> matter. The rules of `MEMORY.md` hold here too: UTF-8, no emoji, nothing
-> private (the repository is public).
+> **Scope:** rows moved out of `MEMORY.md` to keep it under 32 KB:
+> area-specific decisions once built and tested (listed by area in
+> `MEMORY.md`'s Decision Memory); finished milestones' gate evidence and
+> other rows a session rarely needs; and Cleanup Log lines older than the
+> latest pass. Error rows once fixed live in `MEMORY-archive-errors.md`,
+> split from this file on 2026-12-19 (Josh's request) by responsibility.
+> Rows move verbatim, and each table keeps its order: new log lines go at
+> the bottom. Not read at session start: search it (`grep -n`) before
+> work in an area it covers. The rules of `MEMORY.md` hold here too:
+> UTF-8, no emoji, nothing private (the repository is public).
 
 ---
 
@@ -59,35 +58,6 @@
 
 ---
 
-## Error Memory (archived)
-
-| Error | Context | Root Cause | Resolution | Date | Agent | Status |
-|---|---|---|---|---|---|---|
-| A copy into a full clipboard history pushed out Josh's oldest unpinned entry | #7 F1, the first `--check-clipboard-history` run (2026-12-19): 25 entries before, 24 after, though the marker's own entry was deleted and the put-back added none | Windows keeps 25 entries and removes the oldest unpinned one for a new copy (Microsoft's "Using the clipboard" article); deleting the copy cannot bring it back, and a program's own Ctrl+C does the same | The check refuses a full history. Reading by copying: Josh's choice B (2026-12-19), built 2026-12-19 on `feature/selection-translation`: the offer warns, and the popup tells after each copy that pushed an entry out (history entry IDs compared, never their contents), with Don't tell me again | 2026-12-19 | Claude | Resolved |
-| Checking the installer script deleted the local v0.1.0 installer | `feature/interface-language`: `ISCC.exe /O- /Q` on `packaging/realtime_subtitles.iss`, to check the new `[Languages]` without building | Inno Setup 7.1.1's compiler deletes the previous installer in its output folder (`build/installer`) when it starts, even with output off | Restored from the v0.1.0 GitHub release (same size, 79,649,640 bytes); the check then compiled with `--output-dir=` under `.tmp/` | 2026-12-18 | Claude | Promoted (rule 14) |
-| `test_a_short_run_through_the_real_session_times_both_sources` fails now and then: `cpu_percent` is 0.0 | Full suite on `fix/translation-keep-alive` (2026-12-14): failed in the suite and once alone, passed 3 reruns; the assertion dates from `57debf9` (2026-12-13) | On this PC `time.process_time()` moves in 15.62 ms steps (measured); a 2.5 s run with a stand-in engine mostly sleeps and can use less than one step | `fix/cpu-percent-test` (2026-12-18): the test gives `measure()` known CPU-clock readings (10.0 s, then 10.5 s) and checks the result equals `cpu_percent(0.5, wall, cores)`; the formula itself is tested in `tests/pctest/test_speed.py`. Passed 5 of 5 runs | 2026-12-14 | Claude | Resolved |
-| Subtitle lines jumped as they arrived (issue #6) | Josh, 2026-12-14: "rolling isn't smooth, it makes it hard to read". Measured in tests on 2026-12-18: a new line moved every line 50 px in one frame; a partial turning final, 34 px; a translation arriving for an earlier line, 20 px down and back | Four: (1) `MOTION_SCROLL_MS` was defined at M5 but never built; (2) a partial had no line for its translation, so becoming final added one; (3) `SubtitleModel` dropped a source's partial on every `Line`, and a translation comes back as the same `Line` (`coordinator.py` `_finish`), so the sentence being spoken blinked out; (4) centered lines moved every word as a partial grew | `fix/subtitle-scroll-motion`: each row keeps a `key`; each row still shown glides from where it was drawn to its new place (`MOTION_SCROLL_MS`, `MOTION_SCROLL_EASING`), each by its own distance -- one shared offset cannot follow a translation that grows a row above the newest -- and a new row moves with the nearest older row kept; a partial keeps a translation line; only a line's first arrival replaces its partial; lines left-aligned (Decision Memory). The glide costs the window about 1.2% of all cores more (2.2% against 1.0%, a 45 s scripted probe) | 2026-12-18 | Claude | Promoted (`tests/ui/test_subtitle_window.py` glide and alignment tests, `tests/ui/test_subtitle_model.py`) |
-| Model download in a clean Sandbox: CERTIFICATE_VERIFY_FAILED on all 4 files | First `--release` gate run | Python's own TLS check reads only roots already on the PC; a fresh Windows lacks Amazon Root CA 1 until Windows itself checks a site | `infra/pinned.py` checks through truststore (already bundled via httpx2); gate re-run passed | 2026-12-12 | Claude | Promoted (`tests/infra/test_pinned.py`) |
-| The exe's console filled with Qt's "Negative sizes (432,-1) are not possible", about 30 at each start | Josh opened the exe | An empty help or warning line asked for its wrapped height, which Qt gives as -1 for empty text; run without a console, Qt prints nowhere we read, so it went unseen | No height when there is nothing to say; tests catch Qt's messages with `qInstallMessageHandler` | 2026-12-12 | Claude | Promoted (test_settings_window) |
-| Speech after a long silence lost its first 2-3 s (music paused) | Josh's live check | After 30 s+ of silence, a reset sherpa-onnx decoding state missed the next speech | An endpoint that heard nothing starts a fresh state, fed the latest chunk again (`fix/long-pause-drops-first-words`) | 2026-12-12 | Claude | Promoted (test_engine, test_candidates) |
-| A theme change reached the screen only after a drag, while `grab()` tests passed | M5 review | `grab()` repaints fresh, missing on-screen bugs; a replaced shadow effect on a translucent window's child stopped repaints | One effect for the window's life; tests read screen pixels (`grabWindow`) | 2026-12-12 | Claude | Promoted (test_subtitle_window) |
-| A stopped PC stream kept muting or echo-dropping microphone lines | Review | STOPPED left `_pc_open` set | Cleared like `SentenceClosed` (`fix/stopped-pc-sentence`) | 2026-12-11 | Claude | Promoted (test_coordinator) |
-| `LiveSession.set_provider` written before its tests (M5 TDD slip) | Review | Its log line was unpinned | Test added (`fix/set-provider-tests`) | 2026-12-11 | Claude | Promoted (test_live) |
-| Noise in the session MP3 (PC audio) | Live checks | (1) a soft-clipping limiter; (2) the CA4 watchdog filled silence while loopback lagged the clock; (3) PortAudio held only 22 ms, while a "10 ms" wait takes 15-24 ms | (1) look-ahead limiter; (2) silence only after 0.1 s with no packet; (3) a 200 ms buffer. Josh: clean | 2026-12-11 | Claude | Promoted (audio_file, stream_worker, record, watchdog, capture tests) |
-| lameenc's `flush()` raised `RuntimeError` | An MP3 given no audio | LAME starts only at the first `encode()` | Flush only a fed encoder (`_fed`) | 2026-12-11 | Claude | Promoted (`tests/output/test_audio_file.py`) |
-| Claude with no key or sign-in would crash `--translate-test` | No credentials | anthropic 2.19 raises `TypeError` at the first request | No credentials counts as a rejected key | 2026-12-10 | Claude | Promoted (`tests/translation/test_claude.py`) |
-| The web-fetch tool cannot read OpenAI's docs | Verifying the GPT preset (B4) | Its proxy refuses developers.openai.com | Read them in Chrome (get_page_text) | 2026-12-10 | Claude | Resolved |
-| First gate run: peak memory 5,672 MB | A whole recording resampled in one call | The resampler's weight array (5.2 GB) | Long inputs in 32,768-sample steps (tracemalloc test) | 2026-12-10 | Claude | Resolved |
-| Josh's recording missed the script's last 4 lines (error rate read 31%) | `--record 330` | Length set too tight | Unrecorded part struck (9.9% after); "Recording now" prints; a minute to spare | 2026-12-10 | Claude | Resolved |
-| `--record` lost sound on E: (a USB disk that sleeps) | Not on C: | WAV writes in the reading thread; a waking disk blocked it | A writer thread per file; disk writes stay off reading threads (the MP3's `add()` too) | 2026-12-10 | Claude | Promoted (`tests/app/test_record.py`; `tests/output/test_audio_file.py` slow-disk test) |
-| The self-check crashed with `UnicodeEncodeError` | A Chinese device name, piped (cp1252) | Piped stdout uses the locale encoding | `write_report` shows "?" for what it cannot encode | 2026-12-09 | Claude | Promoted (`tests/app/test_selfcheck.py`) |
-| The Sandbox gate waited on an empty `exit_code.txt` | `echo %ERRORLEVEL%> file` | cmd.exe reads the digit before `>` as a handle | `> file echo %ERRORLEVEL%` | 2026-12-09 | Claude | Promoted (`tests/packaging/test_sandbox_gate.py`) |
-| First test-WAV cuts clipped words | Cut at token times | A streaming model times tokens up to 0.5 s late | Cut inside pauses found by loudness | 2026-12-09 | Claude | Resolved (`tests/fixtures/README.md`) |
-| Closing the gate's Sandbox asked Josh to confirm | `taskkill` from the host | Sandbox's "are you sure" dialog | The run script ends with `shutdown /s /t 0` inside; never close it from the host | 2026-12-09 | Claude | Promoted (`tests/packaging/test_sandbox_gate.py`) |
-| A lookup read the tool's own popup instead of the selection ("Could not read the selected text", the log naming `python.exe`) | #7 F4 (2026-12-19), Josh's first lookups in Chrome and Typora after they started; a second lookup worked | The popup took the keyboard as it opened, while UI Automation was still asking another thread for the focused element; Chromium programs answer slowly on a first reading, so the popup often won, and every retry read it too | The popup opens without the keyboard (`WA_ShowWithoutActivating`) and takes it at the lookup's next state, once the reading is done (`fc00f8a`); tests in `test_lookup_popup.py` and `test_gui.py`. Any window the tool shows during a lookup must leave the keyboard where it is until the reading ends | 2026-12-19 | Claude | Resolved |
-
----
-
 ## Cleanup Log (archived)
 
 | Date | Action |
@@ -105,3 +75,4 @@
 | 2026-12-13 | Size trigger (Step 3): Milestone row's repeat of a decision dropped, M6 text tightened |
 | 2026-12-13 | Size trigger (silence decision): Milestone row's Step 3 numbers moved into the decision; nothing else movable under the policy, so the file passes 32 KB and Josh is asked |
 | 2026-12-13 | Manual (Josh): 20 area-specific decisions, the Anthropic CLI row and the milestone gate evidence moved verbatim to the archive, listed by area; the policy now says which decisions stay |
+| 2026-12-19 | Size trigger (the #7 decision would have passed 32 KB): four built area decisions -- #3's pointer and hover, #5's key terms, #1's source switches, #6's left-aligned lines -- moved verbatim to the archive, listed by area |

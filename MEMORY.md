@@ -3,9 +3,9 @@
 > **Scope:** Persistent per-project memory for the agent building and
 > maintaining the realtime subtitle tool. Read at session start, written per
 > the Write Rules below. Ships with empty tables, except five starter
-> Operational Rules. With its archive, `MEMORY-archive.md`, the **only**
-> workflow files agents modify on their own initiative -- all others are
-> read-only.
+> Operational Rules. With its archives, `MEMORY-archive.md` and
+> `MEMORY-archive-errors.md`, the **only** workflow files agents modify on
+> their own initiative -- all others are read-only.
 
 > **Encoding:** structure in English; entries in the project's working
 > language. UTF-8-safe edits only (BD-5), prefer targeted edits, inspect the
@@ -21,8 +21,9 @@ Rules
 **Anti-duplication:** `MEMORY.md` = facts, decisions, lessons, rules. Git
 history = file-level changes. `docs/` = requirements, PRD, data flow diagram,
 PC test report, test report. `config/defaults.toml` = the Settings Contract
-values. `MEMORY-archive.md` = Error rows once fixed, area-specific
-decisions, finished milestones' gate evidence, and older Cleanup Log lines.
+values. `MEMORY-archive.md` = area-specific decisions, finished milestones'
+gate evidence and older Cleanup Log lines; `MEMORY-archive-errors.md` =
+Error rows once fixed.
 One home per item -- link, do not copy.
 
 ---
@@ -85,19 +86,18 @@ Area-specific decisions, once built and tested, live verbatim in
 | Selection translation (issue #7, [URD and PRD](docs/selection-translation.md)): select text and press Ctrl+Alt+T; a popup by the mouse shows its translation, through the subtitles' translator and quota; a history window (memory only) and an opt-in daily lookups file; a local privacy check that stops and asks (hide the private parts, send anyway, cancel); a tray switch hides the subtitle window, remembered. The selection is read through UI Automation first; reading by copying only after the user's yes, asked once, default No, and the copy's entry is then deleted from Windows' clipboard history (WinRT bindings, MIT). One app-wide usage counter. The build's probe (2026-12-19): Discord answers from the second ask (so no Text pattern is asked again twice, 0.25 s apart), WeChat and Telegram never (they need copying). Key terms (Josh, 2026-12-19, in `wording/terms.toml`): 划词 / 劃詞, 敏感信息 / 敏感資訊, 通过复制读取 / 透過複製讀取. OCR next; read-aloud later; the rename is its own decision. Keep-warm (Josh's choice B, 2026-12-19): for 10 minutes after each lookup, Microsoft's connector sends a `GET /languages` with no key and no text every 60 s, as a new connection cost 1.7 s through his proxy and an open one 0.2-0.4 s. VS Code answers "nothing selected" with text selected (its screen reader mode is off); F1 never copies there (its terminal takes Ctrl+C as "stop"), so it waits for OCR. A full clipboard history (25) loses its oldest unpinned entry with each copy (Josh's choice B, 2026-12-19): the offer warns, and the popup tells after each copy that pushed one out (entry IDs compared, never their contents), with Don't tell me again | Josh, 2026-12-19: written text matters as much as speech. Copying runs before the privacy check, and Win+V history (on, on Josh's PC) and clipboard watchers keep what another program copies; Josh kept No as the default because watchers can read it at once. Claude first picked automatic copying; a blind reviewer picked asking first (clear) | Copying automatically (the Pot translator's way); UI Automation only (Typora and 哔哩哔哩, both Electron, gave no Text pattern); a panel in the subtitle window; saving inside the transcript; OCR first; for the connection, always warm or no change; for a full history, warning in the offer only, or never copying into one | 2026-12-19 | Josh | Active |
 | #7's copy offer asks every time while the setting is Ask first: Read it by copying copies this once, Always read it by copying sets Yes, Don't copy changes nothing ([PRD](docs/selection-translation.md) open point 1) | Josh, 2026-12-19, after his first live try | Asked once in total, the answer kept (the PRD's first default) | 2026-12-19 | Josh | Active |
 | `MEMORY.md` keeps what any session could break without knowing: cross-cutting decisions (repository, license, stack, architecture, model, process), current facts and every rule. Area-specific decisions, once built and tested, and finished milestones' gate evidence move verbatim to `MEMORY-archive.md`, listed by area above | Josh, 2026-12-13: archive more at once, so it is needed less often; the file had passed 32 KB with every row protected | Move only the two decisions whose own docs hold them; raise the ceiling (an instruction-file change) | 2026-12-13 | Josh | Active |
+| Fixed Error rows are archived in `MEMORY-archive-errors.md`, apart from `MEMORY-archive.md`'s decisions, gate evidence and old log lines | Josh asked for the split, 2026-12-19, the archive near 32 KB; BD-4 splits files by responsibility | Volumes by date, each table spread over files | 2026-12-19 | Claude | Active |
 
 ## Error Memory
 
 *Failures, dead ends, invalidated information (a model name that changed, a
 preset URL that moved, a device that refused shared mode). Permanent while
 active; once `Promoted` or `Resolved`, moved verbatim to
-[`MEMORY-archive.md`](MEMORY-archive.md) -- search it before work where a past
-failure may matter.*
+[`MEMORY-archive-errors.md`](MEMORY-archive-errors.md) -- search it before work
+where a past failure may matter.*
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
-| After reading by copying in Telegram, the popup said the copy stayed in clipboard history, though Windows kept none | #7 F1, Josh's first live try (2026-12-19): three Telegram copies logged `not found` after the full 1 s wait; a read-only listing (times only) found no entry from those minutes. Kindle logged `no copy` twice | The put-back, kept out of history within milliseconds, replaced Telegram's copy before Windows' history service read it (Telegram's own copies do go to history, Josh); "not found" was read as "stayed". Kindle copies only with its own Copy button (Josh) | "Not found" now means Windows kept no copy and says nothing, the wait is 0.5 s (`15d2a7a`); Kindle is never sent Ctrl+C (`ac95033`) | 2026-12-19 | Claude | Resolved |
-| With Ask first, Read it by copying in WeChat always said "Could not read the selected text"; Yes worked | #7 F1, Josh's try, 2026-12-19: the log gave `no copy` after each yes | The offer took the keyboard and the yes handed it back just before the copy; WeChat then copied nothing (Telegram did). With Yes the keyboard never moves | `d96d39b`: the offer never takes the keyboard (`MA_NOACTIVATE`); Esc, a click elsewhere or another program withdraws it. Then `not allowed`: a watch showed the click still left no window in front; `372a5a8` adds `WS_EX_NOACTIVATE`; Josh: it works (17:30 log: copied) | 2026-12-19 | Claude | Resolved |
 | A stub-server test of connection reuse saw a new connection per request | `fix/translation-keep-alive`: the stub answered in HTTP/1.1, yet every reply said `Connection: close` | This PC has a proxy set in Windows; `httpx2` (trust_env) reads it from the registry and sends even 127.0.0.1 requests through it, and the proxy closes them. The real Microsoft requests go through it too | A stub test that depends on connections sets `NO_PROXY=127.0.0.1` (monkeypatch). Other stub tests pass through the proxy unharmed | 2026-12-14 | Claude | Active |
 | A test cannot put a button under the mouse once a style sheet gives it a `:hover` rule | `fix/subtitle-button-feedback` (2026-12-18), PySide6 6.12.1: setting `WA_UnderMouse`, sending Enter, HoverEnter or HoverMove events, and `QTest.mouseMove(window.windowHandle(), ...)` all left `State_MouseOver` off; without the `:hover` rule `WA_UnderMouse` alone sets it | Inside Qt's style-sheet engine (Qt's `QStyleOption::initFrom` reads only `underMouse()`); not traced further | Test the rule by painting the button through its style with `State_MouseOver` added to its option (`test_an_enabled_button_deepens_one_step...` in `tests/ui/test_subtitle_window.py`); check the live window with a real mouse by hand | 2026-12-18 | Claude | Active |
 
@@ -170,9 +170,10 @@ Decision -- reversed = `Superseded`, chains of 3+ condensed to final; an
 area-specific one, once built and tested, moves verbatim to the archive and
 joins the area list. Error --
 prevented = `Promoted (<where>)`; it and `Resolved` rows move verbatim to
-`MEMORY-archive.md`, on top of its table. Rules -- update in place, remove
-only on user instruction. Cleanup Log -- at each pass, the earlier lines move
-to the archive's log, at its bottom.
+`MEMORY-archive-errors.md`, on top of its table. An archive file nearing
+32 KB is split by responsibility (BD-4), with Josh's OK. Rules -- update in
+place, remove only on user instruction. Cleanup Log -- at each pass, the
+earlier lines move to the archive's log, at its bottom.
 
 **Protected (never touch):** `Active` decisions (moved verbatim, never
 changed), `Open` errors, non-retired rules, rows referenced by open tasks,
@@ -186,4 +187,4 @@ the PRD or the Settings Contract.
 
 | Date | Action |
 |---|---|
-| 2026-12-19 | Size trigger (the #7 decision would have passed 32 KB): four built area decisions -- #3's pointer and hover, #5's key terms, #1's source switches, #6's left-aligned lines -- moved verbatim to the archive, listed by area |
+| 2026-12-19 | Manual (Josh): the archive, near 32 KB, split by responsibility -- its Error rows into `MEMORY-archive-errors.md`; the two resolved #7 Error rows (Telegram's not-found note, WeChat's copy offer) moved there; the earlier log line to the archive |
