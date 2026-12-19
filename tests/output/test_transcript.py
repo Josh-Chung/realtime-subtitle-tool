@@ -1,5 +1,6 @@
 """The transcript file: plain text and SRT (TF2-TF5)."""
 
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -7,6 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 import srt
 
+from realtime_subtitles.infra import wording
 from realtime_subtitles.output.transcript import NOT_TRANSLATED_MARK, PlainTextTranscript, SrtTranscript
 from realtime_subtitles.pipeline.coordinator import NOT_TRANSLATED, TRANSLATED, Line
 from realtime_subtitles.recognition.engine import FINAL, MICROPHONE, PC_AUDIO, RecognitionEvent
@@ -238,3 +240,13 @@ def test_when_no_folder_can_be_written_saving_stops_with_a_notice_and_the_sessio
     files = sink(tmp_path / "missing", blocked, notices)
     write_all(files, EXAMPLE)  # never raises
     assert [notice.kind for notice in notices] == [SAVING_STOPPED] and files.folder is None
+
+
+def test_the_notice_that_saving_stopped_speaks_the_interface_s_language(tmp_path):
+    wording.use(wording.SIMPLIFIED)
+    blocked = tmp_path / "a file, not a folder"
+    blocked.write_text("", encoding="utf-8")
+    notices = []
+    sink(tmp_path / "missing", blocked, notices).close()
+    assert [notice.kind for notice in notices] == [SAVING_STOPPED]
+    assert re.search("[\u4e00-\u9fff]", notices[0].message)  # it was looked up: Chinese, not English

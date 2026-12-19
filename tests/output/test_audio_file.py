@@ -4,6 +4,7 @@ Reading the MP3 back needs ffmpeg, a development tool that is never shipped
 (docs/third-party-licenses.md); without it those checks skip, and say so.
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
+from realtime_subtitles.infra import wording
 from realtime_subtitles.output import audio_file
 from realtime_subtitles.output.audio_file import (CEILING, FULL_SCALE, LAG_SECONDS, MIN_FREE_BYTES, RATE,
                                                   START_DELAY_SAMPLES, AudioFile, Mixer)
@@ -303,6 +305,21 @@ def test_too_little_space_at_start_saves_no_audio(tmp_path):
     audio.close()
     assert [notice.kind for notice in notices] == [SAVING_STOPPED] and audio.folder is None
     assert not any(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("problem", ["too little space", "no folder"])
+def test_the_notice_that_audio_saving_stopped_speaks_the_interface_s_language(tmp_path, problem):
+    wording.use(wording.SIMPLIFIED)
+    blocked = tmp_path / "a file, not a folder"
+    blocked.write_text("", encoding="utf-8")
+    notices = []
+    if problem == "too little space":
+        audio = open_file(tmp_path, blocked, notices, Clock(), free=MIN_FREE_BYTES // 2)
+    else:
+        audio = open_file(tmp_path / "missing", blocked, notices, Clock())
+    audio.close()
+    assert [notice.kind for notice in notices] == [SAVING_STOPPED]
+    assert re.search("[\u4e00-\u9fff]", notices[0].message)  # it was looked up: Chinese, not English
 
 
 def test_a_missing_folder_sends_the_audio_to_the_default_folder_with_a_notice(tmp_path):

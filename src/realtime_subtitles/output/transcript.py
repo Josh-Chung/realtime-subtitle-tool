@@ -148,7 +148,7 @@ class TranscriptFiles:
                 self._writers, self.folder = writers, folder
                 return True
         log_event("saving_stopped", "transcript")
-        self._tell(SAVING_STOPPED, "The transcript can't be saved: no save folder can be written. Subtitles continue.")
+        self._tell(SAVING_STOPPED, t("The transcript can't be saved: no save folder can be written. Subtitles continue."))
         return False
 
     def _open_in(self, folder: Path, at: datetime, offset: float) -> list | None:
