@@ -258,7 +258,8 @@ Windows 10 22H2 or Windows 11, x64.
    off, the window says "PC audio off" or "Mic off" at its top right.
    Select text in any program and press Ctrl+Alt+T to see its translation
    in a popup by the mouse pointer, with or without a session (issue #7,
-   being built: [selection-translation.md](docs/selection-translation.md)).
+   being built: the [URD](docs/selection-translation.md) and the
+   [PRD](docs/selection-translation-prd.md)).
    Text that looks private -- a key, a card number, an ID number, a
    password -- is held back until you choose to hide it, send it or cancel.
    Where a program cannot share its selection (WeChat, Telegram), the popup
