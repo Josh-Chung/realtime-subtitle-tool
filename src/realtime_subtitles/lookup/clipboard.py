@@ -139,6 +139,7 @@ def put(formats, keep_out_of_history: bool, if_number: int | None = None) -> lis
 
 
 def put_text(text: str, keep_out_of_history: bool) -> list[int]:
+    """Empty the clipboard and write text alone, as put() does; the formats that could not be written."""
     return put([(CF_UNICODETEXT, unicode_text(text))], keep_out_of_history)
 
 

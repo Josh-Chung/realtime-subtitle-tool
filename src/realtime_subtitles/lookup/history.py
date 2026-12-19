@@ -17,17 +17,22 @@ HISTORY_SIZE = 100  # URD open point 3
 
 @dataclass(frozen=True)
 class Lookup:
+    """One lookup as the popup showed it."""
+
     time: datetime  # as its translation came
     text: str
     translation: str
 
 
 class LookupHistory:
+    """The last HISTORY_SIZE lookups of this run, newest first; changed() is called after each change."""
+
     def __init__(self, changed: Callable[[], None] = lambda: None, now: Callable[[], datetime] = datetime.now):
         self._lookups: deque[Lookup] = deque(maxlen=HISTORY_SIZE)
         self._changed, self._now = changed, now
 
     def add(self, text: str, translation: str) -> None:
+        """Keep a lookup as the newest; past HISTORY_SIZE, the oldest is forgotten."""
         self._lookups.appendleft(Lookup(self._now(), text, translation))
         self._changed()
 
@@ -36,5 +41,6 @@ class LookupHistory:
         return list(self._lookups)
 
     def clear(self) -> None:
+        """Forget every lookup: the history window's Clear."""
         self._lookups.clear()
         self._changed()

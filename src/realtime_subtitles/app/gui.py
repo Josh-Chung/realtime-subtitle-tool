@@ -142,6 +142,7 @@ class LookupLink:
         self._offer_watch.timeout.connect(self.check_offer)
 
     def look_up(self) -> None:
+        """The hotkey came: note the program in front, to give the keyboard back to, and look up its selection."""
         self._source = self._foreground()
         self._lookups.look_up(self._source)
 
@@ -168,6 +169,7 @@ class LookupLink:
             self._has_keyboard = True
 
     def watching_offer(self) -> bool:
+        """Whether a copy offer waits, watched for Esc, a click outside the popup or another program in front."""
         return self._offer_watch.isActive()
 
     def check_offer(self) -> None:
@@ -188,6 +190,7 @@ class LookupLink:
         return {code for code in (front.VK_LBUTTON, front.VK_RBUTTON, front.VK_ESCAPE) if self._key_down(code)}
 
     def give_back(self) -> None:
+        """Give the keyboard back to the program the lookup came from."""
         self._give_focus(self._source)
 
 

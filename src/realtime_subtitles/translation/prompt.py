@@ -42,6 +42,7 @@ LOOKUP_PROMPT = (
 
 
 def marker_rule() -> str:
+    """The instruction that keeps each hidden part's marker in place in the translation."""
     return f"Keep each marker such as {marker(1)} exactly as it is, where it belongs in the translation."
 
 

@@ -91,6 +91,8 @@ def popup_place(pointer: tuple[int, int], size: tuple[int, int], area: tuple[int
 
 
 class LookupPopup(QFrame):
+    """The popup by the mouse pointer: a lookup's text, its translation, and the choices its state offers."""
+
     chosen = Signal(int, str)  # (the lookup's number, the user's choice)
     switch_asked = Signal()  # paused: the user asked for the switch window (B2)
     quiet_asked = Signal()  # Don't tell me again: a pushed-out history entry is no longer told
@@ -177,6 +179,7 @@ class LookupPopup(QFrame):
         return list(self._buttons.values())
 
     def show_state(self, state: LookupState) -> None:
+        """Show one step of the newest lookup: its text, its translation or "...", its message and its buttons."""
         self._state, self._number, self._translated = state, state.number, state.translation
         self.selected.setText(self._selected_html(state))
         self.selected.setHidden(not state.text)
@@ -291,6 +294,7 @@ class LookupPopup(QFrame):
                                (area.x(), area.y(), area.width(), area.height()), theme.layout()["space_popup_pointer"]))
 
     def keyPressEvent(self, event) -> None:
+        """Esc closes the popup, as Cancel does."""
         if event.key() == Qt.Key.Key_Escape:
             self._dismiss()
         else:

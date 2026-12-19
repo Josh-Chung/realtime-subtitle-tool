@@ -77,6 +77,8 @@ CLIPBOARD_BUSY = "clipboard busy"  # it could not be opened, or a program held i
 
 @dataclass(frozen=True)
 class Copied:
+    """What reading by copying found, and what it left behind."""
+
     outcome: str
     text: str = ""
     history: str = ""  # what became of the copy's history entry (clipboard_history's outcomes); "" if no copy
@@ -84,16 +86,22 @@ class Copied:
     put_back: bool = True  # False: the user's clipboard could not be put back
 
 
-class MOUSEINPUT(Structure):  # WinUser.h: here only so INPUT's union has its real size
+class MOUSEINPUT(Structure):
+    """Windows' MOUSEINPUT (WinUser.h): here only so INPUT's union has its real size."""
+
     _fields_ = [("dx", LONG), ("dy", LONG), ("mouseData", DWORD), ("dwFlags", DWORD), ("time", DWORD),
                 ("dwExtraInfo", c_size_t)]
 
 
-class KEYBDINPUT(Structure):  # WinUser.h
+class KEYBDINPUT(Structure):
+    """Windows' KEYBDINPUT (WinUser.h): one key going down or up."""
+
     _fields_ = [("wVk", WORD), ("wScan", WORD), ("dwFlags", DWORD), ("time", DWORD), ("dwExtraInfo", c_size_t)]
 
 
-class HARDWAREINPUT(Structure):  # WinUser.h
+class HARDWAREINPUT(Structure):
+    """Windows' HARDWAREINPUT (WinUser.h): here only so INPUT's union has its real size."""
+
     _fields_ = [("uMsg", DWORD), ("wParamL", WORD), ("wParamH", WORD)]
 
 
@@ -101,7 +109,9 @@ class _INPUTUNION(Union):
     _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
 
 
-class INPUT(Structure):  # WinUser.h
+class INPUT(Structure):
+    """Windows' INPUT (WinUser.h): one event for SendInput."""
+
     _anonymous_ = ("u",)
     _fields_ = [("type", DWORD), ("u", _INPUTUNION)]
 
@@ -174,6 +184,8 @@ def copy_events():
 
 
 class Keyboard:
+    """The real keyboard: whether a key is held, and the Ctrl+C sent to the program in front."""
+
     def held(self) -> bool:
         """Whether any key is down now."""
         return any(_user32.GetAsyncKeyState(key) < 0 for key in KEYBOARD_KEYS)

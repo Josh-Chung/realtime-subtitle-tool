@@ -75,6 +75,8 @@ class _Entry(QWidget):
 
 
 class LookupHistoryWindow(QWidget):
+    """The lookup history from the tray: this run's lookups, newest first, each with Copy; Clear asks to forget."""
+
     clear_asked = Signal()
 
     def __init__(self, copy: Callable[[str], None] | None = None):

@@ -106,6 +106,7 @@ LOOKUP_INSTRUCTION_TOKENS = 150
 
 
 def lookup_tokens(text: str) -> int:
+    """About how many tokens text is: one per Chinese character, one per four other characters."""
     chinese = len(CHINESE.findall(text))
     return chinese + (len(text) - chinese) // 4
 

@@ -50,6 +50,8 @@ TIMED_OUT = "timed out"
 
 @dataclass(frozen=True)
 class Reading:
+    """What reading the selection found: its outcome, the text, and the program."""
+
     outcome: str
     text: str = ""
     program: str = ""  # the program's file name, such as "Discord.exe"; "" if Windows would not say
@@ -60,7 +62,9 @@ def _unused(name: str):
     return COMMETHOD([], HRESULT, f"_unused_{name}")
 
 
-class IUIAutomationTextRange(IUnknown):  # UIAutomationClient.h
+class IUIAutomationTextRange(IUnknown):
+    """UI Automation's IUIAutomationTextRange (UIAutomationClient.h), up to the last method this module calls."""
+
     _iid_ = GUID("{A543CC6A-F4AE-494B-8239-C814481187A8}")
     _methods_ = [
         *(_unused(name) for name in ("Clone", "Compare", "CompareEndpoints", "ExpandToEnclosingUnit",
@@ -70,7 +74,9 @@ class IUIAutomationTextRange(IUnknown):  # UIAutomationClient.h
     ]
 
 
-class IUIAutomationTextRangeArray(IUnknown):  # UIAutomationClient.h
+class IUIAutomationTextRangeArray(IUnknown):
+    """UI Automation's IUIAutomationTextRangeArray (UIAutomationClient.h), up to the last method this module calls."""
+
     _iid_ = GUID("{CE4AE76A-E717-4C98-81EA-47371D028EB6}")
     _methods_ = [
         COMMETHOD([], HRESULT, "get_Length", (["out"], POINTER(c_int), "length")),
@@ -79,7 +85,9 @@ class IUIAutomationTextRangeArray(IUnknown):  # UIAutomationClient.h
     ]
 
 
-class IUIAutomationTextPattern(IUnknown):  # UIAutomationClient.h
+class IUIAutomationTextPattern(IUnknown):
+    """UI Automation's IUIAutomationTextPattern (UIAutomationClient.h), up to the last method this module calls."""
+
     _iid_ = GUID("{32EBA289-3583-42C9-9C59-3B6D9A1E9B6A}")
     _methods_ = [
         _unused("RangeFromPoint"),
@@ -88,7 +96,9 @@ class IUIAutomationTextPattern(IUnknown):  # UIAutomationClient.h
     ]
 
 
-class IUIAutomationElement(IUnknown):  # UIAutomationClient.h
+class IUIAutomationElement(IUnknown):
+    """UI Automation's IUIAutomationElement (UIAutomationClient.h), up to the last method this module calls."""
+
     _iid_ = GUID("{D22108AA-8AC5-49A5-837B-37BBB3D7591E}")
     _methods_ = [
         *(_unused(name) for name in ("SetFocus", "GetRuntimeId", "FindFirst", "FindAll", "FindFirstBuildCache",
@@ -102,7 +112,9 @@ class IUIAutomationElement(IUnknown):  # UIAutomationClient.h
     ]
 
 
-class IUIAutomationTreeWalker(IUnknown):  # UIAutomationClient.h
+class IUIAutomationTreeWalker(IUnknown):
+    """UI Automation's IUIAutomationTreeWalker (UIAutomationClient.h), up to the last method this module calls."""
+
     _iid_ = GUID("{4042C624-389C-4AFC-A630-9DF854A541FC}")
     _methods_ = [
         COMMETHOD([], HRESULT, "GetParentElement", (["in"], POINTER(IUIAutomationElement), "element"),
@@ -110,7 +122,9 @@ class IUIAutomationTreeWalker(IUnknown):  # UIAutomationClient.h
     ]
 
 
-class IUIAutomation(IUnknown):  # UIAutomationClient.h
+class IUIAutomation(IUnknown):
+    """UI Automation's IUIAutomation (UIAutomationClient.h), up to the last method this module calls."""
+
     _iid_ = GUID("{30CBE57D-D9D0-452A-AB13-7AC5AC4825EE}")
     _methods_ = [
         *(_unused(name) for name in ("CompareElements", "CompareRuntimeIds", "GetRootElement")),

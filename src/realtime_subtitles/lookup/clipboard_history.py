@@ -57,6 +57,7 @@ class WindowsHistory:
         return OK, [(item, item.timestamp) for item in result.items]
 
     def text(self, item, timeout: float) -> str | None:
+        """The entry's text; None if it holds no text or Windows does not give it within timeout."""
         content = item.content
         if not content.contains(StandardDataFormats.text):
             return None
@@ -66,6 +67,7 @@ class WindowsHistory:
         return operation.get_results()
 
     def delete(self, item) -> bool:
+        """Delete this one entry from clipboard history; whether Windows did."""
         return Clipboard.delete_item_from_history(item)
 
     def ids(self, timeout: float = HISTORY_CALL_SECONDS) -> list[str] | None:

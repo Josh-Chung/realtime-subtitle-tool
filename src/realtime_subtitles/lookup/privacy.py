@@ -38,6 +38,8 @@ _MARKER_FOUND = re.compile(r"⟦\s*([0-9]+)\s*⟧")
 
 @dataclass(frozen=True)
 class PrivatePart:
+    """One part that looks private: its kind, and where it starts and ends in the text."""
+
     kind: str
     start: int
     end: int

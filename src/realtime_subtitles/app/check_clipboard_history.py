@@ -28,6 +28,7 @@ HISTORY_LIMIT = 25
 
 
 def now() -> datetime:
+    """The time now, in UTC, as clipboard history's timestamps are."""
     return datetime.now(timezone.utc)
 
 

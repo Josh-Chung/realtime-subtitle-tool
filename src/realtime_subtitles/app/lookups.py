@@ -92,6 +92,8 @@ class CopyNotes:
 
 @dataclass(frozen=True)
 class LookupState:
+    """What the popup shows for one step of a lookup."""
+
     number: int  # which lookup: a choice names it
     kind: str
     text: str = ""  # the selected text
@@ -117,11 +119,13 @@ class _Waiting:
 
 
 def copy_selection(window: int) -> copying.Copied:
+    """Read the selection of window by copying, in the COM apartment clipboard history needs."""
     with com_apartment():  # clipboard history's WinRT calls need one
         return copying.read_by_copying(window)
 
 
 def clipboard_state() -> tuple[bool, bool]:
+    """(clipboard history on, its cloud sync on), as Windows' settings are now."""
     with com_apartment():
         return history_and_sync()
 
@@ -167,6 +171,7 @@ class Lookups:
         self._run(lambda: self._after_reading(number, window))
 
     def choose(self, number: int, choice: str) -> None:
+        """The user's choice for lookup number: hide, send, translate anyway, an answer to the copy offer, or cancel."""
         with self._lock:
             waiting = self._waiting if number == self._number else None
             self._waiting = None if waiting else self._waiting
@@ -187,6 +192,7 @@ class Lookups:
                 self._say(LookupState(number, UNREADABLE))
 
     def close(self) -> None:
+        """Stop the lookup translator and the keep-warm thread; any late answer is dropped."""
         self._closed.set()
         with self._lock:
             self._number += 1  # any late answer is dropped
