@@ -59,8 +59,14 @@ LOOKAHEAD = round(0.005 * RATE)  # the limiter sees a peak 5 ms ahead, and ramps
 RELEASE_SECONDS = 0.1  # after a peak, the level comes back over about this long
 UNITY = 1.0 - 1e-6  # a gain this close to 1 is 1: 16-bit samples cannot show the difference
 FULL_SCALE = 32767
-LOW_DISK = "Audio saving stopped: less than 1 GB is free on the disk. Subtitles continue."
-NO_FOLDER = "The audio can't be saved: no save folder can be written. Subtitles continue."
+
+
+def _low_disk() -> str:
+    return t("Audio saving stopped: less than 1 GB is free on the disk. Subtitles continue.")
+
+
+def _no_folder() -> str:
+    return t("The audio can't be saved: no save folder can be written. Subtitles continue.")
 
 
 class Limiter:
@@ -229,7 +235,7 @@ class AudioFile:
 
     def _write(self, until: int, last: bool = False) -> None:
         if not self._enough_space(self.folder):
-            self._stop(LOW_DISK)
+            self._stop(_low_disk())
             return
         with self._mix_lock:
             mixed = self._mixer.take(until)  # moments; the encoding and the disk come after, outside it
@@ -260,7 +266,7 @@ class AudioFile:
         log_event("saving_moved", AUDIO, error=type(error).__name__)
         moved_at = self._now()
         if lost == self._default:
-            self._stop(NO_FOLDER)
+            self._stop(_no_folder())
             return
         if not self._open([self._default], moved_at):
             return
@@ -270,7 +276,7 @@ class AudioFile:
             self._encode(mixed, last)
         except OSError:
             self._close_file()
-            self._stop(NO_FOLDER)
+            self._stop(_no_folder())
 
     def _open(self, folders: list[Path], at: datetime) -> bool:
         for folder in dict.fromkeys(folders):  # each once, in order
@@ -280,7 +286,7 @@ class AudioFile:
                 if not folder.is_dir():
                     continue
                 if not self._enough_space(folder):
-                    self._stop(LOW_DISK)
+                    self._stop(_low_disk())
                     return False
                 self._file = _create(folder / f"{self._name(folder, at)}.mp3")
             except OSError:
@@ -288,7 +294,7 @@ class AudioFile:
             skip = START_DELAY_SAMPLES + LOOKAHEAD  # the encoder's delay and the limiter's
             self.folder, self._encoder, self._skip, self._fed = folder, _new_encoder(), skip, False
             return True
-        self._stop(NO_FOLDER)
+        self._stop(_no_folder())
         return False
 
     def _enough_space(self, folder: Path) -> bool:
