@@ -22,7 +22,7 @@
 "Don't tell me again" = "不再提醒"
 "This program does not share its selected text. Read it by copying?" = "此程式不提供選取的文字。要透過複製讀取嗎？"
 "The text will be on the clipboard for a moment, where programs that watch the clipboard can see it. Then your clipboard is put back." = "文字會在剪貼簿上停留片刻，監視剪貼簿的程式可以看到它。之後你的剪貼簿會恢復原樣。"
-"The copy is then removed from clipboard history. When the history is full (25 entries), each copy pushes out its oldest unpinned entry: pin entries in Win+V to keep them." = "複製的內容隨後會從剪貼簿歷程記錄中刪除。歷程記錄已滿（25 項）時，每次複製都會擠出最早的未釘選項目：在 Win+V 中釘選項目即可保留。"
+"The copy is then removed from clipboard history. When the history is full (25 entries), a copy may push out its oldest unpinned entry: pin entries in Win+V to keep them." = "複製的內容隨後會從剪貼簿歷程記錄中刪除。歷程記錄已滿（25 項）時，複製可能會擠出最早的未釘選項目：在 Win+V 中釘選項目即可保留。"
 "Clipboard history syncs to your other devices, so the copy may reach them before it is removed." = "剪貼簿歷程記錄會同步到你的其他裝置，因此複製的內容可能在刪除前就已到達這些裝置。"
 "You can change this later in Settings." = "之後可以在設定中變更。"
 "Your oldest unpinned clipboard history entry was pushed out." = "剪貼簿歷程記錄中最早的未釘選項目被擠出了。"

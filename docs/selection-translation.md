@@ -313,7 +313,7 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   copy of each entry, and requirement 7 puts back what the clipboard held.
   Instead, right after reading, the tool asks Windows for the newest
   history items, finds the one holding exactly the copied text, made after
-  the copy began (waiting up to about 1 s for it to appear), and deletes
+  the copy began (waiting up to about 0.5 s for it to appear), and deletes
   that one item (`Clipboard.GetHistoryItemsAsync` and
   `DeleteItemFromHistory`, Microsoft's pages read 2026-12-19). It never
   deletes any other item and never clears the history. Microsoft says only
@@ -332,7 +332,7 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   program's own Ctrl+C included; deleting the copy afterwards cannot bring
   it back. The check now refuses to run on a full history. **Reading by
   copying warns and tells** (Josh, 2026-12-19): the copy offer says that
-  in a full history each copy pushes out the oldest unpinned entry, and
+  in a full history a copy may push out the oldest unpinned entry, and
   that pinning keeps one. After each copy the tool compares the history's
   entry IDs from before the copy with those after its own entry is
   deleted, never reading what an entry holds; when one is gone, the popup
@@ -342,8 +342,12 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   `winrt-Windows.ApplicationModel.DataTransfer`, both MIT, read from the
   installed packages' metadata 2026-12-19), recorded in the third-party
   notices (B5).
-- If Windows refuses, or the item is not found, the popup says the copy
-  stayed in clipboard history. With cloud sync on, the copy may reach the
+- If Windows refuses the delete or fails, the popup says the copy stayed
+  in clipboard history. Not found means Windows kept no copy: the
+  put-back, kept out of history, usually replaces the program's copy
+  before Windows' history service reads it (Josh's first try,
+  2026-12-19: three Telegram copies, none in history, though Telegram's
+  own copies go there; so 0.5 s is enough). With cloud sync on, the copy may reach the
   user's other devices before it is deleted, and the offer says so (cloud
   sync is off on Josh's PC).
 - Whether clipboard history and cloud sync are on is read from Windows

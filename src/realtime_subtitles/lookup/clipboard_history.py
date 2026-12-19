@@ -24,7 +24,9 @@ from winrt.windows.applicationmodel.datatransfer import (Clipboard, ClipboardHis
                                                          StandardDataFormats)
 from winrt.windows.foundation import AsyncStatus
 
-HISTORY_WAIT_SECONDS = 1.0  # the copy's entry may appear a moment after the copy
+# An entry Windows makes shows within 0.35 s (the marker check, 2026-12-19). A copy put back at once is mostly
+# never kept: the put-back replaces it before Windows' history service reads it (Josh's Telegram try, 2026-12-19).
+HISTORY_WAIT_SECONDS = 0.5
 POLL_SECONDS = 0.05
 HISTORY_CALL_SECONDS = 1.0
 

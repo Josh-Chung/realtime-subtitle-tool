@@ -229,7 +229,7 @@ def test_a_copy_that_pushed_out_an_entry_says_so_until_told_not_to(popup):
 
 
 @pytest.mark.parametrize("notes, said", [
-    (CopyNotes(NOT_FOUND), ["stayed in clipboard history"]),
+    (CopyNotes(NOT_FOUND), []),  # Windows kept no copy: the put-back came first (Josh's Telegram try, 2026-12-19)
     (CopyNotes(REFUSED), ["stayed in clipboard history"]),
     (CopyNotes(FAILED, put_back=False), ["stayed in clipboard history", "could not be put back"]),
     (CopyNotes(DELETED), []),

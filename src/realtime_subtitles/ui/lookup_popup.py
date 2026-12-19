@@ -32,7 +32,7 @@ from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_NO, COPY_YES,
                                             TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED, TRANSLATING, UNREADABLE,
                                             CopyNotes, LookupState)
 from realtime_subtitles.infra.wording import t
-from realtime_subtitles.lookup.clipboard_history import DELETED, HISTORY_OFF
+from realtime_subtitles.lookup.clipboard_history import FAILED, REFUSED
 from realtime_subtitles.lookup.privacy import CARD, ID, KEY, PASSWORD
 from realtime_subtitles.ui import theme
 from realtime_subtitles.ui.settings_parts import HAIRLINE, HelpText, measure, settings_font, style_sheet
@@ -212,7 +212,7 @@ class LookupPopup(QFrame):
                    "see it. Then your clipboard is put back.")]
         if state.history_on:  # 25: Windows' limit (Microsoft's "Using the clipboard", read 2026-12-19)
             lines.append(t("The copy is then removed from clipboard history. When the history is full (25 "
-                           "entries), each copy pushes out its oldest unpinned entry: pin entries in Win+V to "
+                           "entries), a copy may push out its oldest unpinned entry: pin entries in Win+V to "
                            "keep them."))
             if state.cloud_sync_on:
                 lines.append(t("Clipboard history syncs to your other devices, so the copy may reach them "
@@ -225,7 +225,7 @@ class LookupPopup(QFrame):
         if notes is None:
             return []
         lines = [t("Your oldest unpinned clipboard history entry was pushed out.")] if notes.pushed_out else []
-        if notes.history not in (DELETED, HISTORY_OFF):
+        if notes.history in (REFUSED, FAILED):  # not found: Windows kept no copy (Josh's Telegram try, 2026-12-19)
             lines.append(t("The copy stayed in clipboard history; you can delete it in Win+V."))
         if not notes.put_back:
             lines.append(t("Your clipboard could not be put back."))

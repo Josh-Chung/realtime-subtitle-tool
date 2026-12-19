@@ -177,7 +177,7 @@ def test_a_copy_holding_no_text_still_puts_the_clipboard_back(copy):
     board = FakeBoard()
     copied, board, keys, delete = copy(board=board, keys=FakeKeys(board, copies=None))
     assert copied.outcome == NOT_TEXT and board.restored == USERS
-    assert copied.history == NOT_FOUND and delete.calls == []  # its entry stays in history, and the popup says so
+    assert copied.history == NOT_FOUND and delete.calls == []  # no text to match its entry by, were there one
 
 
 def test_the_copy_s_history_entry_is_deleted_by_its_text_from_when_the_copy_began(copy):
