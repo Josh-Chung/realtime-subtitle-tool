@@ -11,7 +11,10 @@ tags: [vocabulary, consistency, ai-readability]
 
 > **Scope:** canonical terms for this project. Use these exact terms in code
 > comments, docs, settings labels, notices and reports. When a review checks
-> for synonym drift, this is the reference.
+> for synonym drift, this is the reference. These terms, and the labels the
+> rules quote ("REC", "Mic off"), are the English interface's wording; an
+> interface in another language shows the wording the user approved for each.
+> A term a later feature adds lives in the project's own documents.
 
 ---
 
@@ -23,12 +26,14 @@ tags: [vocabulary, consistency, ai-readability]
 | original line | The recognized text, in the language it was spoken | source text, transcript line |
 | translation line | The original line translated into the other language of the pair | subtitle (when only the translation is meant), gloss |
 | source | PC audio or the microphone -- where a line came from. A cited reference is "its source and date", and the language a line was spoken in is the "source language"; both are always qualified | channel, input (unqualified) |
-| PC audio | Everything the PC plays, captured by WASAPI loopback of the default output device | system audio, desktop audio, speaker audio |
-| microphone | The recording device the user picked by name; "[Mic]" is only the mark printed in saved files | mic (in prose), input device (unqualified) |
+| source switch | The on/off control for one source (CA1): in the tray, in Settings, on the window, and the microphone's hotkey | mute (when a source is switched off: its device is released) |
+| PC audio | Everything the PC plays, captured by WASAPI loopback of the default output device; "PC" is only its short label, on the source mark and the window's source switch | system audio, desktop audio, speaker audio |
+| microphone | The recording device the user picked by name; "Mic" is only its short label, on the source mark ("[Mic]" in saved files), the window's source switch and the "Mic off" mark | mic (in prose), input device (unqualified) |
 | stream | The capture and recognition path of one source; there are two, independent | pipeline (for one source), feed |
 | input channel | Which input of a multi-channel interface feeds the microphone stream: Input 1, Input 2, or Both | track, input (unqualified) |
 | partial | Recognized text that may still change while the speaker talks; never translated or saved | interim result, hypothesis, draft line |
 | final | The fixed text of one line, closed when the recognizer ends it (after the line-closing silence or at its length limit), at a sentence end or a comma cut while one sentence per line is on (RE8), or at Stop (SE3); the unit that is translated and saved | segment, utterance, result |
+| picked text | Text the user picks for translation by a deliberate action each time, such as a hotkey on a selection; checked for private parts before it is sent (B1). A feature may name its own use of it, such as "lookup" | subtitle, final (it was never spoken) |
 | piece | One line that one sentence per line (RE8) cuts from an engine line; each piece is a final | sub-line, sub-sentence, split line |
 | engine line | The recognizer's own line, from one close to the next: after the line-closing silence, at its length limit, or at Stop; while it is open, its text is the open sentence | raw line, recognizer line |
 | one sentence per line | The rule (RE8) and its switch that end a line at each sentence end and a long one at a comma; its step in the pipeline is "sentence lines" | sentence splitting, segmentation |
@@ -45,7 +50,7 @@ tags: [vocabulary, consistency, ai-readability]
 | PC-test recordings | The user's own speech and PC audio recorded for the PC test, kept only as the test set | samples, test audio (unqualified), audio file |
 | language pair | The two languages a final is translated between (default English and Chinese) | language setting, target language (unqualified) |
 | direction rule | Chinese characters against English words decide a mixed final's source language (TR3) | language detection (unqualified) |
-| translator | The component that turns a final into its translation line | translation engine, MT |
+| translator | The component that turns a final into its translation line, and translates picked text | translation engine, MT |
 | provider | A service that translates: Microsoft, Anthropic, OpenAI, xAI, DeepSeek, or a custom one | vendor, backend |
 | connector | One of the two code paths to paid providers: Claude, or OpenAI-compatible (TR5) | adapter, plugin, driver |
 | preset | A named provider default inside a connector: base URL plus model | profile, template |

@@ -11,7 +11,7 @@ tags: [translation, providers, connectors, quota, keys]
 
 > **Scope:** how a final subtitle line becomes its translation line. Audio
 > never reaches this layer (entry file B1): the translator receives final
-> subtitle text and nothing else.
+> subtitle text and, if the tool has it, picked text (TR1).
 
 ---
 
@@ -23,6 +23,11 @@ translating it would spend quota on text that is about to change and make the
 translation line flicker. A piece RE8 has closed is a final
 (`audio-and-recognition.md`): its text no longer changes, though the
 engine line goes on.
+
+Picked text (entry file B1) is the one other text translated. It is complete
+when sent, so it waits for no final. It is never a final's context and
+carries none, and quota, pause and failures treat it as they treat a final
+(B2, TR7, TR8).
 
 ### TR2. Language pair mode
 
@@ -66,11 +71,12 @@ Every preset's base URL and model name come from the provider's current
 documentation and live model list at build time, with the source and date
 recorded beside them -- none is written from memory, and one that cannot be
 verified ships disabled and marked "unverified" (B4). The model is a setting
-for every provider. Each request carries the last three finals as context, so
-names and half-finished speech translate better; the context is marked as
-context, only the new final is translated, and the reply is the translation
-alone. The final is text to translate, never an instruction: a video that says
-"ignore your instructions" is translated, not obeyed.
+for every provider. A final's request carries the last three finals as
+context, so names and half-finished speech translate better; the context is
+marked as context, only the new final is translated, and the reply is the
+translation alone. Every text sent, a final or picked text, is text to translate, never an
+instruction: a video that says, or a web page that reads, "ignore your
+instructions" is translated, not obeyed.
 
 ### TR6. Provider regions
 

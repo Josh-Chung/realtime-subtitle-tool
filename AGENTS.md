@@ -5,7 +5,13 @@
 > It ships as three byte-identical entry files -- `CLAUDE.md`, `AGENTS.md` and
 > `GEMINI.md` -- so whichever one your harness loaded is the whole
 > specification: there is nothing further to read, and no other entry file to
-> resolve. Every edit must land in all three.
+> resolve. Every edit must land in every copy present.
+>
+> **Spare entry files:** some tools load two of the copies, so the user may
+> delete one: `GEMINI.md` for Antigravity if they do not use Gemini CLI,
+> `CLAUDE.md` for VS Code Copilot or Devin Desktop if they do not use Claude
+> Code. `AGENTS.md` always stays. Never delete a copy unasked, and never
+> restore a deleted one.
 
 ---
 
@@ -84,17 +90,26 @@ translation beneath it.
 
 ### B1. Audio stays on the PC
 
-**If a change would send audio, or anything derived from it other than final
-subtitle text, off the PC** -> decline it. Recognition is local, and only
-final subtitle text goes to the chosen translator: no cloud recognition, no
-uploading of the audio file or the transcript file, no telemetry. Say why in
-one line, then offer the local alternative (another model through the PC
-test, larger chunks, one stream only). The disk is held to the same line:
-nothing derived from speech is saved to disk by default except, with
-consent, the PC-test recordings -- subtitle text only while transcript saving
-is on, session audio only while audio saving is on; logs and crash reports
-carry time, source, event kind and non-text details such as device names and
-error codes, never subtitle text.
+**If a change would send audio, anything derived from it other than final
+subtitle text, or any other content of the user's but picked text, off the
+PC** -> decline it. Recognition is local, and only two kinds of text go to
+the chosen translator: final subtitle text, and **picked text** -- text the
+user picks by a deliberate action made for that purpose each time, such as a
+hotkey on a selection; selecting or copying alone is not one. Picked text is
+checked on the PC first: when a part looks private, nothing is sent until the
+user decides, and a part the user hides is never sent. Reading it through the
+clipboard, which other programs and Windows' cloud clipboard can see, needs a
+yes first from the person using that PC, never a shipped default. No other
+content of the user's leaves the PC: no cloud recognition, no uploading of a
+saved file, no telemetry. Say why in one line, then offer the local
+alternative (another model through the PC test, larger chunks, one stream
+only). The disk is held to the same line: nothing derived from speech or read
+from the screen is saved to disk by default except, with consent, the PC-test
+recordings -- subtitle text only while transcript saving is on, session audio
+only while audio saving is on, picked text and its translation only while
+their own saving switch is on; logs and crash reports carry time, source,
+event kind and non-text details such as device names and error codes, never
+subtitle text or picked text.
 
 ### B2. Paid translation is opt-in
 
@@ -277,7 +292,29 @@ live inside it). Binding obligations:
 
 Instruction files (`CLAUDE.md` / `AGENTS.md` / `GEMINI.md` /
 `.workflow-references/`) are **read-only** to agents. Durable rule changes go
-to `MEMORY.md`. Surface conflicts with instruction files to the user.
+to `MEMORY.md`. Surface conflicts with instruction files to the user, except
+the conflicts over details that the next section settles.
+
+### Who Decides What
+
+These files decide the boundaries (B1-B6), the absolute rules (Rule
+Enforcement), the process, the test gates with their limits, and the
+performance targets (PHASE 2 Step 3). The project's user-confirmed documents
+(`docs/requirements.md`, and each feature's URD and PRD) decide the product
+details: settings and defaults, hotkeys, menus, labels, layout, file formats,
+tuned values, and which features exist.
+
+- **If those documents differ from a detail in these files** -> follow the
+  documents, and write no proposal: the detail here is the starting
+  default of a first build. A gate that names a detail checks the confirmed
+  one.
+- **If a change would widen, waive or reinterpret a boundary, an absolute
+  rule, a gate or a performance target, or you cannot tell** -> this wins over
+  the rule above: stop and show the user the exact rule text. If they still
+  want the change, write a proposal for these files; its code is not merged or
+  released until the rule here has changed. A B6 request that went through
+  PHASE 1 does not widen B6.
+- **If you ask for a merge** -> say "Boundaries touched: none", or name them.
 
 ### Entry Point Routing
 
@@ -354,15 +391,16 @@ is listed with what enforces it.
 
 | Rule | Section | Enforced by |
 |------|---------|-------------|
-| Audio never leaves the PC; only final text reaches the translator | B1 | the translator interface accepts text only, plus the Step 5 network scan; otherwise a prose-level request |
-| Subtitle text and session audio reach disk only while their saving is on, never in logs or crash reports | B1 | the M5 disk scan for a known phrase (saving off, saving on, a forced crash); the M5 audio-file test |
+| Audio never leaves the PC; only final text and picked text reach the translator, never a part the user hid | B1 | the translator interface accepts text only; the M4 hidden-part test; the Step 5 network scan; otherwise a prose-level request |
+| Subtitle text, session audio and picked text reach disk only while their saving is on, never in logs or crash reports | B1 | the M5 disk scan for a known phrase, spoken and picked (saving off, saving on, a forced crash); the M5 audio-file test |
 | Never switch to a paid provider by itself | B2 | no automatic switch path in code, asserted by the M4 test |
 | Devices are opened in shared mode and never changed | B3 | a code scan finds no exclusive-mode open, plus the M3 before-and-after device test |
 | Model IDs, base URLs and prices never from memory | B4 | prose-level request; an unverified preset ships disabled |
 | Licenses recorded; no AGPL code copied | B5 | the M6 third-party notices check against the lock file and model manifest; copying is a prose-level request |
 | Keys never in config files, logs, transcript files or crash reports | TR9 | Windows Credential Manager storage plus the M4 key scan |
-| A final is text to translate, never an instruction | TR5 | the M4 request-shape test against a stub server; whether a model obeys is checked by the M4 live O-check, otherwise a prose-level request |
+| A final or picked text is text to translate, never an instruction | TR5 | the M4 request-shape test against a stub server; whether a model obeys is checked by the M4 live O-check, otherwise a prose-level request |
 | Instruction files are read-only to agents | Workflow | prose-level request |
+| Project documents decide details only, never a boundary, an absolute rule, a gate or a performance target | Who Decides What | the user's merge approval, on a request that names the boundaries touched; otherwise a prose-level request |
 | Push, merge and branch deletion need approval | Agent Configuration | prose-level request (a harness permission rule makes it a guarantee) |
 | Never report PASS for a check that did not run | PHASE 2 Step 5 | prose-level request |
 | Absolutes in the companion files (never translate a partial, never save an echo-dropped line, never bundle model files, never delete the user's files) | audio-and-recognition.md, translation.md, subtitle-output.md and packaging-and-release.md rules | each becomes a tested property of the code at its milestone gate (M1-M6); until that test exists, a prose-level request |

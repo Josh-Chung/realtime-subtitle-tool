@@ -224,8 +224,11 @@ gap between pairs). Reach for distance before borders and dividers.
 
 ### H3 -- One alignment axis per block
 
-One block gets **one** axis: centered subtitles stay centered, settings rows
-stay left-aligned. Every edge sits on the T2 spacing set.
+One block gets **one** axis. Every subtitle line -- original, translation and
+partial, of both sources -- starts on one left edge, after the source marks'
+column while the marks show, so a growing partial never shifts its earlier
+words sideways; settings rows stay left-aligned. Every edge sits on the T2
+spacing set.
 
 ### H4 -- Fix a small type scale
 
@@ -295,8 +298,9 @@ livelier look -- ask first.
   white, the worse of the two. Every built-in theme meets this, proved by a
   test; a user color below it draws a warning and is still allowed (DI2).
 - **Status is never carried by color alone:** the source mark, the saving
-  mark, the red recording dot (labeled "REC"), "falling behind", "not
-  translated" and "stopped" each carry an icon or a text label as well (H5).
+  mark, the red recording dot (labeled "REC"), the mark for a source switched
+  off, "falling behind", "not translated" and "stopped" each carry an icon or
+  a text label as well (H5).
 - **Chinese and English in one line:** the font token names a family with CJK
   coverage, or a fallback list whose first CJK-capable face renders Chinese;
   a test renders the mixed example from `translation.md` TR3 with no missing

@@ -24,8 +24,15 @@ tags: [audio, capture, sessions, recognition, pc-test]
 recognizer: PC audio through WASAPI loopback of the default output device, and
 the microphone the user picked by name (default: Windows' default recording
 device). Remember the choice by device name, not by index -- indexes change
-when a device is plugged in. Either stream can be switched off from the tray,
-and one stream failing never stops the other.
+when a device is plugged in. One stream failing never stops the other.
+
+Each source has a source switch: in the tray, in Settings, on the window
+(`subtitle-output.md` DI1) and, for the microphone, on a hotkey (DI4). All of
+them act on one remembered setting. Switched off during a session, a source
+stops listening: its device is released at once, and its open sentence is
+still closed as a final (RE1 counts the gap as silence). Switched on, it joins
+the session at once. While no session runs, the switch sets the source for
+the next Start.
 
 ### CA2. Audio interfaces and the input channel
 

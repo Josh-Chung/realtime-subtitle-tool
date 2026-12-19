@@ -218,8 +218,11 @@ then the Claude connector and the OpenAI-compatible connector with its
 presets (TR5).
 **Gate:**
 - the direction rule on fixed strings, including the TR3 example;
-- only finals reach the translator (event-log assertion with a stub
-  provider);
+- of the recognizer's events, only finals reach the translator (event-log
+  assertion with a stub provider);
+- picked text, if the tool has it: text with a part that looks private sends
+  no request until the user decides; a part the user hid never reaches the
+  stub; no final carries picked text as context;
 - quota: the counter matches the characters sent; at the limit (a stub that
   returns 403) translation pauses, original subtitles continue, and new
   finals are marked not translated without a request;
@@ -227,7 +230,8 @@ presets (TR5).
   unaffected;
 - connectors: each one, against a local stub server, sends the final with its
   three-final context and returns the stub's translation; the stub sees the
-  final as delimited text to translate, never inside the instruction text;
+  final, or picked text, as delimited text to translate, never inside the
+  instruction text;
   switching provider takes effect without a restart;
 - key scan: no key text in config files, logs, transcript files or crash
   reports;
@@ -256,10 +260,21 @@ its direction rule.
 - no text on disk: a session that recognizes a known test phrase leaves it
   in no file under the app's folders (logs, crash reports, settings, temp) --
   with transcript saving off; with it on, outside the save folder; and after a
-  crash forced mid-session;
+  crash forced mid-session; picked text holding a known phrase passes the same
+  scan with its own saving switch off, on, and after a forced crash;
+- picked text, if the tool has it: on a fresh install, nothing is copied to
+  read it before the user's yes;
 - one sentence per line: the tray and Settings show the same one sentence
   per line state, and a flip in either takes effect at the end of the
   engine line in progress;
+- source switches: after a flip from the window, the tray, Settings or the
+  microphone hotkey, the first three show the same state, and on and off
+  differ in a greyscale copy; switched off mid-session, the device is
+  released and the open sentence still becomes a final; the hotkey works
+  with the window locked and with it hidden; "PC audio off" or "Mic off"
+  shows only while a session runs with that source off;
+- alignment: original, translation and partial lines of both sources start on
+  one left edge, and a growing partial leaves its first word where it was;
 - saving marks: switching audio saving on mid-session shows no REC dot and
   shows "applies from the next session"; the next Start shows REC; switching
   it off mid-session removes REC at once;
@@ -422,8 +437,9 @@ the model manifest; uninstalling leaves the save folder.
   reproduction steps the user runs to settle it.
 - **Action 3 (Reporting):** write a Product Testing Report to
   `docs/test_report.md`: every check with its rung, quoted literals for
-  O-checks, the judge of every J-check, and the BLOCKED list with its
-  reproduction steps.
+  O-checks, the judge of every J-check, the BLOCKED list with its
+  reproduction steps, and the boundaries (B1-B6) the change touched, or
+  "none".
 - **Action 4 (Fix & Verify):** switch back to Technical Co-Founder, fix,
   update the living documents, and repeat until every check passes.
   **Loop cap:** if the same check still fails after 3 fix-and-retest

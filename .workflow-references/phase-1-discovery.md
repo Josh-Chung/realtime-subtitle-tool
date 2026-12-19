@@ -9,10 +9,11 @@ tags: [workflow, phase-1, discovery, settings]
 
 # PHASE 1 - Discovery & Definition (Product Manager Mode)
 
-> **Scope:** what must be agreed before any code is written. The product
-> itself is fixed by this workflow (entry file, "Product"); what varies per
-> user is the Settings Contract, and what varies per feature is the URD and
-> PRD.
+> **Scope:** what must be agreed before any code is written. This workflow
+> fixes the boundaries, the process and the gates; its product details are
+> where a first build starts. What the user confirms -- the Settings Contract,
+> and a URD and PRD per feature -- decides the details from then on (entry
+> file, "Who Decides What").
 
 ---
 
@@ -55,7 +56,9 @@ confirmed before any code:
    its line, often at its length limit (RE8).
 4. **On Yes:** save the non-secret defaults to `config/defaults.toml`, write
    `docs/requirements.md` (the product statement plus the contract), record
-   the decision in `MEMORY.md` Decision Memory, and enter PHASE 2.
+   the decision in `MEMORY.md` Decision Memory, and enter PHASE 2. From then
+   on `docs/requirements.md` is the contract: a confirmed change or a new row
+   goes there, and the table below is only where a first build starts.
 
 | Setting | Default | Rule |
 |---------|---------|------|
@@ -71,7 +74,7 @@ confirmed before any code:
 | Line-closing silence | The chosen model's default silence after speech, read from its runtime's settings when the PC test picks the model (RE4); the app then sets that number explicitly, so a library update cannot change it | CA4, RE4, phase-2-execution.md Step 3 |
 | One sentence per line | On: a line ends at each sentence end, a comma past 30 cuts at once, and a sentence wider than 40 with no such comma is cut at its last comma that fits; switched in Settings and the tray, at the end of the engine line in progress; better off for music | audio-and-recognition.md RE8 |
 | Window | Dark glass theme, bottom center of the main screen, three line pairs, unlocked | subtitle-output.md DI1-DI3 |
-| Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
+| Hotkeys | Ctrl+Alt+S start/stop session; Ctrl+Alt+H show/hide the window; Ctrl+Alt+M microphone on/off -- checked at registration, and a combination Windows refuses is reported for the user to replace | DI4 |
 | Transcript saving | Off; when on, plain text on and SRT off | TF1, TF2 |
 | Audio saving | Off; when on, one mixed MP3 per session | AF1, AF2 |
 | Save folder | `Documents\Realtime Subtitles\` | SF1 |
@@ -86,7 +89,9 @@ Keys never go in this table, in `config/defaults.toml` or in
 
 1. **Input Analysis.** Identify what is stated, implied and missing. Check the
    request against the entry file's Product Boundaries (B1-B6) first: a
-   request that crosses B1-B5 is declined with its fallback, not designed.
+   request that crosses B1-B5 is declined with its fallback, not designed,
+   unless the user asks to change the boundary itself (entry file, "Who
+   Decides What").
    A B6 request is designed here, as its own feature iteration.
 
 2. **Iterative Interrogation.** Ask **one** clarifying question at a time.
@@ -106,7 +111,8 @@ Keys never go in this table, in `config/defaults.toml` or in
 
 4. **Path Selection.** **Path A (build):** write a **Product Requirements
    Document (PRD)** -- features, affected milestones and rules, the PC-test
-   impact (does the change touch recognition speed or accuracy?), and the
+   impact (does the change touch recognition speed or accuracy?), the
+   boundaries (B1-B6) it touches, the checks it adds to each gate, and the
    fixtures its tests will start from. **Path B (consultation only):** write
    a **Solution Document**.
 

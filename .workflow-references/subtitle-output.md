@@ -21,11 +21,12 @@ tags: [display, window, themes, transcript, srt, audio-file, save-folder]
 
 **If building the subtitle window** -> frameless, always on top. Unlocked, it
 is moved by dragging, resized from its edges, and shows its Start and Stop
-buttons; locked, it is click-through -- mouse clicks pass to the program
-beneath. Position and size are remembered per monitor setup, with display
-scaling handled. A saved position on no connected screen (a monitor was
-unplugged) moves back onto the main screen; "Reset position" puts the window
-at the bottom center of the main screen.
+buttons and a source switch for each source, PC and Mic (CA1); locked, it is
+click-through -- mouse clicks pass to the program beneath. Position and size
+are remembered per monitor setup, with display scaling handled. A saved
+position on no connected screen (a monitor was unplugged) moves back onto the
+main screen; "Reset position" puts the window at the bottom center of the
+main screen.
 
 ### DI2. Themes
 
@@ -46,18 +47,23 @@ translation line beneath it, smaller and in a quieter tone. The newest pair is
 at the bottom and older pairs scroll up; three pairs are visible by default.
 The live partial line is lighter until it becomes final. A translation not yet
 back shows "...". A source mark tells microphone lines from PC lines (on by
-default, can be hidden). Status marks -- saving (TF1), recording (AF1),
-falling behind (RE7), stopped (SE3), not translated (TR8) -- each carry an
-icon and a text label, never color alone.
+default, can be hidden). Status marks -- saving (TF1), recording (AF1), a
+source switched off (CA1), falling behind (RE7), stopped (SE3), not translated
+(TR8) -- each carry an icon and a text label, never color alone. The mark for
+a source switched off ("PC audio off", "Mic off") shows while a session runs
+with that source off, whether the window is locked or not. It is the user's
+choice, not a fault, so it never looks like stopped or a device problem.
 
 ### DI4. Tray menu and hotkeys
 
 **If building the tray menu** -> it offers start/stop session, start/stop
 each source, lock/unlock, reset position, transcript and audio saving on/off,
-one sentence per line on/off, Open save folder, settings, Test my PC, and quit. There are two global
-hotkeys, both configurable: show/hide the window, and start/stop session. A
-combination Windows refuses to register is reported, and the user picks
-another.
+one sentence per line on/off, Open save folder, settings, Test my PC, and quit. There are three global
+hotkeys, all configurable: show/hide the window, start/stop session, and
+microphone on/off. The last is the microphone's source switch (CA1) for
+when the window's buttons cannot be reached, so it works while the window is
+locked or hidden. A combination Windows refuses to register is reported, and
+the user picks another.
 
 ---
 
