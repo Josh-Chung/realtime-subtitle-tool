@@ -4,7 +4,6 @@ from datetime import datetime
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
 from realtime_subtitles.lookup.history import Lookup
@@ -114,7 +113,7 @@ def test_lookups_that_arrive_while_it_is_open_make_it_grow_to_show_them(window, 
 def test_it_never_grows_past_the_screen_and_scrolls_instead(window, qapp):
     window.open([lookup(second % 60, LONG, LONG) for second in range(100)])
     qapp.processEvents()
-    assert QGuiApplication.primaryScreen().availableGeometry().contains(window.frameGeometry())
+    assert window.screen().availableGeometry().contains(window.frameGeometry())  # the screen it is on, of any
     assert not all_in_view(window, qapp)
 
 
