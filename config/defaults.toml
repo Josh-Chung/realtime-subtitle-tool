@@ -98,6 +98,13 @@ show_hide_window = "Ctrl+Alt+H"
 toggle_microphone = "Ctrl+Alt+M"  # issue #1: works while the window is locked or hidden
 lookup = "Ctrl+Alt+T"  # issue #7: translates the text selected in any program; needs no session
 
+[lookups]
+# issue #7 (docs/selection-translation.md F1, F7). copy_to_read: when a program cannot share its selection,
+# read it by copying -- ask (once, default No), yes or no. tell_pushed_out: the popup says when a copy
+# pushed the oldest entry out of a full clipboard history.
+copy_to_read = "ask"
+tell_pushed_out = true
+
 [transcript]
 # TF1-TF2: off by default; when on, plain text on and SRT off
 enabled = false

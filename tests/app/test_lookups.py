@@ -7,17 +7,21 @@ import time
 import pytest
 
 from realtime_subtitles.app import lookups
-from realtime_subtitles.app.lookups import (CANCEL, HIDE, NO_TRANSLATOR, NOT_TRANSLATED, NOTHING_SELECTED, PAUSED,
-                                            PRIVATE, READING, SEND, TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED,
-                                            TRANSLATING, UNREADABLE, Lookups)
+from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_NO, COPY_YES, COPYING, HIDE, NO_TRANSLATOR,
+                                            NOT_TRANSLATED, NOTHING_SELECTED, PAUSED, PRIVATE, READING, SEND,
+                                            TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED, TRANSLATING, UNREADABLE,
+                                            Lookups)
 from realtime_subtitles.infra.settings import load_defaults
-from realtime_subtitles.lookup import selection
+from realtime_subtitles.lookup import copying, selection
+from realtime_subtitles.lookup.clipboard_history import DELETED, NOT_FOUND
+from realtime_subtitles.lookup.copying import Copied
 from realtime_subtitles.lookup.selection import Reading
 from realtime_subtitles.translation.provider import ProviderReply, Refused
 from realtime_subtitles.translation.quota import Usage
 from tests.translation.test_translator import StubProvider, log_lines  # noqa: F401 (a fixture)
 
 CARD = "4111 1111 1111 1111"
+WINDOW = 0x1234  # the program in front as the lookup began
 
 
 @pytest.fixture
@@ -26,7 +30,8 @@ def make_lookups():
     made = []
 
     def make(*selected, provider=None, problem="", usage=None, chinese=False, settings=None, keys=None,
-             warm_for=lookups.WARM_SECONDS, warm_gap=lookups.WARM_GAP_SECONDS):
+             warm_for=lookups.WARM_SECONDS, warm_gap=lookups.WARM_GAP_SECONDS, copier=None, may_copy=True,
+             clipboard=(True, False), remembered=None):
         shown, asked = queue.Queue(), []
         keys = keys if keys is not None else {}
         provider = provider or StubProvider()
@@ -37,7 +42,10 @@ def make_lookups():
                        provider_for=lambda translator: asked.append(dict(translator)) or
                        ((None, problem) if problem else (provider, "")),
                        key_of=lambda provider: keys.get(provider), run=lambda work: work(),
-                       warm_for=warm_for, warm_gap=warm_gap)
+                       warm_for=warm_for, warm_gap=warm_gap,
+                       copy_selection=copier or (lambda window: pytest.fail("nothing may be copied here")),
+                       may_copy=lambda window: may_copy, clipboard_state=lambda: clipboard,
+                       remember=lambda *choice: remembered.append(choice) if remembered is not None else None)
         made.append(flow)
         return flow, shown, provider, asked
 
@@ -81,9 +89,9 @@ def test_nothing_selected_says_so_and_sends_nothing(make_lookups):
 
 @pytest.mark.parametrize("outcome", [selection.NO_TEXT_PATTERN, selection.FAILED, selection.TIMED_OUT])
 def test_a_selection_that_could_not_be_read_says_so_and_sends_nothing(make_lookups, outcome):
-    flow, shown, provider, _ = make_lookups(Reading(outcome, "", "Weixin.exe"))
+    flow, shown, provider, _ = make_lookups(Reading(outcome, "", "Weixin.exe"), settings=copy_to_read("no"))
 
-    flow.look_up()
+    flow.look_up(WINDOW)
 
     assert shown_until(shown, UNREADABLE)[-1].kind == UNREADABLE
     assert sent(provider) == []
@@ -338,3 +346,134 @@ def test_closing_the_flow_stops_its_warm_ups(make_lookups):
     count = len(provider.warmed)
     time.sleep(0.3)
     assert count >= 2 and len(provider.warmed) == count
+
+
+# --- reading by copying (F1) ---------------------------------------------------------------------------------
+
+UNREADABLE_READING = Reading(selection.NO_TEXT_PATTERN, "", "Weixin.exe")
+
+
+def copy_to_read(choice: str, tell_pushed_out: bool = True) -> dict:
+    settings = copy.deepcopy(load_defaults())
+    settings["lookups"].update(copy_to_read=choice, tell_pushed_out=tell_pushed_out)
+    return settings
+
+
+class Copier:
+    """Reading by copying: hands out copied, one per call, and notes each window it was asked to copy from."""
+
+    def __init__(self, *copied):
+        self.copied, self.windows = list(copied), []
+
+    def __call__(self, window):
+        self.windows.append(window)
+        return self.copied.pop(0)
+
+
+def test_copying_is_offered_once_and_nothing_is_copied_until_the_user_answers(make_lookups):
+    copier = Copier()
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, clipboard=(True, False))
+
+    flow.look_up(WINDOW)
+
+    offer = shown_until(shown, ASK_COPY)[-1]
+    assert (offer.history_on, offer.cloud_sync_on) == (True, False)  # the offer's words follow Windows' settings
+    time.sleep(0.2)
+    assert copier.windows == [] and sent(provider) == []
+
+
+def test_yes_to_the_offer_is_remembered_and_the_selection_copied_and_translated(make_lookups):
+    copier, remembered = Copier(Copied(copying.COPIED, "copied text", DELETED)), []
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, remembered=remembered)
+    flow.look_up(WINDOW)
+    offer = shown_until(shown, ASK_COPY)[-1]
+
+    flow.choose(offer.number, COPY_YES)
+
+    states = shown_until(shown, TRANSLATED)
+    assert [s.kind for s in states] == [COPYING, TRANSLATING, TRANSLATED]
+    assert states[-1].text == "copied text" and sent(provider) == ["copied text"]
+    assert copier.windows == [WINDOW] and remembered == [("lookups", "copy_to_read", "yes")]
+
+
+def test_no_to_the_offer_is_remembered_and_nothing_is_copied(make_lookups):
+    remembered = []
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, remembered=remembered)
+    flow.look_up(WINDOW)
+
+    flow.choose(shown_until(shown, ASK_COPY)[-1].number, COPY_NO)
+
+    assert shown_until(shown, UNREADABLE)[-1].kind == UNREADABLE
+    assert remembered == [("lookups", "copy_to_read", "no")] and sent(provider) == []
+
+
+def test_an_offer_closed_unanswered_remembers_nothing_and_copies_nothing(make_lookups):
+    remembered = []
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, remembered=remembered)
+    flow.look_up(WINDOW)
+
+    flow.choose(shown_until(shown, ASK_COPY)[-1].number, CANCEL)
+
+    time.sleep(0.2)
+    assert remembered == [] and shown.empty()
+
+
+def test_with_copying_allowed_an_unreadable_selection_is_copied_without_asking(make_lookups):
+    copier = Copier(Copied(copying.COPIED, "copied text", DELETED))
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, settings=copy_to_read("yes"))
+
+    flow.look_up(WINDOW)
+
+    assert [s.kind for s in shown_until(shown, TRANSLATED)] == [READING, TRANSLATING, TRANSLATED]
+    assert copier.windows == [WINDOW]
+
+
+def test_a_program_that_must_never_copy_is_never_offered_copying(make_lookups):
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, may_copy=False)
+    flow.look_up(WINDOW)
+    assert [s.kind for s in shown_until(shown, UNREADABLE)] == [READING, UNREADABLE]
+
+
+def test_copied_text_goes_through_the_privacy_check_like_any_selection(make_lookups):
+    copier = Copier(Copied(copying.COPIED, f"card {CARD}", DELETED))
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, settings=copy_to_read("yes"))
+    flow.look_up(WINDOW)
+    shown_until(shown, PRIVATE)
+    time.sleep(0.2)
+    assert sent(provider) == []
+
+
+@pytest.mark.parametrize("tell, told", [(True, True), (False, False)])
+def test_a_copy_that_pushed_out_an_entry_is_told_on_each_state_of_its_lookup_unless_turned_off(make_lookups, tell,
+                                                                                               told):
+    copier = Copier(Copied(copying.COPIED, "copied text", DELETED, pushed_out=True))
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, "read through UI Automation", copier=copier,
+                                            settings=copy_to_read("yes", tell_pushed_out=tell))
+    flow.look_up(WINDOW)
+    states = shown_until(shown, TRANSLATED)[1:]  # after READING
+
+    assert [s.copy.pushed_out for s in states] == [told, told]
+    flow.look_up(WINDOW)
+    assert all(s.copy is None for s in shown_until(shown, TRANSLATED))  # the next lookup did not copy
+
+
+def test_a_copy_that_could_not_be_read_says_so_with_what_became_of_the_clipboard(make_lookups):
+    copier = Copier(Copied(copying.NOT_TEXT, history=NOT_FOUND, put_back=False))
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, settings=copy_to_read("yes"))
+    flow.look_up(WINDOW)
+
+    unreadable = shown_until(shown, UNREADABLE)[-1]
+    assert (unreadable.copy.history, unreadable.copy.put_back) == (NOT_FOUND, False)
+
+
+def test_a_copy_is_logged_with_its_outcome_and_never_its_text(make_lookups, log_lines):
+    copier = Copier(Copied(copying.COPIED, "copied text", DELETED, pushed_out=True))
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, settings=copy_to_read("yes"))
+    flow.look_up(WINDOW)
+    shown_until(shown, TRANSLATED)
+
+    lines = log_lines()
+    copied = [line for line in lines if "lookup_copied" in line]
+    assert len(copied) == 1 and 'outcome="copied"' in copied[0] and 'history="deleted"' in copied[0]
+    assert "pushed_out=1" in copied[0] and "ms=" in copied[0]
+    assert not any("copied text" in line for line in lines)

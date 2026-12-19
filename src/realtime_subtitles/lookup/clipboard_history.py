@@ -9,8 +9,8 @@ never clears the history. Entries older than the copy are never even read:
 the user's own history stays unread (B1).
 
 Through Python's WinRT bindings (MIT): Clipboard.IsHistoryEnabled,
-GetHistoryItemsAsync and DeleteItemFromHistory (Microsoft's pages, read
-2026-12-19). Microsoft says the calling app must be "in focus"; whether a
+IsRoamingEnabled (cloud sync), GetHistoryItemsAsync and
+DeleteItemFromHistory (Microsoft's pages, read 2026-12-19). Microsoft says the calling app must be "in focus"; whether a
 background desktop process may delete is what --check-clipboard-history
 answers on a real PC. Calls run on the caller's thread, which must be in a
 COM apartment (the lookup worker's multithreaded one), each waiting at most
@@ -70,6 +70,14 @@ class WindowsHistory:
         """Every entry's id, newest first; None when the history cannot be listed. No entry is read."""
         outcome, items = self.items(timeout)
         return [item.id for item, _ in items] if outcome == OK else None
+
+
+def history_and_sync() -> tuple[bool, bool]:
+    """(clipboard history on, cloud sync on), for the copy offer's words; both True when Windows will not say."""
+    try:
+        return Clipboard.is_history_enabled(), Clipboard.is_roaming_enabled()
+    except OSError:
+        return True, True
 
 
 def delete_copy(text: str, since: datetime, history=None, wait: float = HISTORY_WAIT_SECONDS,

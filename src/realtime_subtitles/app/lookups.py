@@ -1,7 +1,11 @@
 """Selection translation's flow (#7): from the hotkey to what the popup shows.
 
 A lookup reads the selection (lookup/selection.py) off the GUI thread,
-checks it for private parts (lookup/privacy.py) and its length, then sends
+or, where a program cannot share it, copies it (lookup/copying.py) as the
+user allowed: asked once, default No, and never in a program that must not
+copy. A copy's notes (its clipboard history entry kept, an entry pushed
+out, the clipboard not put back) go with every later state of its lookup.
+It then checks the text for private parts (lookup/privacy.py) and its length, then sends
 it to the lookup translator. Each step's result is a LookupState handed to
 `show`, from whichever thread reached it; the Qt adapter carries it to the
 popup on the GUI thread. A private part or an over-long text stops the
@@ -31,12 +35,14 @@ import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 from realtime_subtitles.app.translate import provider_for as settings_provider
+from realtime_subtitles.audio.core_audio import com_apartment
 from realtime_subtitles.infra.log import log_event
-from realtime_subtitles.lookup import selection
+from realtime_subtitles.lookup import copying, selection
+from realtime_subtitles.lookup.clipboard_history import history_and_sync
 from realtime_subtitles.lookup.privacy import PrivatePart, find_private, hide, put_back
 from realtime_subtitles.translation.direction import lookup_direction
 from realtime_subtitles.translation.keys import load_key
@@ -52,6 +58,8 @@ WARM_TIMEOUT_SECONDS = 5.0
 
 # what the popup shows
 READING = "reading"
+ASK_COPY = "ask copy"  # the offer to read by copying, asked once in total: COPY_YES or COPY_NO, default No
+COPYING = "copying"  # after the user's yes: reading by copying
 NOTHING_SELECTED = "nothing selected"
 UNREADABLE = "unreadable"
 PRIVATE = "private"  # asks: HIDE, SEND or CANCEL
@@ -64,6 +72,16 @@ NO_TRANSLATOR = "no translator"  # no key, say: message says why
 
 # the user's choices
 HIDE, SEND, CANCEL, TRANSLATE_ANYWAY = "hide", "send", "cancel", "translate anyway"
+COPY_YES, COPY_NO = "copy yes", "copy no"
+
+
+@dataclass(frozen=True)
+class CopyNotes:
+    """What reading by copying left behind, for the popup to tell."""
+
+    history: str  # what became of the copy's clipboard history entry (clipboard_history's outcomes)
+    pushed_out: bool = False  # it pushed the oldest entry out of a full history, and the user wants to know
+    put_back: bool = True  # False: the user's clipboard could not be put back
 
 
 @dataclass(frozen=True)
@@ -77,15 +95,29 @@ class LookupState:
     message: str = ""  # NO_TRANSLATOR: why
     paid: bool = False  # TOO_LONG: the translator is a paid one
     cost: float | None = None  # TOO_LONG: estimated dollars, None when free or no price is known
+    history_on: bool = False  # ASK_COPY: Windows' clipboard history is on
+    cloud_sync_on: bool = False  # ASK_COPY: clipboard history syncs to the user's other devices
+    copy: CopyNotes | None = None  # this lookup read by copying
 
 
 @dataclass(frozen=True)
 class _Waiting:
-    kind: str  # PRIVATE or TOO_LONG
+    kind: str  # PRIVATE, TOO_LONG or ASK_COPY
     text: str
     sent: str = ""  # TOO_LONG: what would be sent
     originals: tuple[str, ...] = ()
     private: tuple[PrivatePart, ...] = ()
+    window: int = 0  # ASK_COPY: the program in front as the lookup began
+
+
+def copy_selection(window: int) -> copying.Copied:
+    with com_apartment():  # clipboard history's WinRT calls need one
+        return copying.read_by_copying(window)
+
+
+def clipboard_state() -> tuple[bool, bool]:
+    with com_apartment():
+        return history_and_sync()
 
 
 class Lookups:
@@ -94,14 +126,21 @@ class Lookups:
     def __init__(self, settings: dict, show: Callable[[LookupState], None], usage, notify: Callable = lambda item: None,
                  interface_is_chinese: bool = False, read: Callable[[], selection.Reading] = selection.read_selection,
                  provider_for: Callable = settings_provider, key_of: Callable[[str], str] = load_key,
-                 run: Callable | None = None, warm_for: float = WARM_SECONDS, warm_gap: float = WARM_GAP_SECONDS):
+                 run: Callable | None = None, warm_for: float = WARM_SECONDS, warm_gap: float = WARM_GAP_SECONDS,
+                 copy_selection: Callable[[int], copying.Copied] = copy_selection,
+                 may_copy: Callable[[int], bool] = copying.copy_allowed,
+                 clipboard_state: Callable[[], tuple[bool, bool]] = clipboard_state,
+                 remember: Callable = lambda section, key, value: None):
         self._settings, self._show, self._usage, self._notify = settings, show, usage, notify
         self._chinese, self._read, self._provider_for, self._key_of = interface_is_chinese, read, provider_for, key_of
+        self._copy, self._may_copy, self._clipboard_state = copy_selection, may_copy, clipboard_state
+        self._remember = remember  # keeps a setting: the answer to the copy offer
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lookup") if run is None else None
         self._run = run or self._pool.submit
         self._lock = threading.Lock()  # guards everything below
         self._number = 0
         self._waiting: _Waiting | None = None
+        self._notes: CopyNotes | None = None  # the newest lookup's, when it read by copying
         self._translator = self._provider = None
         self._problem = ""
         self._built_for = None
@@ -111,12 +150,13 @@ class Lookups:
         self._warmer: threading.Thread | None = None
         self._closed = threading.Event()
 
-    def look_up(self) -> None:
+    def look_up(self, window: int = 0) -> None:
+        """window: the program in front as the hotkey came; 0 when not known, and nothing is copied."""
         with self._lock:
             self._number += 1
-            number, self._waiting, self._began = self._number, None, time.perf_counter()
+            number, self._waiting, self._began, self._notes = self._number, None, time.perf_counter(), None
         self._show(LookupState(number, READING))
-        self._run(lambda: self._after_reading(number))
+        self._run(lambda: self._after_reading(number, window))
 
     def choose(self, number: int, choice: str) -> None:
         with self._lock:
@@ -129,6 +169,14 @@ class Lookups:
             self._check_length(number, waiting.text, sent, tuple(originals))
         elif waiting.kind == TOO_LONG and choice == TRANSLATE_ANYWAY:
             self._send(number, waiting.text, waiting.sent, waiting.originals)
+        elif waiting.kind == ASK_COPY:
+            yes = choice == COPY_YES
+            self._remember("lookups", "copy_to_read", "yes" if yes else "no")
+            if yes:
+                self._say(LookupState(number, COPYING))
+                self._run(lambda: self._copy_and_check(number, waiting.window))
+            else:
+                self._say(LookupState(number, UNREADABLE))
 
     def close(self) -> None:
         self._closed.set()
@@ -142,9 +190,9 @@ class Lookups:
 
     def _say(self, state: LookupState) -> None:
         with self._lock:
-            current = state.number == self._number
+            current, notes = state.number == self._number, self._notes
         if current:
-            self._show(state)
+            self._show(replace(state, copy=notes) if notes else state)
 
     def _wait_for_choice(self, number: int, waiting: _Waiting) -> bool:
         with self._lock:
@@ -153,19 +201,46 @@ class Lookups:
             self._waiting = waiting
             return True
 
-    def _after_reading(self, number: int) -> None:
+    def _after_reading(self, number: int, window: int) -> None:
         began = time.perf_counter()
         reading = self._read()
         log_event("lookup_read", outcome=reading.outcome, program=reading.program, ms=_ms_since(began))
         if reading.outcome == selection.NOTHING_SELECTED:
             self._say(LookupState(number, NOTHING_SELECTED))
-        elif reading.outcome != selection.READ:
+        elif reading.outcome == selection.READ:
+            self._check_private(number, reading.text)
+        elif not window or not self._may_copy(window):
             self._say(LookupState(number, UNREADABLE))
-        elif parts := tuple(find_private(reading.text)):
-            if self._wait_for_choice(number, _Waiting(PRIVATE, reading.text, private=parts)):
-                self._say(LookupState(number, PRIVATE, reading.text, private=parts))
+        elif (choice := self._settings["lookups"]["copy_to_read"]) == "yes":
+            self._copy_and_check(number, window)
+        elif choice == "ask":
+            history_on, cloud_sync_on = self._clipboard_state()
+            if self._wait_for_choice(number, _Waiting(ASK_COPY, "", window=window)):
+                self._say(LookupState(number, ASK_COPY, history_on=history_on, cloud_sync_on=cloud_sync_on))
         else:
-            self._check_length(number, reading.text, reading.text, ())
+            self._say(LookupState(number, UNREADABLE))
+
+    def _copy_and_check(self, number: int, window: int) -> None:
+        began = time.perf_counter()
+        copied = self._copy(window)
+        log_event("lookup_copied", outcome=copied.outcome, history=copied.history,
+                  pushed_out=int(copied.pushed_out), ms=_ms_since(began))
+        if copied.history:  # something was copied
+            tell = copied.pushed_out and self._settings["lookups"]["tell_pushed_out"]
+            with self._lock:
+                if number == self._number:
+                    self._notes = CopyNotes(copied.history, tell, copied.put_back)
+        if copied.outcome == copying.COPIED:
+            self._check_private(number, copied.text)
+        else:
+            self._say(LookupState(number, UNREADABLE))
+
+    def _check_private(self, number: int, text: str) -> None:
+        if parts := tuple(find_private(text)):
+            if self._wait_for_choice(number, _Waiting(PRIVATE, text, private=parts)):
+                self._say(LookupState(number, PRIVATE, text, private=parts))
+        else:
+            self._check_length(number, text, text, ())
 
     def _check_length(self, number: int, text: str, sent: str, originals: tuple[str, ...]) -> None:
         if len(sent) <= LIMIT:
