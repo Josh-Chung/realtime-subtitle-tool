@@ -295,8 +295,8 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   windows, Windows Terminal, mintty, VS Code, JetBrains IDEs: by window
   class or program name), nor in a program run as administrator (URD open
   point 7). Those say the text could not be read.
-- **Waits for the hotkey's keys to be released** (key state polled, at most
-  about 1 s) and never sends fake key releases: a fake Alt release can open
+- **Waits for every key to be released,** the hotkey's included (key state
+  polled, at most about 1 s) and never sends fake key releases: a fake Alt release can open
   a program's menu bar.
 - **The clipboard:** saves its sequence number and every format held in
   memory (text, rich text, HTML, images, file lists), sends Ctrl+C, and
@@ -305,7 +305,9 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   back only if the clipboard still holds its copy (the user may have copied
   something meanwhile), and marks that write so Windows adds no history
   entry for it (`CanIncludeInClipboardHistory` and
-  `CanUploadToCloudClipboard` set to 0).
+  `CanUploadToCloudClipboard` set to 0). Saving and reading give up after
+  about 2 s, so a hung program that owes the clipboard a delayed copy never
+  holds up the lookup (`lookup/copying.py`).
 - **The copy is then removed from clipboard history** (Josh, at the PRD
   review). Clearing the clipboard would not do it: Windows keeps its own
   copy of each entry, and requirement 7 puts back what the clipboard held.

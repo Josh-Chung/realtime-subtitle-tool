@@ -14,6 +14,11 @@ CanIncludeInClipboardHistory and CanUploadToCloudClipboard, each a DWORD 0,
 so Windows keeps the write out of clipboard history and cloud sync
 (Microsoft's clipboard-formats page, updated 2025-04-15, read 2026-12-19).
 
+copied_text() reads a copy's text and the sequence number together, while
+the clipboard is open, so a program that writes its copy in several steps
+has finished; restore(if_number=) then puts back only if the clipboard has
+not changed since, so a copy the user made meanwhile is never overwritten.
+
 Each call opens the clipboard, trying again for a moment while another
 program holds it, and closes it before returning. Nothing here logs or
 prints what the clipboard holds (B1).
@@ -105,14 +110,24 @@ def save() -> Saved:
     return Saved(tuple(formats))
 
 
-def put(formats, keep_out_of_history: bool) -> list[int]:
+def copied_text() -> tuple[str | None, int]:
+    """(the clipboard's text or None, its sequence number), read in one opening; raises ClipboardError."""
+    with _opened():
+        data = _read(CF_UNICODETEXT)
+        return (None if data is None else from_unicode_text(data)), sequence_number()
+
+
+def put(formats, keep_out_of_history: bool, if_number: int | None = None) -> list[int] | None:
     """Empty the clipboard and write these (format, bytes); the formats that could not be written.
 
     Raises ClipboardError when the clipboard cannot be opened or emptied. With
-    nothing to write, it is only emptied.
+    nothing to write, it is only emptied. With if_number, nothing is done and
+    None returned when the sequence number has moved on from it.
     """
     failed = []
     with _opened():
+        if if_number is not None and sequence_number() != if_number:
+            return None
         if not _user32.EmptyClipboard():
             raise ClipboardError(ctypes.get_last_error(), "the clipboard could not be emptied")
         extra = [(_user32.RegisterClipboardFormatW(name), _NO) for name in KEEP_OUT_FORMATS] \
@@ -127,9 +142,12 @@ def put_text(text: str, keep_out_of_history: bool) -> list[int]:
     return put([(CF_UNICODETEXT, unicode_text(text))], keep_out_of_history)
 
 
-def restore(saved: Saved) -> list[int]:
-    """Put back what save() kept, out of clipboard history and cloud sync; the formats that could not be written."""
-    return put(saved.formats, keep_out_of_history=True)
+def restore(saved: Saved, if_number: int | None = None) -> list[int] | None:
+    """Put back what save() kept, out of clipboard history and cloud sync; the formats that could not be written.
+
+    With if_number, only if the clipboard has not changed since (None if it has).
+    """
+    return put(saved.formats, keep_out_of_history=True, if_number=if_number)
 
 
 @contextmanager
