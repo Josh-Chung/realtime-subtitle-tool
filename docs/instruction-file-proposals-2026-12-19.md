@@ -5,7 +5,17 @@
 **From:** the builder agent, after selection translation (GitHub issue #7,
 [URD](selection-translation.md) and [PRD](selection-translation-prd.md)),
 which Josh confirmed on 2026-12-19.
-**Status:** waiting for the manager.
+**Status:** answered 2026-12-19. The manager applied proposals 1, 2, 3 and
+5 in their own words: B1 now names **picked text** -- text the user picks
+by a deliberate action each time -- with the privacy check, the yes
+needed before reading through the clipboard, and its own saving switch;
+TR1 and TR5 cover it, and the Rule Enforcement rows name the hidden-part
+test and the disk scan for a picked phrase. The glossary adds "picked
+text", which a feature may name for its own use ("lookup"). The rest
+(4 and 6-10, and the glossary's "lookups file") are product details: a new
+section of the entry files, "Who Decides What", leaves them to the
+project's confirmed documents -- `docs/requirements.md`, the URD and the
+PRD -- which already hold them.
 
 Selection translation lets the user select text in any program and press a
 hotkey to see its translation in a popup by the mouse pointer. It adds a
@@ -79,13 +89,14 @@ open; that request carries no key and no text (PRD F3).
 
 | Rule | Section | Enforced by |
 |---|---|---|
-| Audio never leaves the PC; only final text and a lookup's selected text reach the translator, a part the user hid never | B1 | the translator interface accepts text only; the lookup tests that a hidden part never reaches the translator; the Step 5 network scan; otherwise a prose-level request |
-| Subtitle text, session audio and lookup text reach disk only while their saving is on, never in logs or crash reports | B1 | the M5 disk scan for a known phrase and a known lookup phrase (saving off, saving on, a forced crash); the M5 audio-file test; the lookup tests that each step's log line holds no text |
+| Audio never leaves the PC; only final text and a lookup's selected text reach the translator, a part the user hid never | B1 | the translator interface accepts text only; the lookup trace test (a hidden part never reaches the translator, and the process reaches no address but the translator's); the Step 5 network scan; otherwise a prose-level request |
+| Subtitle text, session audio and lookup text reach disk only while their saving is on, never in logs or crash reports | B1 | the M5 disk scan for a known phrase (saving off, saving on, a forced crash); the lookup trace test, the same for a known lookup phrase; the M5 audio-file test |
 
-**Note:** the disk scan does not yet look for a lookup phrase; the PRD names
-it under M5, and the builder adds it at #7's Step 5, before the merge. Until
-then, the second row's lookup part rests on the unit tests of the lookup
-flow's and the lookups file's log lines.
+**Note:** the lookup trace test (`tests/app/test_lookup_leaves_no_trace.py`)
+was added at #7's Step 5: a child process looks up a known phrase and a
+card number the user hides, with Save lookups off, on, and killed, and
+every file, every connection and every name looked up is checked
+([test report](test_report.md)).
 
 ## 3. TR1: the one other text translated
 

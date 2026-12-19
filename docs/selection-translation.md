@@ -192,7 +192,10 @@ documents and PDFs.
 ### Rule changes this needs
 
 Agents may not edit the instruction files, so these go to their manager as
-a proposal after the PRD is confirmed:
+a proposal after the PRD is confirmed (sent as
+[the proposals of 2026-12-19](instruction-file-proposals-2026-12-19.md),
+answered the same day: B1, TR1 and TR5 now name picked text; the rest are
+details this URD and the PRD decide):
 
 - **B1** (the entry files) says "only final subtitle text goes to the
   chosen translator". It would add the text the user selects and sends with

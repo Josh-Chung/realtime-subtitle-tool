@@ -352,6 +352,9 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 - **Step 5:** the network scan finds no new destination: only the
   translator connectors (F3's keep-warm request goes to the same Microsoft
   host, with no key and no text).
+- Run 2026-12-19 ([test report](test_report.md)): the lookup trace test
+  covers the B1 disk scan, the network scan and the key scan for lookups;
+  every check passed, and Claude and OpenAI are BLOCKED for want of a key.
 - **PC-test impact: none.** Recognition does not change.
 
 ### Tests start from

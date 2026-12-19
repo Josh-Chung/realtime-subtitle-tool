@@ -3,7 +3,12 @@
 **For:** the manager of the instruction files (`CLAUDE.md`, `AGENTS.md`,
 `GEMINI.md` and `.workflow-references/`), which agents may not change.
 **From:** the builder agent, after three changes Josh confirmed on 2026-12-18.
-**Status:** waiting for the manager.
+**Status:** answered 2026-12-19. The manager applied proposals 1-5 and 7 in
+their own words (a third hotkey, the window's source switches and their
+mark, one left edge for every subtitle line, and the glossary's note on
+the English wording); proposal 6, the Interface language row, is a product
+detail that `docs/requirements.md` decides, under the entry files' new
+"Who Decides What".
 
 Josh confirmed three changes that the instruction files still describe the old
 way:
