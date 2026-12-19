@@ -1,6 +1,7 @@
 """The app's controller: sessions off the GUI thread, in order; switches saved and applied as SE2 and DI4 say."""
 
 import copy
+import ctypes
 import threading
 import time
 
@@ -15,9 +16,11 @@ from realtime_subtitles.pipeline.stream_worker import LISTENING, STOPPED, Stream
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.translation.translator import PAUSED, TranslationNotice
 from realtime_subtitles.ui import theme
+from realtime_subtitles.ui.hotkeys import WM_HOTKEY, HotkeyHost
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.tray import Tray
+from tests.ui.test_hotkeys import RARE
 
 
 class FakeLive:
@@ -566,6 +569,30 @@ def test_the_microphone_hotkey_switches_the_microphone_as_a_click_on_mic_does(ap
     settle(app, qapp)
     assert app.settings["sources"][MICROPHONE] is False and app.sessions.log[-1] == ("stop", 1)
     assert app.saved[-1] == ("sources", MICROPHONE, False)
+
+
+@pytest.mark.parametrize("away", ["locked", "hidden"])
+def test_the_microphone_hotkey_works_while_the_window_s_buttons_cannot_be_reached(app, qapp, away):
+    """The M5 gate on source switches: Windows' own hotkey message, at the real hotkey window, with no button to click."""
+    app.launch()
+    app.start()
+    if away == "hidden":
+        app.hotkeys.pressed.emit("show_hide_window")
+    else:
+        app.tray.lock_toggled.emit(True)
+    assert app.window.isVisible() == (away == "locked")
+    assert not any(button.isVisible() for button in app.window.source_buttons.values())
+    host = HotkeyHost()
+    host.pressed.connect(app.hotkeys.pressed)
+    try:
+        assert host.register("toggle_microphone", RARE) is None
+        ctypes.windll.user32.PostMessageW(int(host.winId()), WM_HOTKEY, host.hotkey_id("toggle_microphone"), 0)
+        qapp.processEvents()
+    finally:
+        host.unregister_all()
+    settle(app, qapp)
+    assert app.settings["sources"][MICROPHONE] is False and app.sessions.log[-1] == ("stop_source", MICROPHONE, 1)
+    app.tray.icon.hide()
 
 
 def shown_sources(controller) -> list[dict]:
