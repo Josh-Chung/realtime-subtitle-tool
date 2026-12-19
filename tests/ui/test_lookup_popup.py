@@ -11,7 +11,7 @@ from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_ALWAYS, COPY_
                                             CopyNotes, LookupState)
 from realtime_subtitles.lookup.clipboard_history import DELETED, FAILED, HISTORY_OFF, NOT_FOUND, REFUSED
 from realtime_subtitles.lookup.privacy import find_private
-from realtime_subtitles.ui import lookup_popup
+from realtime_subtitles.ui import lookup_popup, theme
 from realtime_subtitles.ui.lookup_popup import LookupPopup, popup_place
 from realtime_subtitles.ui.settings_parts import measure
 
@@ -226,12 +226,12 @@ def test_while_copying_the_translation_waits_and_nothing_is_asked(popup):
 
 def test_a_copy_that_pushed_out_an_entry_says_so_until_told_not_to(popup):
     popup.show_state(LookupState(4, TRANSLATED, "copied", "复制的", copy=CopyNotes(DELETED, pushed_out=True)))
-    assert "oldest unpinned clipboard history entry was pushed out" in popup.message.text()
+    assert "oldest unpinned clipboard history entry was pushed out" in popup.notes.text()
     assert buttons_shown(popup) == ["Copy", "Don't tell me again"]
 
     click(popup, "Don't tell me again")
     assert popup.quiet == [True]
-    assert buttons_shown(popup) == ["Copy"] and "pushed out" not in popup.message.text()
+    assert buttons_shown(popup) == ["Copy"] and popup.notes.isHidden()
 
 
 @pytest.mark.parametrize("notes, said", [
@@ -243,6 +243,18 @@ def test_a_copy_that_pushed_out_an_entry_says_so_until_told_not_to(popup):
 ])
 def test_what_a_copy_left_behind_is_said_after_the_lookup_s_own_message(popup, notes, said):
     popup.show_state(LookupState(4, UNREADABLE, copy=notes))
-    words = popup.message.text()
-    assert "Could not read the selected text" in words and all(part in words for part in said)
-    assert ("clipboard" in words.replace("Could not read the selected text.", "")) == bool(said)
+    assert "Could not read the selected text" in popup.message.text()
+    assert all(part in popup.notes.text() for part in said) and popup.notes.isHidden() == (not said)
+
+
+def test_a_copy_s_notes_sit_a_section_apart_from_the_translation_and_look_different(popup, qapp):
+    """Josh, 2026-12-19: a note read as part of the translation. A different set looks different (G2), and
+    the space around a group is larger than the space inside it (H2)."""
+    popup.open_at(QPoint(200, 200))
+    popup.show_state(LookupState(4, TRANSLATED, "copied", "复制的", copy=CopyNotes(FAILED)))
+    qapp.processEvents()
+
+    gap = popup.notes.y() + popup.notes.contentsMargins().top() - (popup.translation.y() + popup.translation.height())
+    assert gap >= theme.layout()["space_settings_section"]
+    assert popup.notes.font().pointSize() < popup.translation.font().pointSize()  # the help style
+    assert "stayed in clipboard history" not in popup.translation.text() + popup.message.text()

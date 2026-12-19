@@ -15,8 +15,9 @@ Where a program cannot share its selection, it offers to read it by copying,
 this once or always, saying what copying does as Windows' settings make it
 true; Enter answers No. Yes hands the keyboard back to that program, which
 must be in front to copy, and the popup stays open meanwhile. What a copy left behind
-follows the lookup's own message; a pushed-out history entry is told with
-Don't tell me again (Josh, 2026-12-19).
+is a set of its own, in the help style a section's gap below the rest, so it
+never reads as part of the translation (G2, H2); a pushed-out history entry
+is told with Don't tell me again (Josh, 2026-12-19).
 """
 
 from dataclasses import replace
@@ -101,7 +102,9 @@ class LookupPopup(QFrame):
         self.translation.setTextFormat(Qt.TextFormat.PlainText)
         self.translation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.message = HelpText()
-        for widget in (self.selected, self.translation, self.message):
+        self.notes = HelpText()  # what a copy left behind
+        self.notes.setContentsMargins(0, space["space_settings_section"] - space["space_settings_row"], 0, 0)
+        for widget in (self.selected, self.translation, self.message, self.notes):
             column.addWidget(widget)
         column.addSpacing(space["space_settings_section"] - space["space_settings_row"])  # H2: the actions apart
         row = QHBoxLayout()
@@ -151,7 +154,8 @@ class LookupPopup(QFrame):
         self.translation.setText(WAITING if waiting else state.translation)
         self.translation.setHidden(not (waiting or state.kind == TRANSLATED))
         main = self._message(state)
-        self.message.say_lines(([main] if main else []) + self._offer(state) + self._notes(state.copy))
+        self.message.say_lines(([main] if main else []) + self._offer(state))
+        self.notes.say_lines(self._notes(state.copy))
         shown = {TRANSLATED: ["copy"], PRIVATE: [HIDE, SEND, CANCEL], TOO_LONG: [TRANSLATE_ANYWAY, CANCEL],
                  PAUSED: ["switch"], ASK_COPY: [COPY_YES, COPY_ALWAYS, COPY_NO]}.get(state.kind, [])
         if state.copy and state.copy.pushed_out:
