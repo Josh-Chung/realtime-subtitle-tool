@@ -7,20 +7,24 @@ SELECTED_LINES lines (the history holds it whole); a message says each dead
 end in words. A private part is marked bold and underlined, never by color
 alone, and named in the message (H5).
 
-It takes the keyboard when it opens, so Esc reaches it: Esc and Cancel close
-it and give the keyboard back to the program the lookup came from; a click
-elsewhere closes it too.
+It takes the keyboard once told, so Esc reaches it: Esc and Cancel close it
+and give the keyboard back to the program the lookup came from; a click
+elsewhere closes it too. Until then a click on it does not take the keyboard
+either, so the program keeps it, and with it its selection.
 
 Where a program cannot share its selection, it offers to read it by copying,
 this once or always, saying what copying does as Windows' settings make it
-true; Enter answers No. Yes hands the keyboard back to that program, which
-must be in front to copy, and the popup stays open meanwhile. What a copy left behind
+true. The offer is answered by a click and never holds the keyboard: in
+WeChat a copy after a yes that took it copied nothing, while Yes, which
+never moves it, worked (Josh, 2026-12-19). The popup stays open while the
+program copies. What a copy left behind
 is a warning, told at a glance from the selected text and the translation
 (G2; Josh, 2026-12-19) without a fourth hue (C3): the settings' warnings' own
 bold lead, in a box of the controls' surface, a section's gap below the rest
 (H2). A pushed-out history entry is told with Don't tell me again.
 """
 
+from ctypes import wintypes
 from dataclasses import replace
 from html import escape
 from typing import Callable
@@ -39,6 +43,9 @@ from realtime_subtitles.lookup.privacy import CARD, ID, KEY, PASSWORD
 from realtime_subtitles.ui import theme, tokens
 from realtime_subtitles.ui.settings_parts import HAIRLINE, HelpText, WarningText, measure, settings_font, style_sheet
 from realtime_subtitles.ui.tray import APP_NAME
+
+# A click on a window that is not in front asks it whether to take the keyboard (WinUser.h, Windows SDK 10.0.26100.0)
+WM_MOUSEACTIVATE, MA_NOACTIVATE = 0x0021, 3
 
 SELECTED_LINES = 6  # the PRD's open point 2
 WAITING = "..."
@@ -93,6 +100,7 @@ class LookupPopup(QFrame):
         self._copy = copy or (lambda text: QGuiApplication.clipboard().setText(text))
         self._give_back = give_back or (lambda: None)
         self._number, self._translated, self._pointer, self._was_active = 0, "", None, False
+        self._holds_keyboard = False  # given it by take_keyboard: until then a click on the popup does not take it
         self._state: LookupState | None = None
         column = QVBoxLayout(self)
         column.setContentsMargins(*[space["space_settings_padding"]] * 4)
@@ -123,14 +131,11 @@ class LookupPopup(QFrame):
         row.addStretch(1)
         column.addLayout(row)
         self._buttons["copy"].clicked.connect(lambda: self._copy(self._translated))
-        for choice in (HIDE, SEND, TRANSLATE_ANYWAY):
+        for choice in (HIDE, SEND, TRANSLATE_ANYWAY, COPY_YES, COPY_ALWAYS, COPY_NO):
             self._buttons[choice].clicked.connect(lambda checked=False, choice=choice: self.chosen.emit(self._number,
                                                                                                          choice))
         self._buttons[CANCEL].clicked.connect(self._dismiss)
         self._buttons["switch"].clicked.connect(self._switch)
-        for choice in (COPY_YES, COPY_ALWAYS):
-            self._buttons[choice].clicked.connect(lambda checked=False, choice=choice: self._copy_yes(choice))
-        self._buttons[COPY_NO].clicked.connect(lambda: self.chosen.emit(self._number, COPY_NO))
         self._buttons["quiet"].clicked.connect(self._quiet)
 
     @staticmethod
@@ -184,8 +189,6 @@ class LookupPopup(QFrame):
             shown = shown + ["quiet"]
         for name, button in self._buttons.items():
             button.setHidden(name not in shown)
-        if state.kind == ASK_COPY:
-            self._buttons[COPY_NO].setFocus()  # Space, like Enter, never answers yes by accident
         self.adjustSize()
         if self.isVisible() and self._pointer is not None:
             self._place()
@@ -262,7 +265,7 @@ class LookupPopup(QFrame):
     def open_at(self, pointer: QPoint) -> None:
         """Shown by the pointer, inside its screen's work area, without the keyboard: the selection is still being
         read from the program that has it, and a popup holding the keyboard would be read in its place."""
-        self._pointer, self._was_active = pointer, False
+        self._pointer, self._was_active, self._holds_keyboard = pointer, False, False
         self.adjustSize()
         self._place()
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
@@ -270,6 +273,7 @@ class LookupPopup(QFrame):
 
     def take_keyboard(self) -> None:
         """Once the selection is read: the keyboard comes to the popup, for Esc, and a click elsewhere closes it."""
+        self._holds_keyboard = True
         self.raise_()
         self.activateWindow()
 
@@ -282,8 +286,6 @@ class LookupPopup(QFrame):
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self._dismiss()
-        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._state and self._state.kind == ASK_COPY:
-            self.chosen.emit(self._number, COPY_NO)  # the offer's default is No (the PRD)
         else:
             super().keyPressEvent(event)
 
@@ -301,12 +303,22 @@ class LookupPopup(QFrame):
         self.close()
         self._give_back()
 
-    def _copy_yes(self, choice: str) -> None:
-        """The program must be in front to copy: the keyboard goes back to it, and losing it does not close the
-        popup, which shows the copy's lookup."""
-        self._was_active = False
-        self._give_back()
-        self.chosen.emit(self._number, choice)
+    def nativeEvent(self, event_type, message):
+        """Until the popup is given the keyboard, a click on it does not take it."""
+        if not self._holds_keyboard and bytes(event_type) == b"windows_generic_MSG":
+            if wintypes.MSG.from_address(int(message)).message == WM_MOUSEACTIVATE:
+                return True, MA_NOACTIVATE
+        return super().nativeEvent(event_type, message)
+
+    def withdraw(self) -> None:
+        """The copy offer, left by Esc, a click elsewhere or another program in front: it closes and its lookup is
+        cancelled; the keyboard stays where the user put it."""
+        self.chosen.emit(self._number, CANCEL)
+        self.close()
+
+    def covers(self, point: QPoint) -> bool:
+        """Whether this point of the screen is on the open popup."""
+        return self.isVisible() and self.frameGeometry().contains(point)
 
     def _quiet(self) -> None:
         self.quiet_asked.emit()

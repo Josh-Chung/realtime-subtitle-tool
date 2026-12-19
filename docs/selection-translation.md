@@ -291,8 +291,11 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   the setting to Yes, and **Don't copy** changes nothing. The offer says
   the text will be on the clipboard for a moment, where programs that watch the
   clipboard can see it, and that the tool removes its copy from Windows'
-  clipboard history. Its default button is **No**, so a hurried Enter never
-  turns copying on; until the user answers, nothing is copied.
+  clipboard history. It is answered by a click and leaves the keyboard with
+  the program: in WeChat a copy after a yes that took the keyboard copied
+  nothing, while Yes, which never moves it, worked (Josh, 2026-12-19).
+  Until the user clicks a yes, nothing is copied; Esc, a click elsewhere or
+  another program in front withdraws the offer.
 - **Never copies** in a terminal or an editor that holds one (console
   windows, Windows Terminal, mintty, VS Code, JetBrains IDEs: by window
   class or program name), nor in a program run as administrator (URD open
@@ -426,7 +429,12 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   only once the selection is read: the reading asks the program that has
   the keyboard, and a popup that took it first was read in its place
   (Josh's first lookups in Chrome and Typora, 2026-12-19: the log named
-  `python.exe`, the tool itself).
+  `python.exe`, the tool itself). The copy offer never takes it, and until
+  the popup is given the keyboard a click on it does not take it either
+  (Windows' `WM_MOUSEACTIVATE`, answered `MA_NOACTIVATE`), so the program
+  keeps its selection for the copy. While the offer waits, the tool
+  watches for Esc, a click outside the popup or another program in front,
+  and withdraws the offer on any of them.
 - Shows the selected text (at most 6 lines, the rest as "..."; whole in the
   history), the translation ("..." until it arrives) and **Copy**. In their
   turn: the privacy choice, with the private parts marked; the copy offer;

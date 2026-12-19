@@ -14,6 +14,7 @@ from realtime_subtitles.infra import wording
 from realtime_subtitles.infra.display_language import FOLLOW_WINDOWS
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import ENGLISH, SIMPLIFIED, TRADITIONAL
+from realtime_subtitles.ui import foreground as front
 
 
 @pytest.fixture
@@ -143,6 +144,7 @@ def test_every_session_counts_into_the_one_usage_counter_the_app_made(settings, 
 class FakePopup:
     def __init__(self):
         self.calls = []
+        self.over = False  # whether the pointer is over the popup
 
     def open_at(self, pointer):
         self.calls.append(("open at", pointer))
@@ -152,6 +154,12 @@ class FakePopup:
 
     def take_keyboard(self):
         self.calls.append(("keyboard",))
+
+    def withdraw(self):
+        self.calls.append(("withdraw",))
+
+    def covers(self, point):
+        return self.over
 
 
 class FakeFlow:
@@ -242,7 +250,9 @@ def test_by_default_the_interface_follows_windows():
     assert load_defaults()["interface"]["language"] == FOLLOW_WINDOWS
 
 
-def test_after_yes_to_copying_the_program_keeps_the_keyboard_until_the_copy_is_read(qapp):
+def test_through_the_copy_offer_and_the_copy_the_program_keeps_the_keyboard(qapp):
+    """In WeChat a copy after an offer that took the keyboard copied nothing, while Yes, never asked, worked
+    (Josh, 2026-12-19)."""
     from realtime_subtitles.app.lookups import ASK_COPY, COPYING, READING, TRANSLATED, TRANSLATING, LookupState
 
     popup = FakePopup()
@@ -252,5 +262,60 @@ def test_after_yes_to_copying_the_program_keeps_the_keyboard_until_the_copy_is_r
     for kind in (READING, ASK_COPY, COPYING, TRANSLATING, TRANSLATED):
         link.show(LookupState(1, kind))
 
-    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", ASK_COPY), ("keyboard",),
-                           ("show", COPYING), ("show", TRANSLATING), ("keyboard",), ("show", TRANSLATED)]
+    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", ASK_COPY), ("show", COPYING),
+                           ("show", TRANSLATING), ("keyboard",), ("show", TRANSLATED)]
+
+
+def offer_link(front: list, held: set, popup=None):
+    """A link whose lookup, from window 4242, waits at the copy offer."""
+    from realtime_subtitles.app.lookups import ASK_COPY, READING, LookupState
+
+    link = gui.LookupLink(FakeFlow(), popup or FakePopup(), pointer=lambda: "the pointer", foreground=lambda: front[0],
+                          give_focus=lambda window: None, key_down=lambda code: code in held)
+    link.look_up()
+    link.show(LookupState(1, READING))
+    link.show(LookupState(1, ASK_COPY))
+    return link
+
+
+@pytest.mark.parametrize("front_now, pressed, over, withdrawn", [
+    (4242, set(), False, False),  # the program still in front, nothing pressed
+    (0, set(), False, False),  # Windows between two windows: none in front
+    (777, set(), False, True),  # another program came to the front
+    (4242, {front.VK_LBUTTON}, False, True),  # a click elsewhere
+    (4242, {front.VK_RBUTTON}, False, True),
+    (4242, {front.VK_LBUTTON}, True, False),  # a click on the popup: its own buttons
+    (4242, {front.VK_ESCAPE}, True, True),  # Esc, wherever the pointer is
+])
+def test_while_the_offer_waits_esc_a_click_elsewhere_or_another_program_withdraws_it(qapp, front_now, pressed,
+                                                                                   over, withdrawn):
+    """The offer holds no keyboard, so it cannot close by losing it, as the popup does elsewhere: the link
+    watches for what would have taken it."""
+    popup, at_front, held = FakePopup(), [4242], set()
+    link = offer_link(at_front, held, popup)
+    assert link.watching_offer()
+    popup.over = over
+    at_front[0] = front_now
+    held.update(pressed)
+    link.check_offer()
+    assert (("withdraw",) in popup.calls) == withdrawn and link.watching_offer() == (not withdrawn)
+
+
+def test_a_button_or_key_already_held_as_the_offer_opens_does_not_withdraw_it(qapp):
+    popup, held = FakePopup(), {front.VK_LBUTTON, front.VK_ESCAPE}
+    link = offer_link([4242], held, popup)
+    link.check_offer()
+    assert ("withdraw",) not in popup.calls
+    held.clear()
+    link.check_offer()
+    held.add(front.VK_ESCAPE)  # pressed again: now it counts
+    link.check_offer()
+    assert ("withdraw",) in popup.calls
+
+
+def test_once_the_offer_is_answered_the_watch_stops(qapp):
+    from realtime_subtitles.app.lookups import COPYING, LookupState
+
+    link = offer_link([4242], set())
+    link.show(LookupState(1, COPYING))
+    assert not link.watching_offer()

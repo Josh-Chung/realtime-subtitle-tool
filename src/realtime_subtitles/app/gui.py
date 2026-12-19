@@ -110,12 +110,18 @@ def start_interface_language(app, settings: dict):
     return translator
 
 
+OFFER_WATCH_MS = 25  # the copy offer's watch: a click or a key press is held longer than this
+
+
 class LookupLink:
     """Joins the lookup hotkey, the flow and the popup (#7): the program in front is remembered as a lookup
-    begins, the popup opens by the pointer at the lookup's first state and takes the keyboard at its second, once
-    the selection is read, and Esc gives the keyboard back."""
+    begins, the popup opens by the pointer at the lookup's first state and takes the keyboard once the selection
+    is read, and Esc gives the keyboard back. The copy offer leaves the keyboard with the program (in WeChat a
+    copy after an offer that took it copied nothing, Josh, 2026-12-19), so the offer cannot close by losing the
+    keyboard: while it waits, the link watches for Esc, a click elsewhere or another program in front."""
 
-    def __init__(self, lookups, popup, pointer=None, foreground=None, give_focus=None):
+    def __init__(self, lookups, popup, pointer=None, foreground=None, give_focus=None, key_down=None):
+        from PySide6.QtCore import QTimer
         from PySide6.QtGui import QCursor
 
         from realtime_subtitles.ui import foreground as front
@@ -124,26 +130,57 @@ class LookupLink:
         self._pointer = pointer or QCursor.pos
         self._foreground = foreground or front.foreground_window
         self._give_focus = give_focus or front.give_focus
+        self._key_down = key_down or front.key_down
         self._source = 0
         self._has_keyboard = True  # no lookup yet
+        self._held: set[int] = set()
+        self._offer_watch = QTimer()
+        self._offer_watch.setInterval(OFFER_WATCH_MS)
+        self._offer_watch.timeout.connect(self.check_offer)
 
     def look_up(self) -> None:
         self._source = self._foreground()
         self._lookups.look_up(self._source)
 
     def show(self, state) -> None:
-        """While the selection is read, by UI Automation or by copying after the offer's yes, the program keeps
-        the keyboard."""
-        from realtime_subtitles.app.lookups import COPYING, READING
+        """While the selection is read, by UI Automation or by copying, and while the copy offer waits, the
+        program keeps the keyboard."""
+        from realtime_subtitles.app.lookups import ASK_COPY, COPYING, READING
 
+        program_keeps = (READING, ASK_COPY, COPYING)
         if state.kind == READING:
             self._popup.open_at(self._pointer())
-        if state.kind in (READING, COPYING):
+        if state.kind in program_keeps:
             self._has_keyboard = False
         self._popup.show_state(state)
-        if not self._has_keyboard and state.kind not in (READING, COPYING):
+        if state.kind == ASK_COPY:
+            self._held = self._pressed()  # held as the offer opens: not an answer to it
+            self._offer_watch.start()
+        else:
+            self._offer_watch.stop()
+        if not self._has_keyboard and state.kind not in program_keeps:
             self._popup.take_keyboard()
             self._has_keyboard = True
+
+    def watching_offer(self) -> bool:
+        return self._offer_watch.isActive()
+
+    def check_offer(self) -> None:
+        """Esc, a click outside the popup or another program in front withdraws the waiting offer."""
+        from realtime_subtitles.ui import foreground as front
+
+        held = self._pressed()
+        pressed, self._held = held - self._held, held
+        in_front = self._foreground()
+        clicked = bool(pressed & {front.VK_LBUTTON, front.VK_RBUTTON}) and not self._popup.covers(self._pointer())
+        if front.VK_ESCAPE in pressed or clicked or in_front not in (0, self._source):
+            self._offer_watch.stop()
+            self._popup.withdraw()
+
+    def _pressed(self) -> set[int]:
+        from realtime_subtitles.ui import foreground as front
+
+        return {code for code in (front.VK_LBUTTON, front.VK_RBUTTON, front.VK_ESCAPE) if self._key_down(code)}
 
     def give_back(self) -> None:
         self._give_focus(self._source)

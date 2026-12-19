@@ -1,7 +1,11 @@
 """F4: the lookup popup (#7): what each state shows, the choices it sends, where it opens."""
 
+import ctypes
+from ctypes import wintypes
+
 import pytest
-from PySide6.QtCore import QPoint, Qt
+import shiboken6
+from PySide6.QtCore import QByteArray, QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
@@ -165,19 +169,35 @@ def test_the_popup_shows_at_once_but_takes_the_keyboard_only_when_told(popup, qa
 
 # --- reading by copying (F1) ---------------------------------------------------------------------------------
 
-def test_the_copy_offer_says_what_copying_does_and_enter_answers_no(popup, qapp):
-    """Its default is No, so a hurried Enter never turns copying on (the PRD)."""
+def test_the_copy_offer_says_what_copying_does(popup, qapp):
     popup.open_at(QPoint(200, 200))
     popup.show_state(LookupState(4, ASK_COPY, history_on=True, cloud_sync_on=False))
-    popup.take_keyboard()
-    assert QTest.qWaitForWindowActive(popup, 1000)
 
     assert buttons_shown(popup) == ["Read it by copying", "Always read it by copying", "Don't copy"]
     words = popup.message.text()
     assert "on the clipboard for a moment" in words and "removed from clipboard history" in words
     assert "oldest unpinned entry" in words and "other devices" not in words
-    QTest.keyClick(popup, Qt.Key.Key_Return)
-    assert popup.choices == [(4, COPY_NO)]
+
+
+def answer_to_a_click(popup) -> tuple:
+    """The popup's answer when Windows asks whether a click on it may take the keyboard; Qt passes the message
+    as a VoidPtr."""
+    message = wintypes.MSG(message=lookup_popup.WM_MOUSEACTIVATE)
+    return popup.nativeEvent(QByteArray(b"windows_generic_MSG"), shiboken6.VoidPtr(ctypes.addressof(message)))
+
+
+def test_until_the_popup_is_given_the_keyboard_a_click_on_it_does_not_take_it(popup, qapp):
+    """In WeChat a copy after a click on the offer's yes that took the keyboard copied nothing (Josh,
+    2026-12-19). The values are WinUser.h's, Windows SDK 10.0.26100.0."""
+    assert (lookup_popup.WM_MOUSEACTIVATE, lookup_popup.MA_NOACTIVATE) == (0x0021, 3)
+    popup.open_at(QPoint(200, 200))
+    popup.show_state(LookupState(4, ASK_COPY, history_on=True))
+    assert answer_to_a_click(popup) == (True, lookup_popup.MA_NOACTIVATE)
+
+    popup.take_keyboard()
+    assert answer_to_a_click(popup)[0] is False  # Qt's own answer, which lets the click take the keyboard
+    popup.open_at(QPoint(200, 200))  # the next lookup
+    assert answer_to_a_click(popup) == (True, lookup_popup.MA_NOACTIVATE)
 
 
 @pytest.mark.parametrize("history_on, cloud_sync_on, said, unsaid", [
@@ -190,27 +210,26 @@ def test_the_offer_says_only_what_windows_settings_make_true(popup, history_on, 
     assert all(part in words for part in said) and not any(part in words for part in unsaid)
 
 
-def test_yes_hands_the_keyboard_back_and_stays_open_while_the_program_copies(popup, qapp):
+@pytest.mark.parametrize("label, choice", [("Read it by copying", COPY_YES),
+                                           ("Always read it by copying", COPY_ALWAYS)])
+def test_yes_sends_its_answer_and_the_popup_stays_open_while_the_program_copies(popup, qapp, label, choice):
+    """The program never lost the keyboard, so there is none to give back."""
     popup.open_at(QPoint(200, 200))
     popup.show_state(LookupState(4, ASK_COPY, history_on=True))
-    popup.take_keyboard()
-    assert QTest.qWaitForWindowActive(popup, 1000)
-
-    click(popup, "Read it by copying")
-    assert popup.given_back == [True] and popup.choices == [(4, COPY_YES)]
-    elsewhere = QWidget()
-    elsewhere.show()
-    elsewhere.activateWindow()
-    assert QTest.qWaitForWindowActive(elsewhere, 1000)  # the program in front gets the keyboard back
+    click(popup, label)
     qapp.processEvents()
-    assert popup.isVisible()  # it is not a click elsewhere: the popup waits for the copy
-    elsewhere.close()
+    assert popup.choices == [(4, choice)] and popup.given_back == [] and popup.isVisible()
 
 
-def test_always_read_it_by_copying_also_hands_the_keyboard_back(popup):
+def test_a_withdrawn_offer_closes_and_cancels_its_lookup_and_leaves_the_keyboard_where_it_went(popup, qapp):
+    popup.open_at(QPoint(200, 200))
     popup.show_state(LookupState(4, ASK_COPY, history_on=True))
-    click(popup, "Always read it by copying")
-    assert popup.given_back == [True] and popup.choices == [(4, COPY_ALWAYS)]
+    qapp.processEvents()
+    assert popup.covers(popup.geometry().center()) and not popup.covers(popup.geometry().bottomRight() + QPoint(9, 9))
+
+    popup.withdraw()
+    assert popup.choices == [(4, CANCEL)] and not popup.isVisible() and popup.given_back == []
+    assert not popup.covers(popup.geometry().center())
 
 
 def test_don_t_copy_sends_its_answer(popup):
