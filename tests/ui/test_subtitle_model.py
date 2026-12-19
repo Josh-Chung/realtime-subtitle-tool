@@ -155,6 +155,13 @@ def test_audio_saving_stopped_by_itself_takes_the_rec_dot_away_and_leaves_the_tr
     assert [mark.kind for mark in model.marks()] == [SAVING]  # AF5: the transcript goes on
 
 
+def test_lookups_that_cannot_be_saved_leave_the_session_s_marks():  # #7 F6: the lookups file is no session's
+    model = SubtitleModel()
+    model.set_saving(transcript=True, audio=True)
+    model.handle(SavingNotice(SAVING_STOPPED, "Lookups can't be saved.", "lookups"))
+    assert [mark.kind for mark in model.marks()] == [RECORDING, SAVING]
+
+
 def test_a_translation_pause_shows_until_translation_resumes():
     model = SubtitleModel()
     model.handle(TranslationNotice(PAUSED, "Free translation limit reached for this month."))

@@ -15,7 +15,7 @@ Read these points before answering questions about the project:
 ## Overview
 
 - [README](README.md): What the tool does, its design commitments, requirements, roadmap and status
-- [Guide for friends](docs/friends-readme.md): Installing the unsigned build, the first-run download, the microphone and its input channel, the interface language, translation keys and provider regions, Test my PC, saved files, updating and uninstalling
+- [Guide for friends](docs/friends-readme.md): Installing the unsigned build, the first-run download, the microphone and its input channel, the interface language, translation keys and provider regions, Test my PC, saved files, looking up selected text (the copy offer and clipboard history, the lookups file, lookups only), updating and uninstalling
 - [Guide for friends, Chinese](docs/friends-readme.zh-CN.md): The same guide in Simplified Chinese, with the app's, Windows' and Azure's Chinese labels
 - [Contributing guide](CONTRIBUTING.md): How to propose a change, the product boundaries in short, git conventions, and keeping private data out
 - [License](LICENSE): MIT
@@ -37,17 +37,20 @@ Read these points before answering questions about the project:
 
 - [Requirements](docs/requirements.md): The product statement and the confirmed Settings Contract (the default settings, each with its rule)
 - [Default settings](config/defaults.toml): The Settings Contract as the values the app loads; no keys, no device names
-- [Data flow diagram](docs/data_flow_diagram.md): Threads, what each data path may and may not carry, the network boundary, and the session, device, translation and quota state machines
+- [Data flow diagram](docs/data_flow_diagram.md): Threads, what each data path may and may not carry, the network boundary, the lookup path (selection, copying and clipboard history, the privacy check, the lookup translator, the keep-warm request, the lookups file), and the session, device, translation and quota state machines
 - [Third-party licenses](docs/third-party-licenses.md): Every library, model and tool with its license and source, recorded before it is added
 - [Recognition models](src/realtime_subtitles/recognition/models.toml): The model list as configuration: names, licenses, sources and each file's size and SHA-256 pin
 - [PC test report](docs/pc-test-report.md): The candidates, the test set, the method, and every candidate's error rate, speed, CPU and memory
 - [Performance report](docs/performance-report.md): The live pipeline timed against the Step 3 targets as first written on the design-target PC: partial and final delays, an hour's endurance, CPU and memory, the method and its limits
-- [Test report](docs/test_report.md): Step 3's performance measured against its restated targets -- each word, each final line, translation, load -- with what played, the settings, and the median, 90th percentile and worst
+- [Test report](docs/test_report.md): Step 3's performance measured against its restated targets -- each word, each final line, translation, load -- with what played, the settings, and the median, 90th percentile and worst; and Step 5 for selection translation (issue #7): every check with its rung, the live lookups, the built app's speed, and what is BLOCKED
 - [Repeated-word cleanup](docs/repeated-word-cleanup.md): The URD and PRD for cutting stumble repeats and filler sounds from subtitles, with the word lists and tests
 - [One sentence per line](docs/one-sentence-per-line.md): The URD and PRD for closing a subtitle line at each sentence end and cutting long sentences at a comma, with the evidence and tests
+- [Selection translation, URD](docs/selection-translation.md): The user requirements for issue #7: select text in any program and press Ctrl+Alt+T for its translation in a popup, a history window, an opt-in lookups file, and a privacy check before anything is sent
+- [Selection translation, PRD](docs/selection-translation-prd.md): The product requirements for issue #7: how the selection is read (UI Automation, then copying with the clipboard put back), the privacy check, the lookup translator, the popup, the history, the lookups file, settings and wording
 - [Interface language](docs/interface-language.md): The URD and PRD for the Simplified and Traditional Chinese interface (issue #5): the Language setting, the TOML word catalogs and their lookup, Restart now, the installer's languages, and the tests
 - [Source switches on the window](docs/source-switches.md): The URD and PRD for the window's PC and Mic buttons, the microphone hotkey and the "off" marks (issue #1), with the tests they start from
-- [Instruction-file proposals, 2026-12-18](docs/instruction-file-proposals-2026-12-18.md): For the instruction files' manager: a third hotkey and the window's source switches and "off" marks (DI1, DI3, DI4, the Settings Contract), H3 restated for left-aligned subtitle lines, and for the Chinese interface an Interface language row and the glossary's labels read as the English wording
+- [Instruction-file proposals, 2026-12-19](docs/instruction-file-proposals-2026-12-19.md): For the instruction files' manager: selection translation (issue #7) in B1 and its Rule Enforcement rows, TR1, TR3, TR5, DI1, DI4, SF1 and a lookups file rule, the Settings Contract and the glossary; answered 2026-12-19 (picked text in B1, TR1, TR5; the rest left to the project's documents)
+- [Instruction-file proposals, 2026-12-18](docs/instruction-file-proposals-2026-12-18.md): For the instruction files' manager: a third hotkey and the window's source switches and "off" marks (DI1, DI3, DI4, the Settings Contract), H3 restated for left-aligned subtitle lines, and for the Chinese interface an Interface language row and the glossary's labels read as the English wording; answered 2026-12-19
 - [Instruction-file proposals, 2026-12-14](docs/instruction-file-proposals-2026-12-14.md): For the instruction files' manager: RE8's early comma cut, and the Step 3 delay targets restated from measurements
 - [Test my PC](src/realtime_subtitles/pctest/test_my_pc.py): How a friend's PC is measured (2 threads with both sources, then 1 thread, then one source, stopping at the first that keeps up) and the advice it gives; run by `--test-my-pc` and the tray's Test my PC window
 - [Public test slice script](tools/make_ascend_slice.py): How the PC test's ASCEND slice is cut, checked and credited
@@ -60,4 +63,5 @@ Read these points before answering questions about the project:
 - [Installer](packaging/realtime_subtitles.iss): The per-user Inno Setup installer, built by `packaging/make_installer.py`: no admin rights, a Start menu entry, and an uninstaller that removes the program, models and test slice and keeps the save folder, settings and Test my PC's results
 - [Third-party notices](packaging/notices.py): Builds `THIRD-PARTY-NOTICES.txt` for every build from the license record, the installed packages, Qt's attribution files and the license texts pinned in [`licenses.toml`](packaging/licenses.toml)
 - [Project memory](MEMORY.md): Facts, confirmed decisions with the alternatives considered, errors, and operational rules
-- [Project memory archive](MEMORY-archive.md): Rows a session rarely needs, moved out of the project memory: decisions about one area once it is built and tested (listed by area in the project memory), finished milestones' gate evidence, errors already fixed or guarded, and earlier cleanup log lines
+- [Project memory archive](MEMORY-archive.md): Rows a session rarely needs, moved out of the project memory: decisions about one area once it is built and tested (listed by area in the project memory), finished milestones' gate evidence, and earlier cleanup log lines
+- [Error memory archive](MEMORY-archive-errors.md): Errors already fixed or guarded, moved out of the project memory; search it before work where a past failure may matter

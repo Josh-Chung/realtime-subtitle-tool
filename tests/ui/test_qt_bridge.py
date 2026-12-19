@@ -4,6 +4,7 @@ import queue
 
 from PySide6.QtTest import QTest
 
+from realtime_subtitles.app.lookups import READING, LookupState
 from realtime_subtitles.output.save_folder import SAVING_MOVED, SavingNotice
 from realtime_subtitles.pipeline.coordinator import Line
 from realtime_subtitles.pipeline.stream_worker import FALLING_BEHIND, StreamNotice
@@ -41,6 +42,17 @@ def test_an_empty_queue_repaints_nothing(qapp):
     window = CountingWindow()
     assert UiPump(queue.Queue(), SubtitleModel(), window).drain() == 0
     assert window.refreshes == 0
+
+
+def test_a_lookup_s_states_go_to_the_popup_and_never_to_the_subtitles(qapp):
+    items, shown, model, window = queue.Queue(), [], SubtitleModel(), CountingWindow()
+    pump = UiPump(items, model, window, on_lookup=shown.append)
+    state = LookupState(1, READING)
+    items.put(state)
+
+    pump.drain()
+
+    assert shown == [state] and model.rows() == [] and window.refreshes == 0
 
 
 def test_notices_also_go_to_the_app_and_lines_do_not(qapp):

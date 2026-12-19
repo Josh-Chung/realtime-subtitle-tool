@@ -23,6 +23,11 @@ reached, translation pauses with a notice: each new line is marked "not
 translated" at once, with no request, and the provider never changes by
 itself (B2). Each start with a pause in place sends one short check, which
 lifts the pause once the provider answers again.
+
+A lookup (#7) comes through translate_request: a request its caller built,
+with no direction rule or context added here, and the same attempts, time
+limit, counting and pause as a line. It is logged as source "lookup",
+never with its text (B1).
 """
 
 import queue
@@ -59,11 +64,13 @@ class TranslationNotice:
 
 @dataclass(frozen=True)
 class _Job:
-    number: int
-    audio_source: str  # for the log
+    source: str  # for the log: the audio source, or LOOKUP
     request: TranslationRequest
     deadline: float  # time.monotonic()
-    reply: Callable[[Translation], None]
+    reply: Callable[[str | None], None]  # the translation, or None: not translated
+
+
+LOOKUP = "lookup"
 
 
 _STOP = object()
@@ -125,7 +132,15 @@ class Translator:
         if self._usage is not None and self._usage.paused_until(self._current().name):
             reply(Translation(line.number, None))  # paused: no request, the mark at once (TR7)
             return
-        self._jobs.put(_Job(line.number, final.source, request, time.monotonic() + self._line_seconds, reply))
+        self._jobs.put(_Job(final.source, request, time.monotonic() + self._line_seconds,
+                            lambda answer: reply(Translation(line.number, answer))))
+
+    def translate_request(self, request: TranslationRequest, reply: Callable[[str | None], None]) -> None:
+        """Queue a lookup's request; reply(translation or None) comes later, from a worker thread."""
+        if self._usage is not None and self._usage.paused_until(self._current().name):
+            reply(None)  # paused: no request (TR7, B2)
+            return
+        self._jobs.put(_Job(LOOKUP, request, time.monotonic() + self._line_seconds, reply))
 
     def _current(self):
         with self._lock:
@@ -139,11 +154,11 @@ class Translator:
                 if job is _CHECK:
                     self._check()
                 else:
-                    job.reply(Translation(job.number, self._answer(job)))
+                    job.reply(self._answer(job))
             except Exception as failed:  # a bug never shrinks the pool or leaves a line at "..."
                 if job is not _CHECK:
-                    log_event("not_translated", job.audio_source, error=type(failed).__name__, attempts=0)
-                    job.reply(Translation(job.number, None))
+                    log_event("not_translated", job.source, error=type(failed).__name__, attempts=0)
+                    job.reply(None)
 
     def _answer(self, job: _Job) -> str | None:
         provider = self._current()  # one provider for all of a line's attempts
@@ -189,7 +204,7 @@ class Translator:
                     break
             except Exception as failed:  # an error a provider did not map: treated like a lost connection
                 error = type(failed).__name__
-        log_event("not_translated", job.audio_source, error=error, attempts=made)
+        log_event("not_translated", job.source, error=error, attempts=made)
         return None
 
     def _answered(self, provider, answer) -> None:

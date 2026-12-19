@@ -1,5 +1,5 @@
-"""The settings window's General page: the interface language (issue #5), the global hotkeys (DI4) and starting
-a session at launch (SE1).
+"""The settings window's General page: the interface language (issue #5), the global hotkeys (DI4), reading a
+selection by copying (issue #7) and starting a session at launch (SE1).
 
 A language is saved at once and shows from the next start: while the chosen
 one differs from the language shown now, the page says so beside Restart
@@ -35,6 +35,7 @@ class GeneralPage(Page):
         self._language = settings["interface"]["language"]
         self._hotkeys = dict(settings["hotkeys"])
         self._session = dict(settings["session"])
+        self._lookups = dict(settings["lookups"])
         self.hotkey_edits: dict[str, QKeySequenceEdit] = {}
         self.hotkey_warnings: dict[str, WarningText] = {}
 
@@ -52,7 +53,7 @@ class GeneralPage(Page):
 
         self.group(t("Hotkeys"))
         hotkeys = {"start_stop_session": t("Start or stop a session"), "show_hide_window": t("Show or hide the window"),
-                   "toggle_microphone": t("Turn the microphone on or off")}
+                   "toggle_microphone": t("Turn the microphone on or off"), "lookup": t("Look up the selection")}
         for name, label in hotkeys.items():
             edit = QKeySequenceEdit()
             edit.setMaximumSequenceLength(1)
@@ -61,6 +62,17 @@ class GeneralPage(Page):
             self.hotkey_warnings[name] = WarningText()
             self.full_row(self.hotkey_warnings[name])
         self.full_row(HelpText(t("Click a field and press the keys: Ctrl, Alt or Win with a letter, a digit or F1 to F24.")))
+
+        self.group(t("Selection translation"))
+        self.copy_box = QComboBox()
+        for label, choice in ((t("Ask first"), "ask"), (t("Yes"), "yes"), (t("No"), "no")):
+            self.copy_box.addItem(label, choice)
+        self.row(t("Read it by copying when a program cannot share its selection"), self.copy_box)
+        self.full_row(HelpText(t("The text is on the clipboard for a moment, where programs that watch the clipboard "
+                                 "can see it; then your clipboard is put back and the copy removed from clipboard "
+                                 "history. Never in a terminal.")))
+        self.tell_pushed_out_box = QCheckBox(t("Tell me when a copy pushes out a clipboard history entry"))
+        self.full_row(self.tell_pushed_out_box)
 
         self.group(t("Start-up"))
         self.start_at_launch_box = QCheckBox(t("Start a session when the app opens"))
@@ -74,6 +86,9 @@ class GeneralPage(Page):
             edit.keySequenceChanged.connect(lambda sequence, name=name: self._recorded(name, sequence))
             edit.editingFinished.connect(self._show)  # an emptied field shows the working combination again
         self.start_at_launch_box.toggled.connect(self._start_at_launch)
+        self.copy_box.currentIndexChanged.connect(
+            lambda: self._lookup_setting("copy_to_read", self.copy_box.currentData()))
+        self.tell_pushed_out_box.toggled.connect(lambda on: self._lookup_setting("tell_pushed_out", on))
 
     def _language_chosen(self) -> None:
         self._language = self.language_box.currentData()
@@ -91,6 +106,10 @@ class GeneralPage(Page):
         self._session["start_at_launch"] = on
         self.changed.emit("session", "start_at_launch", on)
 
+    def _lookup_setting(self, key: str, value) -> None:
+        self._lookups[key] = value
+        self.changed.emit("lookups", key, value)
+
     def show_hotkey_problem(self, name: str, text: str) -> None:
         """Why a combination was refused, beside its field; empty once one is taken."""
         if name in self.hotkey_warnings:
@@ -102,6 +121,8 @@ class GeneralPage(Page):
             self._hotkeys[key] = value
         elif section == "session" and key in self._session:
             self._session[key] = value
+        elif section == "lookups" and key in self._lookups:
+            self._lookups[key] = value
         elif (section, key) == ("interface", "language"):
             self._language = value
         else:
@@ -124,3 +145,9 @@ class GeneralPage(Page):
         self.start_at_launch_box.blockSignals(True)
         self.start_at_launch_box.setChecked(bool(self._session["start_at_launch"]))
         self.start_at_launch_box.blockSignals(False)
+        self.copy_box.blockSignals(True)
+        self.copy_box.setCurrentIndex(self.copy_box.findData(self._lookups["copy_to_read"]))
+        self.copy_box.blockSignals(False)
+        self.tell_pushed_out_box.blockSignals(True)
+        self.tell_pushed_out_box.setChecked(bool(self._lookups["tell_pushed_out"]))
+        self.tell_pushed_out_box.blockSignals(False)

@@ -142,3 +142,43 @@ def test_the_counter_matches_the_characters_sent(stub, tmp_path):
     assert all(reply.text for reply in replies)
     sent = sum(len(record["body"]["inputs"][0]["text"]) for record in server.records)
     assert usage.counts("microsoft")["characters"] == sent == sum(map(len, texts))
+
+
+def languages_or_translated(record):
+    """The real service: the language list for a GET to /languages, with its ETag; a translation otherwise."""
+    if record["path"] == "/languages":
+        return 200, {"ETag": '"v1"'}, {"translation": {"en": {"name": "English"}}}
+    return translated(record)
+
+
+def test_a_warm_up_keeps_the_translation_s_connection_open_and_sends_no_key_and_no_text(stub_server, monkeypatch):
+    """#7, Josh's choice B: a lookup's connection is kept open by asking for the language list, which "isn't required"
+    to carry a key (Microsoft's languages page, updated 2026-12-16, read 2026-12-19); its ETag makes the next one a
+    304 with no body."""
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")  # a proxy set in Windows would stand between, and close it itself
+    server = stub_server(languages_or_translated, keep_alive=True)
+    translator = MicrosoftTranslator(KEY, region="eastasia", endpoint=server.url)
+    try:
+        translator.warm(timeout=2.0)
+        translator.warm(timeout=2.0)
+        translator.translate(request(), timeout=2.0)
+    finally:
+        translator.close()
+    first, second, translation = server.records
+    assert (first["method"], first["path"], first["query"], first["body"]) == \
+        ("GET", "/languages", {"api-version": ["3.0"], "scope": ["translation"]}, None)
+    for record in (first, second):
+        assert "Ocp-Apim-Subscription-Key" not in record["headers"]
+        assert "Ocp-Apim-Subscription-Region" not in record["headers"]
+    assert "If-None-Match" not in first["headers"] and second["headers"]["If-None-Match"] == '"v1"'
+    assert translation["headers"]["Ocp-Apim-Subscription-Key"] == KEY
+    assert translation["headers"]["Ocp-Apim-Subscription-Region"] == "eastasia"
+    assert server.connections == 1  # the warm-ups opened the very connection the translation then used
+
+
+def test_a_warm_up_that_finds_no_server_raises_nothing():
+    """A failed warm-up costs only the next lookup's speed."""
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        port = unused.getsockname()[1]
+    MicrosoftTranslator(KEY, endpoint=f"http://127.0.0.1:{port}").warm(timeout=1.0)

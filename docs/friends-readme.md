@@ -5,7 +5,7 @@
 Realtime Subtitles shows live subtitles for everything your PC plays and
 everything your microphone hears: each line in the language it was spoken
 (English or Chinese, or both in one sentence), with its translation beneath
-it.
+it. It also translates text you select in any program (section 9).
 
 You need Windows 10 (22H2) or Windows 11, 64-bit, and an internet connection
 for translation and for one download on the first start. The app is free;
@@ -21,7 +21,8 @@ Each task below fits on one screen:
 6. [Paid AI translation, and where you live](#6-paid-ai-translation-and-where-you-live)
 7. [Test my PC](#7-test-my-pc)
 8. [Saving transcripts and audio](#8-saving-transcripts-and-audio)
-9. [Updating and uninstalling](#9-updating-and-uninstalling)
+9. [Look up selected text](#9-look-up-selected-text)
+10. [Updating and uninstalling](#10-updating-and-uninstalling)
 
 ---
 
@@ -106,7 +107,9 @@ A change made while subtitles run applies from the next session.
   **Ctrl+Alt+S**. The subtitle window shows each original line with its
   translation line beneath it, scrolling up.
 - **Stop:** **Stop session**, or **Ctrl+Alt+S** again.
-- **Show or hide the window:** **Ctrl+Alt+H**.
+- **Show or hide the window:** **Ctrl+Alt+H**, or **Show subtitle window**
+  in the tray menu. A window hidden when you quit stays hidden at the next
+  start.
 - **Microphone on or off:** **Ctrl+Alt+M**, which works even while the
   window is locked or hidden.
 - **Move and resize:** drag the window, or drag its edges. **Lock window**
@@ -237,9 +240,9 @@ live.
 
 **Where files go:** the save folder, `Documents\Realtime Subtitles` unless
 you choose another (**Settings...**, **Saving**, **Browse...**). The tray's
-**Open save folder** opens it. A session's files are named by its start
-time, such as `2026-12-13_20-15.txt` with the `.srt` and `.mp3` beside it,
-and a file is never overwritten. If the folder is inside OneDrive, the app
+**Open save folder** opens it; saved lookups go there too (section 9). A
+session's files are named by its start time, such as `2026-12-13_20-15.txt`
+with the `.srt` and `.mp3` beside it, and a file is never overwritten. If the folder is inside OneDrive, the app
 warns you, because OneDrive uploads what is saved there; pick a local folder
 to keep your files on this PC.
 
@@ -248,7 +251,59 @@ turned off stops saving at once.
 
 ---
 
-## 9. Updating and uninstalling
+## 9. Look up selected text
+
+Select text in any program -- a web page, a chat, a document or a PDF --
+and press **Ctrl+Alt+T**. A popup by the mouse pointer shows the text and,
+under it, its translation ("..." until it arrives). **Copy** copies the
+translation; **Esc** or a click anywhere else closes the popup.
+
+- It works with or without a session, and while the subtitle window is
+  hidden or locked. To change the hotkey: **Settings...**, **General**.
+- It uses the translator you chose (sections 5 and 6) and counts toward
+  its quota. When the free limit is reached, the popup says translation is
+  paused and offers **Switch translator...**; the app never switches to a
+  paid one by itself.
+- **What is sent:** only the text you selected, when you press the hotkey.
+  Text that looks private -- a key, a card number, an ID number, a
+  password -- is not sent until you choose **Hide them and send the rest**,
+  **Send anyway** or **Cancel**; a hidden part never leaves your PC. Over
+  2,000 characters, the popup asks first, with the estimated cost on a paid
+  translator.
+
+**Programs that keep their selection to themselves,** such as WeChat and
+Telegram. The popup asks each time whether to read the text by copying:
+**Read it by copying** (this once), **Always read it by copying**, or
+**Don't copy**. Copying means:
+
+- The text is on the clipboard for a moment, where programs that watch the
+  clipboard can see it; then your clipboard is put back.
+- The copy is removed from clipboard history (**Win+V**). If your clipboard
+  history syncs to your other devices, the copy may reach them before it is
+  removed.
+- When clipboard history is full (25 entries), a copy may push out its
+  oldest unpinned entry, and the popup tells you. Pin the entries you want
+  to keep in **Win+V**.
+
+The app never copies in a terminal, VS Code, Kindle (which copies only with
+its own Copy button) or a program run as administrator. **Settings...**,
+**General** changes the choice: **Ask first**, **Yes** or **No**.
+
+**Your lookups:** **Lookups...** in the tray menu lists this run's lookups,
+newest first, each with **Copy**. They are kept in memory only: quitting the
+app or **Clear** forgets them. To keep them, turn on **Save lookups** (tray
+menu, or **Settings...**, **Saving**; off by default): each lookup is added
+to that day's `lookups_YYYY-MM-DD.txt` in the save folder -- its time, the
+text and its translation, with a private part you hid saved as `[hidden]`.
+
+**Lookups only:** untick **Show subtitle window** in the tray menu. The
+window hides and the app waits in the tray for your lookups; no session is
+needed. The app remembers it, so the window stays hidden at the next start.
+Click the tray icon or press **Ctrl+Alt+H** to bring it back.
+
+---
+
+## 10. Updating and uninstalling
 
 **Updating:** the app does not update itself. When there is a new version,
 quit the app (tray menu, **Quit**), download the new installer and run it,

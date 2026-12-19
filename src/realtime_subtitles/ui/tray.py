@@ -2,8 +2,8 @@
 
 The app lives in the tray: the subtitle window can be hidden, and the menu
 holds every control -- start or stop the session, each source, one sentence
-per line, lock, reset position, the two saving switches, the save folder, settings, Test my PC
-and Quit. Each item only tells the app what the user asked; the app answers
+per line, show the subtitle window (#7), lock, reset position, the three saving switches (Save lookups: #7), the save folder, the
+lookup history (#7), settings, Test my PC and Quit. Each item only tells the app what the user asked; the app answers
 with set_state(), so the menu always shows what is true, and showing it
 never asks for anything. Clicking the icon brings the window back.
 """
@@ -49,11 +49,14 @@ class Tray(QObject):
 
     start_stop = Signal()
     source_toggled = Signal(str, bool)
+    window_shown_toggled = Signal(bool)  # Show subtitle window (#7, F7)
     lock_toggled = Signal(bool)
     reset_position = Signal()
     transcript_toggled = Signal(bool)
     audio_toggled = Signal(bool)
+    lookups_saving_toggled = Signal(bool)  # Save lookups (#7, F6-F7)
     open_save_folder = Signal()
+    open_lookups = Signal()  # the lookup history window (#7, F5)
     open_settings = Signal()
     test_my_pc = Signal()
     quit = Signal()
@@ -75,13 +78,16 @@ class Tray(QObject):
         }
         self._one_sentence = self._switch(t("One sentence per line"), self.one_sentence_toggled.emit)
         self.menu.addSeparator()
+        self._shown = self._switch(t("Show subtitle window"), self.window_shown_toggled.emit)
         self._lock = self._switch(t("Lock window"), self.lock_toggled.emit)
         self._item(t("Reset position"), self.reset_position.emit)
         self.menu.addSeparator()
         self._transcript = self._switch(t("Save transcript"), self.transcript_toggled.emit)
         self._audio = self._switch(t("Save audio (MP3)"), self.audio_toggled.emit)
+        self._lookups_saving = self._switch(t("Save lookups"), self.lookups_saving_toggled.emit)
         self._item(t("Open save folder"), self.open_save_folder.emit)
         self.menu.addSeparator()
+        self._item(t("Lookups..."), self.open_lookups.emit)
         self._item(t("Settings..."), self.open_settings.emit)
         self._item(t("Test my PC"), self.test_my_pc.emit)
         self.menu.addSeparator()
@@ -114,12 +120,14 @@ class Tray(QObject):
         self._switch_item.setVisible(paused)
 
     def set_state(self, running: bool, sources: dict, locked: bool, transcript: bool, audio: bool,
-                  one_sentence: bool) -> None:
+                  one_sentence: bool, lookups: bool, shown: bool) -> None:
         """Show what is true now; tells the app nothing."""
         self._session.setText(t("Stop session") if running else t("Start session"))
         for source, action in self._sources.items():
             action.setChecked(bool(sources.get(source)))
         self._one_sentence.setChecked(one_sentence)
+        self._shown.setChecked(shown)
         self._lock.setChecked(locked)
         self._transcript.setChecked(transcript)
         self._audio.setChecked(audio)
+        self._lookups_saving.setChecked(lookups)

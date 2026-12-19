@@ -11,3 +11,7 @@ space_window_margin = "space_6"
 space_settings_row = "space_2"
 space_settings_section = "space_5"
 space_settings_padding = "space_4"
+# the lookup popup (issue #7): how far it opens from the mouse pointer
+space_popup_pointer = "space_3"
+# the lookup popup: inside the box that holds what a copy left behind, as a warning
+space_popup_notice = "space_2"

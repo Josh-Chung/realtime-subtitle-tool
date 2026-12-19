@@ -12,7 +12,8 @@ thread.
 ## Streams, threads and data
 
 Each box with a dashed border is one thread. Audio never crosses the
-**network boundary**; only final subtitle text does (B1). A capture thread
+**network boundary**; only final subtitle text does (B1), and the text of a
+lookup (below). A capture thread
 never uses audio callbacks and never waits inside a read: it takes the frames
 already there, or sleeps 10 ms, because WASAPI loopback delivers nothing while
 nothing plays (`audio/capture.py`).
@@ -152,6 +153,85 @@ What each path carries, and what it never carries:
 | GitHub release to the test-sets folder | The public test slice (its WAV, its reference text and its credit), once, inbound, each file SHA-256 checked; each request carries only the file's public address and the byte to continue from | Audio, text, keys, anything about the user (B1) |
 | Test my PC to its results and its window | Each run's numbers -- real-time factor, lag, CPU, memory, mixed error rate -- and the advice: a JSON file in the data folder's `pc-test`. To the window: progress as JSON events (the run's threads and sources, then seconds elapsed), and the report through a scratch file the window deletes, its lines worded in the interface language the window passes (`--language`, issue #5) | Any text the recognizer heard; it opens no microphone or speaker |
 | Anything to logs and crash reports | Time, source, event kind, device names, error codes (B1) | Subtitle text, keys |
+
+## Lookups (issue #7)
+
+A lookup is text, not audio: the user selects it in another program and
+presses the lookup hotkey, and only then does it cross the network boundary,
+with any part the user hid kept on the PC ([PRD](selection-translation-prd.md)).
+It uses the subtitles' translator settings, key and usage count, through a
+translator of its own with one worker, so a lookup never waits behind
+subtitle lines and is never their context. One lookup runs at a time; a new
+press replaces it.
+
+```mermaid
+flowchart LR
+    PROG["The program in front: its selected text"]
+
+    subgraph LGUI["Qt GUI thread"]
+        HK["Lookup hotkey, Ctrl+Alt+T (DI4)"]
+        POP["Popup by the mouse pointer"]
+        HIST[("History: the last 100 lookups of this run, in memory only")]
+    end
+
+    subgraph LW["Lookup worker thread"]
+        UIA["UI Automation read: on a thread of its own, time-limited; nothing copied or pressed"]
+        CPY["Read by copying, only as the user allowed: never in a terminal, Kindle or an elevated program"]
+        PRIV{"Privacy check (F2): keys, card numbers, ID numbers, passwords"}
+        LEN{"Over 2,000 characters?"}
+        LDIR["Direction rule (TR3): a tie goes into the interface's language; no context lines"]
+        SAVE["Each translation shown, a hidden part as [hidden] (Save lookups on)"]
+    end
+
+    CB[("Windows clipboard")]
+    CBH[("Clipboard history (Win+V)")]
+
+    subgraph LTR["Lookup translator: 1 worker thread"]
+        LQ["Quota (TR7), retries (TR8), pause (B2)"]
+    end
+
+    WARM["Keep-warm thread: for 10 minutes after a lookup sent, every 60 s"]
+    USE2[("usage.json: the same counts as subtitles (TR7)")]
+    LF["Lookups file: lookups_YYYY-MM-DD.txt in the save folder; the default folder when it is missing (SF1, SF3)"]
+
+    subgraph LNET["Network boundary: the selected text only"]
+        LPRV["The chosen translator (TR4, TR5)"]
+    end
+
+    HK --> UIA
+    PROG -. "read-only" .-> UIA
+    UIA -- "could not read" --> CPY
+    CPY -- "one Ctrl+C" --> PROG
+    PROG -- "the copy" --> CB
+    CB -- "saved first, then put back" --> CPY
+    CPY -. "deletes only its own copy's entry; reads no older one" .-> CBH
+    UIA -- "text" --> PRIV
+    CPY -- "text" --> PRIV
+    PRIV -- "private: hide, send or cancel" --> POP
+    PRIV -- "clear, or each hidden part a marker" --> LEN
+    LEN -- "over: translate anyway or cancel" --> POP
+    LEN --> LDIR --> LQ
+    LQ -- "the text, hidden parts as markers" --> LPRV
+    LPRV -- "the translation; markers put back on the PC" --> LQ
+    LQ -- "characters and tokens sent" --> USE2
+    LQ -- "translated or not translated" --> POP
+    POP -- "each translation shown" --> HIST
+    LQ --> SAVE --> LF
+    WARM -. "GET /languages: no key, no text; Microsoft only" .-> LPRV
+```
+
+| Path | Carries | Never carries |
+|---|---|---|
+| Program to the lookup worker | The selected text, through UI Automation's Text pattern | A key press, a clipboard change |
+| Lookup worker to the program and the clipboard (reading by copying) | Only after UI Automation could not read and the user allowed copying: one Ctrl+C once every key is released, the user's clipboard saved before and put back after, unless they copied something meanwhile | A fake key release; a copy in a terminal, an editor holding one, Kindle, a program run as administrator or the tool itself |
+| Lookup worker to clipboard history | The deletion of the one entry that holds the copied text and was made after the copy began; the entry ids before and after, to tell an entry pushed out of a full history | Any older entry's content; clearing the history |
+| Lookup worker to the lookup translator | The text after the privacy check, whole or with each hidden part as a numbered marker; for a private or over-long text, only after the user chose | A part the user hid; context lines; subtitle finals |
+| Lookup translator to network | The text; for the AI connectors, under their own lookup instructions, the text in the user message as text, never instructions (TR5) | Audio, keys in logs (TR9) |
+| Keep-warm to Microsoft | `GET /languages?api-version=3.0&scope=translation`, every 60 s for 10 minutes after each lookup sent, to keep the connection open | The key, any text; anything while the app is idle; anything to the AI connectors |
+| Lookup translator to usage file | Characters and tokens, in the same monthly count as subtitles (TR7) | Lookup text |
+| Popup to history | Each translation shown, with hidden parts put back, in memory | Anything on disk |
+| Lookup worker to lookups file | While Save lookups is on: the time, the text and its translation, a hidden part as `[hidden]` | Anything while it is off; a lookup that was not translated |
+| Anything to logs | Each step's outcome and time, the program's file name | The text, the translation |
 
 ## State machines
 

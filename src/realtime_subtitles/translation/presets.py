@@ -17,6 +17,7 @@ Prices are in US dollars per million tokens.
 from typing import NamedTuple
 
 from realtime_subtitles.infra.wording import t
+from realtime_subtitles.pipeline.stumbles import CHINESE
 from realtime_subtitles.translation.claude import HAIKU, OPUS, ClaudeTranslator
 from realtime_subtitles.translation.microsoft import ENDPOINT, MicrosoftTranslator
 from realtime_subtitles.translation.openai_compat import DEEPSEEK, GPT, GROK, OpenAICompatibleTranslator
@@ -91,3 +92,29 @@ OWN_PRICE = "your own price, entered in Settings"
 def prices_with(chosen: dict[str, list[float]]) -> dict[str, Price]:
     """The preset prices with the user's own on top (TR7); chosen: model -> [input, output] $ per million tokens."""
     return {**PRICES, **{model: Price(float(paid[0]), float(paid[1]), OWN_PRICE) for model, paid in chosen.items()}}
+
+
+def chosen_model(translator: dict, provider: str) -> str:
+    """The model the user chose for this provider, or else its preset's; "" when it has neither."""
+    return translator["models"].get(provider, "") or (PRESETS[provider].model if provider in PRESETS else "")
+
+
+# A lookup's estimate (#7): its text counted at about 1 token per Chinese character and 1 per 4 other
+# characters, sent with about LOOKUP_INSTRUCTION_TOKENS of instructions and answered with about as many
+# tokens as it holds -- an estimate, as the hourly one is.
+LOOKUP_INSTRUCTION_TOKENS = 150
+
+
+def lookup_tokens(text: str) -> int:
+    """About how many tokens text is: one per Chinese character, one per four other characters."""
+    chinese = len(CHINESE.findall(text))
+    return chinese + (len(text) - chinese) // 4
+
+
+def lookup_cost(model: str, text: str, prices: dict[str, Price] = PRICES) -> float | None:
+    """Estimated dollars to translate this text once, or None when the model has no known price."""
+    price = prices.get(model)
+    if price is None:
+        return None
+    tokens = lookup_tokens(text)
+    return ((LOOKUP_INSTRUCTION_TOKENS + tokens) * price.input + tokens * price.output) / 1_000_000

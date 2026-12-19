@@ -106,7 +106,7 @@ class SubtitleModel:
         elif isinstance(item, SavingNotice) and item.kind == SAVING_STOPPED:  # that file stopped by itself
             if item.name == "audio":
                 self._recording = False
-            else:
+            elif item.name == "transcript":  # the lookups file is no session's: its marks stay
                 self._saving = False
         elif isinstance(item, SessionStarted):  # in the queue's order, so no line of the last session is lost
             self.reset()

@@ -253,7 +253,8 @@ def test_launch_takes_the_hotkeys_and_starts_no_session_unless_asked(app, qapp):
     app.hotkey_problem.connect(lambda *problem: problems.append(problem))
     app.launch()
     settle(app, qapp)
-    assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S", "toggle_microphone": "Ctrl+Alt+M"}
+    assert app.hotkeys.registered == {"start_stop_session": "Ctrl+Alt+S", "toggle_microphone": "Ctrl+Alt+M",
+                                      "lookup": "Ctrl+Alt+T"}
     assert any("Ctrl+Alt+H" in text for text in app.messages)  # the user picks another
     assert [name for name, text in problems if text] == ["show_hide_window"]  # shown beside its field too
     assert app.window.isVisible() and app.sessions.log == []  # SE1: opens stopped
@@ -278,6 +279,47 @@ def test_the_hotkeys_start_and_stop_the_session_and_show_and_hide_the_window(app
     assert not app.window.isVisible()
     app.hotkeys.pressed.emit("show_hide_window")
     assert app.window.isVisible()
+
+
+def shown_item(controller):
+    return next(item for item in controller.tray.menu.actions() if item.text() == "Show subtitle window")
+
+
+def test_show_subtitle_window_in_the_tray_hides_and_shows_it_and_is_remembered(app, qapp):
+    app.window.show()
+    app.tray.window_shown_toggled.emit(False)
+    assert not app.window.isVisible() and not shown_item(app).isChecked()
+    assert app.settings["window"]["shown"] is False and ("window", "shown", False) in app.saved
+    app.tray.window_shown_toggled.emit(True)
+    assert app.window.isVisible() and shown_item(app).isChecked() and ("window", "shown", True) in app.saved
+
+
+def test_the_hotkey_and_the_tray_icon_keep_the_tray_and_the_saved_state_in_step(app, qapp):
+    app.window.show()
+    app.hotkeys.pressed.emit("show_hide_window")
+    assert not app.window.isVisible() and not shown_item(app).isChecked() and ("window", "shown", False) in app.saved
+    app.tray.show_window.emit()  # a click on the tray icon
+    assert app.window.isVisible() and shown_item(app).isChecked() and ("window", "shown", True) in app.saved
+    count = len(app.saved)
+    app.tray.show_window.emit()  # already shown: nothing to keep
+    assert len(app.saved) == count
+
+
+def test_the_app_starts_with_the_window_as_it_was_left(app, qapp):
+    app.settings["window"]["shown"] = False
+    app.launch()
+    settle(app, qapp)
+    assert not app.window.isVisible() and not shown_item(app).isChecked()
+    app.tray.icon.hide()
+
+
+def test_starting_a_session_shows_a_hidden_window(app, qapp):
+    app.settings["window"]["shown"] = False
+    app.launch()
+    app.tray.start_stop.emit()
+    assert app.running and app.window.isVisible() and shown_item(app).isChecked()
+    assert ("window", "shown", True) in app.saved
+    app.tray.icon.hide()
 
 
 def test_the_tray_drives_the_same_controls(app, qapp):
@@ -383,6 +425,28 @@ def test_other_settings_are_saved_for_the_next_start_and_leave_the_session_alone
     assert app.sessions.made[1].settings["save_folder"]["path"] == "D:/elsewhere"
 
 
+def save_lookups_item(controller):
+    return next(item for item in controller.tray.menu.actions() if item.text() == "Save lookups")
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_save_lookups_from_the_tray_is_remembered_and_applies_from_the_next_lookup(app, qapp, running):
+    if running:
+        app.start()
+    app.tray.lookups_saving_toggled.emit(True)
+    settle(app, qapp)
+    assert app.settings["lookups"]["save"] is True and ("lookups", "save", True) in app.saved
+    assert save_lookups_item(app).isChecked()
+    assert app.messages == [] and app.sessions.log == ([("start", 1)] if running else [])  # no session's business
+    app.tray.lookups_saving_toggled.emit(False)
+    assert app.settings["lookups"]["save"] is False and not save_lookups_item(app).isChecked()
+
+
+def test_save_lookups_switched_in_settings_shows_in_the_tray(app):
+    app.apply_setting("lookups", "save", True)
+    assert save_lookups_item(app).isChecked() and ("lookups", "save", True) in app.saved
+
+
 def test_every_saved_change_is_told_so_an_open_settings_window_can_follow_the_tray(app):
     told = []
     app.setting_changed.connect(lambda *change: told.append(change))
@@ -480,6 +544,14 @@ def test_a_provider_that_cannot_be_built_changes_nothing_and_says_why(app, qapp)
 def test_switching_while_stopped_applies_from_the_next_session(app, qapp):
     app.switch_translator("deepseek")
     assert app.saved == [("translator", "provider", "deepseek")] and "next session" in app.messages[-1]
+
+
+def test_the_lookup_hotkey_asks_for_a_lookup_with_or_without_a_session(app, qapp):
+    """Issue #7: Ctrl+Alt+T looks up the selection; lookups need no session."""
+    asked = []
+    app.lookup_asked.connect(lambda: asked.append(True))
+    app.hotkeys.pressed.emit("lookup")
+    assert asked == [True] and app.sessions.log == []
 
 
 def test_the_microphone_hotkey_switches_the_microphone_as_a_click_on_mic_does(app, qapp):

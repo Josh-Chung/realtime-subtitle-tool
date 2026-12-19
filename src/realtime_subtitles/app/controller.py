@@ -21,6 +21,9 @@ each stream applies it at the end of its line in progress.
 A Start that finds the speech model missing or wrong asks for the download
 window (PK3), naming the files to fetch.
 
+The lookup hotkey (#7) is handed on as lookup_asked: lookups need no
+session, and run in their own flow (app/lookups.py).
+
 When the free limit pauses translation, its notice and a tray item offer
 the switch window; nothing switches provider but the user's click there
 (B2), and a switch reaches a running session at once.
@@ -45,7 +48,7 @@ from realtime_subtitles.translation.keys import provider_label
 from realtime_subtitles.translation.translator import PAUSED, RESUMED, TranslationNotice
 from realtime_subtitles.ui import theme
 
-HOTKEYS = ("start_stop_session", "show_hide_window", "toggle_microphone")
+HOTKEYS = ("start_stop_session", "show_hide_window", "toggle_microphone", "lookup")
 SAVING = {"transcript": "transcript", "audio": "audio_file"}  # the switch -> its settings section
 LOOK = ("theme", "font_family", "font_size", "background_opacity", "original_color", "translation_color")
 
@@ -57,6 +60,7 @@ class Controller(QObject):
     finished = Signal()  # after Quit: the session is stopped, the app may close
     setting_changed = Signal(str, str, object)  # every change saved, from anywhere: an open settings window follows
     hotkey_problem = Signal(str, str)  # a hotkey's name and why it was refused; empty once it is taken
+    lookup_asked = Signal()  # the lookup hotkey (#7)
     running_changed = Signal(bool)  # a session started or stopped: settings that wait for the next Start say so
     offer_switch = Signal()  # B2: the user asked to see the paid providers; only their click in it switches
     model_needed = Signal(object)  # PK3: the names of the speech model's files a Start found missing or wrong
@@ -87,10 +91,12 @@ class Controller(QObject):
         tray.source_toggled.connect(lambda source, on: self.set_source(source, on))
         window.source_toggled.connect(lambda source, on: self.set_source(source, on))  # PC and Mic (issue #1)
         tray.one_sentence_toggled.connect(lambda on: self.set_one_sentence(on))
+        tray.window_shown_toggled.connect(lambda on: self.set_window_shown(on))
         tray.lock_toggled.connect(lambda on: self.set_locked(on))
         tray.reset_position.connect(window.reset_position)
         tray.transcript_toggled.connect(lambda on: self.set_saving("transcript", on))
         tray.audio_toggled.connect(lambda on: self.set_saving("audio", on))
+        tray.lookups_saving_toggled.connect(lambda on: self.set_lookups_saving(on))
         tray.open_save_folder.connect(self.open_save_folder)
         tray.show_window.connect(self.show_window)
         tray.switch_asked.connect(self.offer_switch.emit)
@@ -104,7 +110,7 @@ class Controller(QObject):
         """The window where it was, the hotkeys taken; a session only if asked for (SE1)."""
         self.window.set_locked(self.settings["window"]["locked"])
         self.window.place(self.settings.get("window_positions", {}))
-        self.window.show()
+        self.window.setVisible(self.settings["window"]["shown"])  # as it was left (#7)
         self.tray.icon.show()
         self.apply_hotkeys()
         self._show_state()
@@ -139,6 +145,7 @@ class Controller(QObject):
             return
         self.running = True
         self._generation += 1
+        self.set_window_shown(True)  # a session shows its subtitles (#7, URD open point 8)
         self.window.set_running(True)
         self._show_state()
         self.running_changed.emit(True)
@@ -192,6 +199,8 @@ class Controller(QObject):
             self.set_saving("transcript" if section == "transcript" else "audio", value)
         elif (section, key) == ("window", "locked"):
             self.set_locked(value)
+        elif (section, key) == ("lookups", "save"):
+            self.set_lookups_saving(value)
         elif (section, key) == ("lines", "one_sentence_per_line"):
             self.set_one_sentence(value)
         elif section == "hotkeys":
@@ -249,6 +258,12 @@ class Controller(QObject):
                 self._tasks.submit(self._saving_off_task, name)
         self._show_state()
 
+    def set_lookups_saving(self, on: bool) -> None:
+        """Save lookups (#7): the lookup flow reads it at each lookup, so it applies from the next one, with or
+        without a session."""
+        self._remember("lookups", "save", on)
+        self._show_state()
+
     def _saving_off_task(self, name: str) -> None:
         if self._live is not None:
             self._live.saving_off(name)
@@ -282,12 +297,21 @@ class Controller(QObject):
 
     # --- the window, the folder, notices --------------------------------------------------
 
+    def set_window_shown(self, on: bool) -> None:
+        """Show subtitle window (#7): the tray switch, Ctrl+Alt+H, the tray icon and a Start all come here, so the
+        window, the tray's check mark and the kept setting agree; the app starts with the window as it was left."""
+        self.window.setVisible(on)
+        if on:
+            self.window.raise_()
+        if self.settings["window"]["shown"] != on:
+            self._remember("window", "shown", on)
+        self._show_state()
+
     def show_window(self) -> None:
-        self.window.show()
-        self.window.raise_()
+        self.set_window_shown(True)
 
     def toggle_window(self) -> None:
-        self.window.setVisible(not self.window.isVisible())
+        self.set_window_shown(not self.window.isVisible())
 
     def _hotkey(self, name: str) -> None:
         if name == "start_stop_session":
@@ -296,6 +320,8 @@ class Controller(QObject):
             self.toggle_window()
         elif name == "toggle_microphone":
             self.set_source(MICROPHONE, not self.settings["sources"][MICROPHONE])
+        elif name == "lookup":
+            self.lookup_asked.emit()
 
     def open_save_folder(self) -> None:
         """The chosen folder; if it is gone, the default one, made if needed -- never the chosen one (SF3)."""
@@ -346,4 +372,5 @@ class Controller(QObject):
         self.window.set_sources(self.settings["sources"])
         self.tray.set_state(self.running, self.settings["sources"], self.settings["window"]["locked"],
                             self.settings["transcript"]["enabled"], self.settings["audio_file"]["enabled"],
-                            self.settings["lines"]["one_sentence_per_line"])
+                            self.settings["lines"]["one_sentence_per_line"], self.settings["lookups"]["save"],
+                            self.settings["window"]["shown"])

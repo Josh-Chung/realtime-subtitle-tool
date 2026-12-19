@@ -16,19 +16,22 @@ from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel, QScrollArea, Q
 
 from realtime_subtitles.app.gui import start_interface_language
 from realtime_subtitles.app.model_download import plan_download
+from realtime_subtitles.lookup.history import Lookup
 from realtime_subtitles.infra import display_language
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import ENGLISH, SIMPLIFIED, TRADITIONAL
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.ui import test_my_pc_window as pc_window
 from realtime_subtitles.ui import theme
+from realtime_subtitles.ui.lookup_history import LookupHistoryWindow
+from realtime_subtitles.ui.lookup_popup import LookupPopup
 from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
 from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
 from tests.app.test_model_download import FakeServer, tiny_spec
-from tests.ui.test_interface_language import NoKeys, QuietMeter
+from tests.ui.test_interface_language import NoKeys, QuietMeter, popup_states
 from tests.ui.test_test_my_pc_window import FakeCheck, record
 
 
@@ -178,5 +181,31 @@ def test_test_my_pc_fits_its_words(qapp, language):
         qapp.processEvents()
         assert not window.turn_off[next(iter(window.turn_off))].isHidden()
         assert before + clipped(window) == []
+    finally:
+        window.close()
+
+
+def test_the_lookup_popup_fits_its_words_in_every_state(qapp, language):
+    popup, found = LookupPopup(copy=lambda text: None), []
+    try:
+        for state in popup_states("No key is kept."):
+            popup.show_state(state)
+            found += clipped(shown(qapp, popup))
+        assert found == []
+    finally:
+        popup.close()
+
+
+def test_the_lookup_history_window_fits_its_words(qapp, language):
+    from datetime import datetime
+
+    window = LookupHistoryWindow(copy=lambda text: None)
+    try:
+        window.open([])
+        found = clipped(window)
+        window.set_saving(True)
+        window.open([Lookup(datetime(2026, 12, 19, 14, 5), "look this up", "划词")])
+        qapp.processEvents()
+        assert found + clipped(window) == []
     finally:
         window.close()

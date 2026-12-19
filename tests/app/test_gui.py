@@ -14,6 +14,7 @@ from realtime_subtitles.infra import wording
 from realtime_subtitles.infra.display_language import FOLLOW_WINDOWS
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import ENGLISH, SIMPLIFIED, TRADITIONAL
+from realtime_subtitles.ui import foreground as front
 
 
 @pytest.fixture
@@ -119,8 +120,71 @@ def test_a_session_loads_the_model_with_the_threads_and_line_closing_silence_in_
 
     assert settings["recognition"]["line_closing_silence"] == 1.2  # Settings Contract row 19 (Josh, 2026-12-13)
     settings["recognition"]["threads"] = 1
-    gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, lambda text: None)
+    gui.session_maker(queue.Queue(), Ready(), tmp_path, None)(settings, lambda text: None)
     assert asked == [(1, 1.2)]
+
+
+def test_every_session_counts_into_the_one_usage_counter_the_app_made(settings, monkeypatch, tmp_path):
+    """Each counter reads the counts file once and later writes its whole copy back, so two would lose counts."""
+    given = []
+    monkeypatch.setattr(gui, "LiveSession", lambda *args, **kwargs: given.append(kwargs["usage"]))
+    monkeypatch.setattr(gui, "provider_for", lambda translator: (object(), ""))
+
+    class Ready:
+        def ready(self, tell, threads, line_closing_silence):
+            return None
+
+    usage = object()
+    new_session = gui.session_maker(queue.Queue(), Ready(), tmp_path, usage)
+    new_session(settings, lambda text: None)
+    new_session(settings, lambda text: None)
+    assert given == [usage, usage]
+
+
+class FakePopup:
+    def __init__(self):
+        self.calls = []
+        self.over = False  # whether the pointer is over the popup
+
+    def open_at(self, pointer):
+        self.calls.append(("open at", pointer))
+
+    def show_state(self, state):
+        self.calls.append(("show", state.kind))
+
+    def take_keyboard(self):
+        self.calls.append(("keyboard",))
+
+    def withdraw(self):
+        self.calls.append(("withdraw",))
+
+    def covers(self, point):
+        return self.over
+
+
+class FakeFlow:
+    def __init__(self):
+        self.windows = []
+
+    def look_up(self, window):
+        self.windows.append(window)
+
+
+def test_a_lookup_remembers_the_program_in_front_and_opens_its_popup_by_the_pointer_once(qapp):
+    """The popup takes the keyboard only once the selection is read, so the reading never finds the popup itself."""
+    from realtime_subtitles.app.lookups import READING, TRANSLATED, TRANSLATING, LookupState
+
+    popup, flow, given = FakePopup(), FakeFlow(), []
+    link = gui.LookupLink(flow, popup, pointer=lambda: "the pointer", foreground=lambda: 4242, give_focus=given.append)
+    link.look_up()
+    for kind in (READING, TRANSLATING, TRANSLATED):
+        link.show(LookupState(1, kind, "look this up"))
+
+    assert flow.windows == [4242]  # the flow copies only from the program that was in front
+    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", TRANSLATING), ("keyboard",),
+                           ("show", TRANSLATED)]
+    link.give_back()
+    assert given == [4242]
 
 
 def test_the_loaded_model_closes_lines_after_the_silence_the_app_asks_for():
@@ -152,7 +216,7 @@ def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and
     settings["translator"].update(provider="custom", models={"custom": "local-model", "openai": "another-model"},
                                   base_url="http://localhost:11434/v1", region="")
     told = []
-    gui.session_maker(queue.Queue(), Ready(), tmp_path)(settings, told.append)
+    gui.session_maker(queue.Queue(), Ready(), tmp_path, None)(settings, told.append)
     assert asked == [("custom", "local-model", "", "http://localhost:11434/v1")]
     assert told == ["No key. Original subtitles continue without translation."]
 
@@ -184,3 +248,97 @@ def test_in_english_no_catalog_and_no_qt_translator_is_loaded(qapp):
 
 def test_by_default_the_interface_follows_windows():
     assert load_defaults()["interface"]["language"] == FOLLOW_WINDOWS
+
+
+def test_through_the_copy_offer_and_the_copy_the_program_keeps_the_keyboard(qapp):
+    """In WeChat a copy after an offer that took the keyboard copied nothing, while Yes, never asked, worked
+    (Josh, 2026-12-19)."""
+    from realtime_subtitles.app.lookups import ASK_COPY, COPYING, READING, TRANSLATED, TRANSLATING, LookupState
+
+    popup = FakePopup()
+    link = gui.LookupLink(FakeFlow(), popup, pointer=lambda: "the pointer", foreground=lambda: 4242,
+                          give_focus=lambda window: None)
+    link.look_up()
+    for kind in (READING, ASK_COPY, COPYING, TRANSLATING, TRANSLATED):
+        link.show(LookupState(1, kind))
+
+    assert popup.calls == [("open at", "the pointer"), ("show", READING), ("show", ASK_COPY), ("show", COPYING),
+                           ("show", TRANSLATING), ("keyboard",), ("show", TRANSLATED)]
+
+
+def offer_link(front: list, held: set, popup=None):
+    """A link whose lookup, from window 4242, waits at the copy offer."""
+    from realtime_subtitles.app.lookups import ASK_COPY, READING, LookupState
+
+    link = gui.LookupLink(FakeFlow(), popup or FakePopup(), pointer=lambda: "the pointer", foreground=lambda: front[0],
+                          give_focus=lambda window: None, key_down=lambda code: code in held)
+    link.look_up()
+    link.show(LookupState(1, READING))
+    link.show(LookupState(1, ASK_COPY))
+    return link
+
+
+@pytest.mark.parametrize("front_now, pressed, over, withdrawn", [
+    (4242, set(), False, False),  # the program still in front, nothing pressed
+    (0, set(), False, False),  # Windows between two windows: none in front
+    (777, set(), False, True),  # another program came to the front
+    (4242, {front.VK_LBUTTON}, False, True),  # a click elsewhere
+    (4242, {front.VK_RBUTTON}, False, True),
+    (4242, {front.VK_LBUTTON}, True, False),  # a click on the popup: its own buttons
+    (4242, {front.VK_ESCAPE}, True, True),  # Esc, wherever the pointer is
+])
+def test_while_the_offer_waits_esc_a_click_elsewhere_or_another_program_withdraws_it(qapp, front_now, pressed,
+                                                                                   over, withdrawn):
+    """The offer holds no keyboard, so it cannot close by losing it, as the popup does elsewhere: the link
+    watches for what would have taken it."""
+    popup, at_front, held = FakePopup(), [4242], set()
+    link = offer_link(at_front, held, popup)
+    assert link.watching_offer()
+    popup.over = over
+    at_front[0] = front_now
+    held.update(pressed)
+    link.check_offer()
+    assert (("withdraw",) in popup.calls) == withdrawn and link.watching_offer() == (not withdrawn)
+
+
+def test_a_button_or_key_already_held_as_the_offer_opens_does_not_withdraw_it(qapp):
+    popup, held = FakePopup(), {front.VK_LBUTTON, front.VK_ESCAPE}
+    link = offer_link([4242], held, popup)
+    link.check_offer()
+    assert ("withdraw",) not in popup.calls
+    held.clear()
+    link.check_offer()
+    held.add(front.VK_ESCAPE)  # pressed again: now it counts
+    link.check_offer()
+    assert ("withdraw",) in popup.calls
+
+
+class FakeHistory:
+    def __init__(self):
+        self.added = []
+
+    def add(self, text, translation):
+        self.added.append((text, translation))
+
+
+def test_each_translation_the_popup_shows_goes_into_the_history(qapp):
+    """Only what was shown: a lookup a newer one replaced never reaches the popup, and neither does it the
+    history (F5)."""
+    from realtime_subtitles.app.lookups import NOT_TRANSLATED, READING, TRANSLATED, TRANSLATING, LookupState
+
+    history = FakeHistory()
+    link = gui.LookupLink(FakeFlow(), FakePopup(), pointer=lambda: "the pointer", foreground=lambda: 4242,
+                          give_focus=lambda window: None, history=history)
+    link.look_up()
+    for state in (LookupState(1, READING), LookupState(1, TRANSLATING, "look this up"),
+                  LookupState(1, TRANSLATED, "look this up", "查一下"), LookupState(2, NOT_TRANSLATED, "failed")):
+        link.show(state)
+    assert history.added == [("look this up", "查一下")]
+
+
+def test_once_the_offer_is_answered_the_watch_stops(qapp):
+    from realtime_subtitles.app.lookups import COPYING, LookupState
+
+    link = offer_link([4242], set())
+    link.show(LookupState(1, COPYING))
+    assert not link.watching_offer()

@@ -94,8 +94,14 @@ def test_the_page_opens_on_the_saved_combinations(page):
 
 def test_the_microphone_hotkey_has_its_own_row_beside_the_other_two(page):
     """Issue #1: a third hotkey, changed like the other two."""
-    assert list(page.hotkey_edits) == ["start_stop_session", "show_hide_window", "toggle_microphone"]
+    assert list(page.hotkey_edits)[:3] == ["start_stop_session", "show_hide_window", "toggle_microphone"]
     assert shown(page, "toggle_microphone") == "Ctrl+Alt+M"
+
+
+def test_the_lookup_hotkey_has_its_own_row_after_the_others(page):
+    """Issue #7: Ctrl+Alt+T looks up the selection, changed like the other hotkeys."""
+    assert list(page.hotkey_edits) == ["start_stop_session", "show_hide_window", "toggle_microphone", "lookup"]
+    assert shown(page, "lookup") == "Ctrl+Alt+T"
 
 
 def test_a_recorded_combination_is_said_in_the_hotkeys_own_words(page):
@@ -136,3 +142,20 @@ def test_starting_a_session_at_launch_is_a_switch(page):
 def test_a_saved_combination_in_the_hotkeys_words_shows_in_its_field(page, ours, qt):
     page.reflect("hotkeys", "show_hide_window", ours)
     assert shown(page, "show_hide_window") == qt
+
+
+def test_reading_by_copying_is_ask_first_yes_or_no_and_saved_at_once(page):
+    box = page.copy_box
+    assert [box.itemData(i) for i in range(box.count())] == ["ask", "yes", "no"] and box.currentData() == "ask"
+    box.setCurrentIndex(box.findData("yes"))
+    assert page.changes == [("lookups", "copy_to_read", "yes")]
+    page.reflect("lookups", "copy_to_read", "no")  # the popup's answer shows in an open window
+    assert box.currentData() == "no" and len(page.changes) == 1
+
+
+def test_telling_a_pushed_out_entry_is_a_switch_the_popup_can_turn_off(page):
+    assert page.tell_pushed_out_box.isChecked()
+    page.tell_pushed_out_box.setChecked(False)
+    assert page.changes == [("lookups", "tell_pushed_out", False)]
+    page.reflect("lookups", "tell_pushed_out", True)
+    assert page.tell_pushed_out_box.isChecked() and len(page.changes) == 1

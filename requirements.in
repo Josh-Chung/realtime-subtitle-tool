@@ -25,3 +25,8 @@ PySide6-Essentials
 # M5: the session's audio file -- MP3 through LAME (AF2), LGPL-3.0, in its own
 # replaceable .pyd (PK4, MEMORY.md)
 lameenc
+
+# #7 F1: reading by copying -- the tool deletes its own copy from Windows'
+# clipboard history (Python's WinRT bindings, MIT)
+winrt-runtime
+winrt-Windows.ApplicationModel.DataTransfer

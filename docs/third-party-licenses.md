@@ -50,6 +50,11 @@ pin the exact versions; when a version changes, re-check its row.
 | truststore | 0.10.5 | MIT (PyPI, read 2026-12-10) | Needed by httpx2, and used by the model download (`infra/pinned.py`): TLS checks go through Windows' own verifier, which fetches a missing root certificate on a fresh PC |
 | typing-extensions | 4.16.0 | PSF-2.0 (PyPI, read 2026-12-10) | Needed by pydantic, anthropic and openai |
 | typing-inspection | 0.4.5 | MIT (PyPI, read 2026-12-10) | Needed by pydantic |
+| winrt-runtime | 4.2.1 | MIT (PyPI license expression, read 2026-12-19) | Python's WinRT bindings (pywinrt), for reading by copying (#7 F1): the tool deletes its own copy from Windows' clipboard history (`Clipboard.GetHistoryItemsAsync`, `DeleteItemFromHistory`); the runtime the namespace packages below build on |
+| winrt-Windows.ApplicationModel.DataTransfer | 4!10.0.28000.3231 | MIT (PyPI license expression, read 2026-12-19) | Python's WinRT bindings (pywinrt), for reading by copying (#7 F1): the tool deletes its own copy from Windows' clipboard history (`Clipboard.GetHistoryItemsAsync`, `DeleteItemFromHistory`); the clipboard and its history |
+| winrt-Windows.Foundation | 4!10.0.28000.3231 | MIT (PyPI license expression, read 2026-12-19) | Needed by winrt-Windows.ApplicationModel.DataTransfer |
+| winrt-Windows.Foundation.Collections | 4!10.0.28000.3231 | MIT (PyPI license expression, read 2026-12-19) | Needed by winrt-Windows.ApplicationModel.DataTransfer |
+| winrt-Windows.Storage.Streams | 4!10.0.28000.3231 | MIT (PyPI license expression, read 2026-12-19) | Needed by winrt-Windows.ApplicationModel.DataTransfer |
 | lameenc | 1.9.0 | LGPL-3.0-or-later (PyPI and the repository's LICENSE, read 2026-12-10) | The MP3 encoder (AF2, PK4), Josh's choice on 2026-12-10. It builds LAME into its one `.pyd` module, which stays a separate, replaceable file in the one-folder build. LAME is "licensed under the LGPL" (https://lame.sourceforge.io/, no version number given; read 2026-12-10); lameenc's `CMakeLists.txt` on main fetches LAME 4.0 (SHA-256 pinned there). LAME's own decoder, mpglib, is GPL (https://lame.sourceforge.io/license.txt): lameenc builds without it (`--disable-decoder`; on Windows `patch-lame.cmake` removes the mpglib sources and `HAVE_MPGLIB`, and LAME 4.0 no longer ships them), read 2026-12-10; the M6 notices check confirms it in the shipped module |
 
 ## Shipped components that are not pip packages
@@ -97,6 +102,12 @@ Their own dependencies are recorded here when they enter a lock file.
 | uv | 0.13.13 | Apache-2.0 OR MIT | winget package `astral-sh.uv`, publisher Astral Software Inc. |
 | Inno Setup (the compiler, `ISCC.exe`) | 7.1.1 | Inno Setup License: use for any purpose, commercial included, and redistribution are allowed; binary copies keep the copyright notices and web site addresses; the origin is not misrepresented (https://jrsoftware.org/files/is/license.txt, read 2026-12-12) | https://jrsoftware.org/isdl.php, "Recommended" (read 2026-12-12); also winget package `JRSoftware.InnoSetup.7`; installed per-user. Builds the installer (PK2) |
 | ffmpeg | 8.0.1 (gyan.dev full build) | GPL-3.0-or-later (read from `ffmpeg -L`; built with `--enable-gpl --enable-version3`) | Used once to cut and join the public-domain test WAV; its output is not covered by its license, and ffmpeg is never shipped |
+
+## Ideas only, no code used
+
+| Project | License | Source | What was taken |
+|---|---|---|---|
+| Pot (pot-desktop) and its selection library | GPL-3.0 (GitHub's license detection of each repository's `LICENSE`, read 2026-12-19) | https://github.com/pot-app/pot-desktop and https://github.com/pot-app/Selection | Selection translation's order (#7): read the selection through UI Automation first, and copy only where that fails. The idea only: no code, text or asset was copied (B5); `lookup/selection.py` and `lookup/copying.py` are written from Microsoft's documentation and the Windows SDK headers |
 
 ## Models and test sets
 

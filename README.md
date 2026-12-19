@@ -40,6 +40,10 @@ translation keys, Test my PC and saved files, one screen per task.
 - **Sessions and saved files.** A session runs from Start to Stop. A
   transcript file (plain text or SRT) and an audio file (MP3) are optional,
   off by default, and go to a save folder you pick.
+- **Look up selected text.** Select text in any program and press
+  Ctrl+Alt+T: a popup by the mouse pointer shows its translation, through
+  the same translator, with or without a session. A history of this run's
+  lookups, and a daily lookups file, off by default.
 - **In English or Chinese.** The app's own words -- menus, settings,
   notices, the installer -- follow Windows' display language: English,
   Simplified or Traditional Chinese. A setting picks one instead.
@@ -54,8 +58,15 @@ tested rule during the build:
 - **Audio stays on your PC.** Recognition is local. Only finals -- the fixed
   text of each finished sentence -- go to the translator you chose. No cloud
   recognition, no telemetry.
-- **Nothing from speech is saved unless you turn saving on.** Logs and crash
-  reports never hold subtitle text.
+- **A lookup sends only the text you selected,** when you press its hotkey.
+  Text that looks private -- a key, a card number, an ID number, a
+  password -- waits for your choice, and a part you hide never leaves the
+  PC. For 10 minutes after a lookup, the Microsoft connector asks every 60
+  s for its language list, without your key and without any text, to keep
+  its connection open; an idle app sends nothing.
+- **Nothing from speech is saved unless you turn saving on,** and a lookup
+  only while Save lookups is on. Logs and crash reports never hold
+  subtitle or lookup text.
 - **Keys stay in Windows Credential Manager** -- never in config files, logs,
   transcript files or crash reports.
 - **Paid translation is opt-in.** When the free quota runs out, translation
@@ -108,9 +119,10 @@ with a human owner making the decisions.
   records every library, model and tool with its license, before it is added.
 - **Project memory** -- [`MEMORY.md`](MEMORY.md) records facts, decisions
   with the alternatives considered, and lessons learned; what a session
-  rarely needs (decisions about one finished area, the milestones' gate
-  evidence, errors already fixed) moves to
-  [`MEMORY-archive.md`](MEMORY-archive.md).
+  rarely needs moves to [`MEMORY-archive.md`](MEMORY-archive.md) (decisions
+  about one finished area, the milestones' gate evidence) and
+  [`MEMORY-archive-errors.md`](MEMORY-archive-errors.md) (errors already
+  fixed).
 
 ## Development setup
 
@@ -197,6 +209,17 @@ Windows 10 22H2 or Windows 11, x64.
    tokens sent are counted per provider per month in
    `%APPDATA%\RealtimeSubtitles\usage.json`.
 
+   Selection translation (issue #7): `--read-selection
+   SECONDS` waits that long while you select text in another program, then
+   reads the selection through UI Automation three times, half a second
+   apart, and prints what each attempt found. Nothing is copied, pressed or
+   saved. `--check-clipboard-history` checks that the tool can delete its
+   own copy from Windows' clipboard history (Win+V): it saves your
+   clipboard, copies a marker text, deletes that one history entry, puts
+   your clipboard back and compares. It changes the clipboard for a moment,
+   and it does not run while the history is full (25 entries), since a new
+   copy would push out the oldest unpinned entry.
+
    The PC test itself (milestone M2) needs the shortlist's model files (each
    with its source and pin in `models.toml`) and the public test slice: put
    ASCEND's test file in the data folder's `test-sets/ascend/`, then run
@@ -241,12 +264,34 @@ Windows 10 22H2 or Windows 11, x64.
    **Stop** to end it; the **PC** and **Mic** buttons beside them switch each
    source on or off, and are outlined instead of filled while it is off. With the Outline
    only theme, while a session runs, the buttons show while the mouse is over
-   the window. Ctrl+Alt+H shows or hides the window, and Ctrl+Alt+M turns the
+   the window. Ctrl+Alt+H (or **Show subtitle window** in the tray menu)
+   shows or hides the window, and the app starts with it as you left it;
+   starting a session shows it. Ctrl+Alt+M turns the
    microphone on or off, even while the window is locked. While a source is
    off, the window says "PC audio off" or "Mic off" at its top right.
+   Select text in any program and press Ctrl+Alt+T to see its translation
+   in a popup by the mouse pointer, with or without a session (issue #7:
+   the [URD](docs/selection-translation.md) and the
+   [PRD](docs/selection-translation-prd.md)).
+   Text that looks private -- a key, a card number, an ID number, a
+   password -- is held back until you choose to hide it, send it or cancel.
+   Where a program cannot share its selection (WeChat, Telegram), the popup
+   offers to read it by copying, this once or always: the text is on the
+   clipboard for a moment, then your clipboard is put back and the copy
+   removed from clipboard history. Never in a terminal, VS Code, Kindle
+   (which copies only with its own Copy button) or a program run as
+   administrator.
+   Windows usually keeps no copy in clipboard history; if a copy does
+   push the oldest unpinned entry out of a full history (25 entries), the
+   popup says so. Settings, General changes both. **Lookups...** in the
+   tray menu lists this run's lookups, newest first, each with **Copy**;
+   they are kept in memory only, and **Clear** forgets them. **Save lookups**
+   (tray menu, or Settings, Saving; off by default) also adds each one to
+   `lookups_YYYY-MM-DD.txt` in the save folder: its time, the text and its
+   translation, with a private part you hid saved as `[hidden]`.
    Right-click the
-   tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
-   saving a transcript or MP3, **Settings...**, **Test my PC** and **Quit**.
+   tray icon for the rest: the two sources, **One sentence per line**, **Show subtitle window**, **Lock window** (click-through),
+   saving a transcript, MP3 or lookups, **Lookups...**, **Settings...**, **Test my PC** and **Quit**.
 
    **Test my PC** checks whether this PC keeps up with live subtitles, and
    says what to change. It runs the speech model on a public test slice

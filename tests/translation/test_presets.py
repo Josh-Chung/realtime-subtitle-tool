@@ -99,3 +99,22 @@ def test_switching_provider_takes_effect_without_a_restart(stub_server, monkeypa
         translator.stop()
     assert (first.text, second.text) == ("一", "二")
     assert (len(microsoft.records), len(claude.records)) == (1, 1)
+
+
+def test_the_chosen_model_is_the_user_s_or_else_the_preset_s():
+    from realtime_subtitles.translation.presets import chosen_model
+
+    assert chosen_model({"models": {"claude": "claude-opus-5-5"}}, "claude") == "claude-opus-5-5"
+    assert chosen_model({"models": {}}, "claude") == PRESETS["claude"].model
+    assert chosen_model({"models": {}}, "custom") == ""
+
+
+def test_a_lookup_s_cost_counts_its_tokens_both_ways_plus_the_instructions():
+    from realtime_subtitles.translation.presets import LOOKUP_INSTRUCTION_TOKENS, lookup_cost, lookup_tokens
+
+    assert lookup_tokens("这是八个汉字吧啊") == 8 and lookup_tokens("abcd" * 10) == 10
+    prices = {"model-a": Price(2.0, 10.0, "test")}
+    tokens = lookup_tokens("abcd" * 100)
+    expected = ((LOOKUP_INSTRUCTION_TOKENS + tokens) * 2.0 + tokens * 10.0) / 1_000_000
+    assert lookup_cost("model-a", "abcd" * 100, prices) == pytest.approx(expected)
+    assert lookup_cost("unknown-model", "abcd", prices) is None

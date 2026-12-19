@@ -21,8 +21,12 @@ KINDS = {
     "not_translated", "translation_warned", "translation_paused", "translation_resumed", "translation_switched", "key_rejected",
     "saving_moved", "saving_stopped",
     "hotkey_refused", "session_failed",
+    "lookup_read", "lookup_translator_built", "lookup_answered", "lookup_copied",  # #7: steps and times, never the text
 }
-TEXT_FIELDS = {"device", "error", "provider"}  # device names (B1 allows them), error codes or class names, provider names
+# device names (B1 allows them), error codes or class names, provider names, a fixed outcome word,
+# a program's file name, such as Discord.exe (#7: which programs answer a lookup), and a fixed word for what
+# became of a copy's clipboard history entry (#7)
+TEXT_FIELDS = {"device", "error", "provider", "outcome", "program", "history"}
 
 _logger = logging.getLogger(LOGGER_NAME)
 _logger.setLevel(logging.INFO)

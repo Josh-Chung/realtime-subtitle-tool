@@ -3,9 +3,9 @@
 > **Scope:** Persistent per-project memory for the agent building and
 > maintaining the realtime subtitle tool. Read at session start, written per
 > the Write Rules below. Ships with empty tables, except five starter
-> Operational Rules. With its archive, `MEMORY-archive.md`, the **only**
-> workflow files agents modify on their own initiative -- all others are
-> read-only.
+> Operational Rules. With its archives, `MEMORY-archive.md` and
+> `MEMORY-archive-errors.md`, the **only** workflow files agents modify on
+> their own initiative -- all others are read-only.
 
 > **Encoding:** structure in English; entries in the project's working
 > language. UTF-8-safe edits only (BD-5), prefer targeted edits, inspect the
@@ -21,8 +21,9 @@ Rules
 **Anti-duplication:** `MEMORY.md` = facts, decisions, lessons, rules. Git
 history = file-level changes. `docs/` = requirements, PRD, data flow diagram,
 PC test report, test report. `config/defaults.toml` = the Settings Contract
-values. `MEMORY-archive.md` = Error rows once fixed, area-specific
-decisions, finished milestones' gate evidence, and older Cleanup Log lines.
+values. `MEMORY-archive.md` = area-specific decisions, finished milestones'
+gate evidence and older Cleanup Log lines; `MEMORY-archive-errors.md` =
+Error rows once fixed.
 One home per item -- link, do not copy.
 
 ---
@@ -59,7 +60,8 @@ Area-specific decisions, once built and tested, live verbatim in
 | Capture and devices | Core Audio access through comtypes |
 | Lines | Repeated-word cleanup; one sentence per line; echo guard similarity 0.6 |
 | Translation | Scheduling (3 workers, 10 s limit); free-quota pause; direction-rule tie; paid-translator prompt |
-| Window and themes | M5 visual direction (Cinema Ink); M5 visual review; a narrow window's marks move below the buttons (#8) |
+| Window and themes | M5 visual direction (Cinema Ink); M5 visual review; the arrow pointer and hover feedback (#3); source switches on the window (#1); left-aligned lines (#6); a narrow window's marks move below the buttons (#8) |
+| Interface language | The Chinese key terms (#5) |
 | Saved files | MP3 encoder (lameenc) |
 | Packaging | Noto Sans SC kept out of git; two programs; third-party notices |
 
@@ -80,20 +82,20 @@ Area-specific decisions, once built and tested, live verbatim in
 | Line-closing silence stays at sherpa-onnx's default 1.2 s (rule 2; set by the app itself since 2026-12-13, next row), and Step 3's final-line target (within 1.0 s of the pause) is accepted as missed: 57% within 1 s over an hour, 90th percentile 2.02 s ([report](docs/performance-report.md)). Its conflict with RE2 and the glossary goes to the instruction files' manager (the report's last section) | Measured 2026-12-13, 10 min each, same audio: 0.8/1.0/1.2 s gave 26/35/49% within 1 s, as fewer lines ended at a sentence end (29/45/57%); accuracy, partials and load unchanged. No value meets 1.0 s: sentence-end lines sit near a partial's 0.8 s delay, pause-closed ones 0.74-0.85 s above the setting. A real-model test fails if a sherpa-onnx upgrade changes the 1.2 s default. Re-tested 2026-12-14 against the restated target (10 min each, [test report](docs/test_report.md)): 1.0 s brought lines a median 0.10 s sooner while lines ending at a sentence end fell from 57% to 45%; 1.1 s sat between; Josh kept 1.2 s | 0.8 s and 1.0 s (measured, worse); a longer silence (not measured); a faster model or smaller chunks (RE4; RE2 rules out chunks under 480 ms) | 2026-12-13, kept again 2026-12-14 | Josh | Active |
 | Settings Contract rows 9, 17 and 19 (Josh, 2026-12-13): row 19, line-closing silence 1.2 s, is `[recognition] line_closing_silence` in `config/defaults.toml`, and the app, Test my PC and the timing tool pass it to the model at each load; not in Settings. Row 9 notes the 0.6 echo tuning was done with one sentence per line on; row 17 points to row 19 | RE4 (2ae8ccf) asks the app to set the number itself, so a library update cannot change it | Keep relying on sherpa-onnx's default (what RE4 replaced); a Settings control (no use case: 0.8 and 1.0 s measured worse) | 2026-12-13 | Josh | Active |
 | A comma cuts its sentence at once when the part before it is wider than 30 (`EARLY_COMMA` in `sentence_lines.py`), with RE8's 40 rule kept as the fallback; Settings Contract row 17 says so. RE8 says so since 2026-12-14 (`21c1a58`, from [the proposals](docs/instruction-file-proposals-2026-12-14.md), section 1) | Measured 10 min, same audio ([test report](docs/test_report.md)): comma lines' median from the last word 3.73 s to 2.19 s, 10% to 54% within 2.2 s; all final lines 84% to 85%; 3 more cuts in 10 minutes. Josh: a piece wider than 30 is a whole clause, so its translation is no worse | A width limit of 30 (moves only the fallback); a cut at every comma (splits short sentences); closing a line at a short pause before its end mark (not measured); a shorter line-closing silence (measured: little sooner, more half sentences) | 2026-12-14 | Josh | Active |
-| Clickable controls keep the arrow pointer; an enabled Start or Stop on the subtitle window deepens one ramp step under the mouse (role `accent_control_hover` -> `parchment_72` in `themes/settings.toml`), and a disabled one does not change (issue #3) | Josh, 2026-12-18, after hearing Microsoft's Windows app guidance (learn.microsoft.com, "Mouse interactions", checked 2026-12-18): keep the arrow for clickable elements and show a hover effect instead of the hand. One step *deeper*, because a lighter step almost vanishes on Light glass's panel (1.1-1.3:1); the word on it stays at 9.6:1 | The hand pointer (the issue's ask); hover color plus the hand; a lighter step (`parchment_90`) | 2026-12-18 | Josh | Active |
 | Interface language (issue #5, [URD and PRD](docs/interface-language.md)): English, 简体中文 and 繁體中文 (Taiwan vocabulary); follows Windows' display language, with a Language setting; a change applies at the next start, with Restart now; the window's marks and tags and the installer follow it; saved-file marks and console tools stay English. Mechanism: TOML catalogs keyed by the English text and a Qt-free `t()` (`infra/wording.py`); Qt's own `qtbase_zh_*.qm` through one `QTranslator`; no Traditional font | Josh, 2026-12-18: the friends read Chinese. Some text is written outside Qt (the core's notices; Test my PC's console program), so Qt's `tr()` would break the Qt-free core; gettext needs Babel and a compile step here. A blind reviewer picked the TOML table (clear); the builder first picked gettext | Qt `tr()` + `.qm`; gettext `.po`; a setting only or Windows only; switching at once without restart; Simplified only; a bundled Traditional font (about 15 MB) | 2026-12-18 | Josh | Active |
-| The Chinese interface's key terms, kept in `wording/terms.toml` (43) and checked against every catalog line: session 会话 / 會話; key 密钥 / 密鑰; level 音量 in both scripts; repeats and fillers 去重; line-closing silence 断句静音 / 斷句靜音; PC audio 系统音频 / 系統音訊, its tags 系统音 / 系統音 and 麦克风 / 麥克風 | Josh, 2026-12-18, reviewing the drafted term list before any other line was drafted; he first named 断句去重 for the silence, then kept 去重 for the repeats | The drafts: 工作階段 and 金鑰 (Traditional), 电平 (Simplified), 重复词和语气词 / 重複詞和語氣詞, 电脑音频 / 電腦音訊 with the tag 电脑 | 2026-12-18 | Josh | Active |
-| Source switches on the window (issue #1, [URD and PRD](docs/source-switches.md)): "PC" and "Mic" buttons beside Start/Stop (unlocked only; on is filled, off is outlined and never struck through -- Josh at the live check), a third hotkey Ctrl+Alt+M for the microphone, and a "PC audio off" / "Mic off" mark while a session runs with a source off (also when it was off at Start); every switch goes through the controller's one `set_source` | Josh, 2026-12-18: after a talk the microphone keeps hearing the room; the tray already had both switches, but a locked window lets clicks through, so only a hotkey works then, and only a mark confirms it | Window buttons only; a hotkey only; the tray as it is; a fading notice instead of a mark; a mark only after a switch mid-session | 2026-12-18 | Josh | Active |
-| Subtitle lines are left-aligned: every original and translation line, of both sources, starts on one edge, with the PC / Mic marks in a column of their own before it (as wide as the wider mark; none while marks are hidden) | Josh, 2026-12-18, after the live check of the smooth-scrolling fix (issue #6): centered, each new word of a line still being spoken re-centered it and moved every word before it (131 px over one partial in the test). One edge keeps H3's one axis per block | Centered lines (M5 to 2026-12-18); centered finals with left-aligned partials (each line would jump sideways as it turned final); marks inline before the first line (the translation would start on another edge) | 2026-12-18 | Josh | Active |
+| Selection translation (issue #7, [URD and PRD](docs/selection-translation.md)): select text and press Ctrl+Alt+T; a popup by the mouse shows its translation, through the subtitles' translator and quota; a history window (memory only) and an opt-in daily lookups file; a local privacy check that stops and asks (hide the private parts, send anyway, cancel); a tray switch hides the subtitle window, remembered. The selection is read through UI Automation first; reading by copying only after the user's yes, asked once, default No, and the copy's entry is then deleted from Windows' clipboard history (WinRT bindings, MIT). One app-wide usage counter. The build's probe (2026-12-19): Discord answers from the second ask (so no Text pattern is asked again twice, 0.25 s apart), WeChat and Telegram never (they need copying). Key terms (Josh, 2026-12-19, in `wording/terms.toml`): 划词 / 劃詞, 敏感信息 / 敏感資訊, 通过复制读取 / 透過複製讀取. OCR next; read-aloud later; the rename is its own decision. Keep-warm (Josh's choice B, 2026-12-19): for 10 minutes after each lookup, Microsoft's connector sends a `GET /languages` with no key and no text every 60 s, as a new connection cost 1.7 s through his proxy and an open one 0.2-0.4 s. VS Code answers "nothing selected" with text selected (its screen reader mode is off); F1 never copies there (its terminal takes Ctrl+C as "stop"), so it waits for OCR. A full clipboard history (25) loses its oldest unpinned entry with each copy (Josh's choice B, 2026-12-19): the offer warns, and the popup tells after each copy that pushed one out (entry IDs compared, never their contents), with Don't tell me again | Josh, 2026-12-19: written text matters as much as speech. Copying runs before the privacy check, and Win+V history (on, on Josh's PC) and clipboard watchers keep what another program copies; Josh kept No as the default because watchers can read it at once. Claude first picked automatic copying; a blind reviewer picked asking first (clear) | Copying automatically (the Pot translator's way); UI Automation only (Typora and 哔哩哔哩, both Electron, gave no Text pattern); a panel in the subtitle window; saving inside the transcript; OCR first; for the connection, always warm or no change; for a full history, warning in the offer only, or never copying into one | 2026-12-19 | Josh | Active |
+| #7's copy offer asks every time while the setting is Ask first: Read it by copying copies this once, Always read it by copying sets Yes, Don't copy changes nothing ([PRD](docs/selection-translation.md) open point 1) | Josh, 2026-12-19, after his first live try | Asked once in total, the answer kept (the PRD's first default) | 2026-12-19 | Josh | Active |
 | `MEMORY.md` keeps what any session could break without knowing: cross-cutting decisions (repository, license, stack, architecture, model, process), current facts and every rule. Area-specific decisions, once built and tested, and finished milestones' gate evidence move verbatim to `MEMORY-archive.md`, listed by area above | Josh, 2026-12-13: archive more at once, so it is needed less often; the file had passed 32 KB with every row protected | Move only the two decisions whose own docs hold them; raise the ceiling (an instruction-file change) | 2026-12-13 | Josh | Active |
+| Fixed Error rows are archived in `MEMORY-archive-errors.md`, apart from `MEMORY-archive.md`'s decisions, gate evidence and old log lines | Josh asked for the split, 2026-12-19, the archive near 32 KB; BD-4 splits files by responsibility | Volumes by date, each table spread over files | 2026-12-19 | Claude | Active |
+| Product details -- settings and defaults, hotkeys, menus, labels, layout, file formats, tuned values, which features exist -- are decided in this project directory (`docs/requirements.md`, each feature's URD and PRD, Decision Memory), not in the instruction files; no proposal for a detail (the entry files' "Who Decides What", `dfd75d7`) | Josh, 2026-12-19: "The instruction will not talk about the details any more. The details are going to decisions in this project directory." | A proposal to the manager for each detail (the way until 2026-12-19) | 2026-12-19 | Josh | Active |
 
 ## Error Memory
 
 *Failures, dead ends, invalidated information (a model name that changed, a
 preset URL that moved, a device that refused shared mode). Permanent while
 active; once `Promoted` or `Resolved`, moved verbatim to
-[`MEMORY-archive.md`](MEMORY-archive.md) -- search it before work where a past
-failure may matter.*
+[`MEMORY-archive-errors.md`](MEMORY-archive-errors.md) -- search it before work
+where a past failure may matter.*
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
@@ -127,6 +129,7 @@ self-evident. Conflicts with instruction files: surface to the user.
 | 13 | A Python script that writes a repo file passes `newline="\n"` (`write_text(..., encoding="utf-8", newline="\n")`) | On Windows, Python otherwise writes every line ending as CRLF; `core.autocrlf=input` stores LF in the commit but leaves the working copy changed throughout (found 2026-12-18 on `MEMORY.md` and `llms.txt`) | 2026-12-18 | Active |
 | 14 | Check the installer script by compiling with `--output-dir=` a folder under `.tmp/` (with `--no-compression`), never into `build/installer` | Inno Setup's compiler deletes the previous installer in its output folder when it starts, even with output off (`/O-`); on 2026-12-18 that deleted the local v0.1.0 installer (restored from the release; archived Error row) | 2026-12-18 | Active |
 | 15 | A Bash command that runs tests and then stages or commits starts with `set -o pipefail`, so a pipe to `tail` or `grep` cannot hide pytest's exit code | On 2026-12-18 a test path that did not exist printed "no tests ran" (pytest exit 4), and `pytest ... | tail -1 && git add ...` staged the files anyway: `tail` succeeded | 2026-12-18 | Active |
+| 16 | A `fix/` branch made while the app runs from this folder is built in a `git worktree` under the scratchpad: tests there run with `PYTHONPATH=<worktree>/src` and need the ignored `ui/fonts` copied in; then `git worktree remove` | The venv's editable install points at this folder's `src`, and switching branches here changes code under the running app (2026-12-19) | 2026-12-19 | Active |
 
 ---
 
@@ -169,9 +172,10 @@ Decision -- reversed = `Superseded`, chains of 3+ condensed to final; an
 area-specific one, once built and tested, moves verbatim to the archive and
 joins the area list. Error --
 prevented = `Promoted (<where>)`; it and `Resolved` rows move verbatim to
-`MEMORY-archive.md`, on top of its table. Rules -- update in place, remove
-only on user instruction. Cleanup Log -- at each pass, the earlier lines move
-to the archive's log, at its bottom.
+`MEMORY-archive-errors.md`, on top of its table. An archive file nearing
+32 KB is split by responsibility (BD-4), with Josh's OK. Rules -- update in
+place, remove only on user instruction. Cleanup Log -- at each pass, the
+earlier lines move to the archive's log, at its bottom.
 
 **Protected (never touch):** `Active` decisions (moved verbatim, never
 changed), `Open` errors, non-retired rules, rows referenced by open tasks,
@@ -185,4 +189,4 @@ the PRD or the Settings Contract.
 
 | Date | Action |
 |---|---|
-| 2026-12-13 | Manual (Josh): 20 area-specific decisions, the Anthropic CLI row and the milestone gate evidence moved verbatim to the archive, listed by area; the policy now says which decisions stay |
+| 2026-12-19 | Size ceiling (the file past 32 KB with a new Open Error row): the lookup history row, prevented by a test, marked Promoted and moved to `MEMORY-archive-errors.md`; the earlier log line to the archive |

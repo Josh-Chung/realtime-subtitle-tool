@@ -50,6 +50,12 @@ from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
+from realtime_subtitles.ui.lookup_history import LookupHistoryWindow
+from realtime_subtitles.ui.lookup_popup import LookupPopup
+from realtime_subtitles.lookup.history import Lookup
+from realtime_subtitles.lookup.clipboard_history import FAILED
+from realtime_subtitles.lookup.privacy import CARD, ID, KEY, PASSWORD, PrivatePart
+from realtime_subtitles.app import lookups as flow
 from realtime_subtitles.ui.tray import APP_NAME, Tray
 from tests.app.test_controller import app, settle  # noqa: F401 -- the controller with fake sessions and hotkeys
 from tests.app.test_model_download import FakeServer, tiny_spec
@@ -127,7 +133,7 @@ def test_the_tray_menu_shows_no_english(qapp, chinese):
     try:
         tray.set_paused(True)  # the switch item shows only while free translation is paused
         stopped = shown_texts(tray.menu)
-        tray.set_state(True, {}, False, False, False, False)
+        tray.set_state(True, {}, False, False, False, False, True, True)
         assert english_left(stopped + shown_texts(tray.menu) + [tray.icon.toolTip()]) == []
     finally:
         tray.icon.hide()
@@ -263,6 +269,55 @@ def test_the_switch_window_shows_no_english(qapp, chinese):
     finally:
         window.close()
         window.deleteLater()
+
+
+def test_the_lookup_history_window_shows_no_english(qapp, chinese):
+    from datetime import datetime
+
+    window = LookupHistoryWindow(copy=lambda text: None)
+    try:
+        window.open([])  # empty: it says so
+        empty = shown_texts(window)
+        window.set_saving(True)  # its note then says where else they go
+        empty += shown_texts(window)
+        window.open([Lookup(datetime(2026, 12, 19, 14, 5), "划词", "lookup")])  # a lookup's own words are not ours
+        entries = [entry.translation for entry in window.entries]
+        assert english_left(empty + shown_texts(window, entries)) == []
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def popup_states(no_translator: str = "") -> list:
+    """Every state the lookup popup shows, each with whatever changes its words."""
+    card, key, number, password = "4111 1111 1111 1111", "sk-ant-api03-abcdefghijklmnopqrstuv", "11010519491231002X", "Tr0ub4dor&3x!"
+    private = f"{card} {key} {number} {password}"
+    at = [private.index(part) for part in (card, key, number, password)]
+    parts = tuple(PrivatePart(kind, start, start + len(part)) for kind, start, part in
+                  zip((CARD, KEY, ID, PASSWORD), at, (card, key, number, password)))
+    notes = flow.CopyNotes(FAILED, pushed_out=True, put_back=False)
+    state = flow.LookupState
+    return [state(1, flow.READING), state(1, flow.ASK_COPY, history_on=True, cloud_sync_on=True), state(1, flow.COPYING),
+            state(1, flow.NOTHING_SELECTED), state(1, flow.UNREADABLE, copy=notes), state(1, flow.PRIVATE, private, private=parts),
+            state(1, flow.TOO_LONG, "x" * 3000), state(1, flow.TOO_LONG, "x" * 3000, paid=True, cost=0.0123),
+            state(1, flow.TOO_LONG, "x" * 3000, paid=True), state(1, flow.TRANSLATING, "text"),
+            state(1, flow.TRANSLATED, "text", "译文", lost=(card,), copy=notes), state(1, flow.NOT_TRANSLATED, "text"),
+            state(1, flow.PAUSED, "text"), state(1, flow.NO_TRANSLATOR, "text", message=no_translator)]
+
+
+def test_the_lookup_popup_shows_no_english_in_any_state(qapp, chinese, monkeypatch):
+    monkeypatch.setattr(translate, "load_key", lambda provider: None)
+    _, no_key = translate.chosen_provider("microsoft")
+    popup = LookupPopup(copy=lambda text: None)
+    texts = []
+    try:
+        for state in popup_states(no_key):
+            popup.show_state(state)
+            texts += shown_texts(popup, [popup.selected, popup.translation])  # the selection and its translation
+        assert english_left(texts, ["--set-key microsoft", "Win+V"]) == []  # a command and a key, as typed
+    finally:
+        popup.close()
+        popup.deleteLater()
 
 
 def test_the_model_download_window_shows_no_english(qapp, chinese, tmp_path):

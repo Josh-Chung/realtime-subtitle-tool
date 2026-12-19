@@ -31,6 +31,15 @@ the endurance rerun). A connection the
 server has closed meanwhile is noticed and replaced before it is used
 (httpcore2's idle check), so a long keep-alive costs no more than a new
 connection.
+
+Lookups (#7) come minutes apart, so for a while after one the lookup flow
+keeps the connection open with warm(): GET {endpoint}/languages?api-version=
+3.0&scope=translation, which "Authentication isn't required" for, and whose
+ETag sent back in If-None-Match gets "status code 304 and an empty response
+body" (Microsoft's languages page, updated 2026-12-16, read 2026-12-19). It
+goes without the key, so it cannot touch the user's quota, which the page
+does not mention; the key therefore travels with each translation request
+instead of with the client.
 """
 
 import json
@@ -42,6 +51,7 @@ from realtime_subtitles.translation.provider import (KeyRejected, ProviderError,
 
 ENDPOINT = "https://api.cognitive.microsofttranslator.com"
 API_VERSION = "2026-06-06"
+LANGUAGES_API_VERSION = "3.0"  # the languages method's only version (its page, read 2026-12-19)
 LANGUAGE_CODES = {"en": "en", "zh": "zh-Hans"}
 FREE_QUOTA_USED_UP = 403001
 KEEP_ALIVE_SECONDS = 120.0  # a pause in speech this long still finds the connection open (see above)
@@ -52,18 +62,20 @@ class MicrosoftTranslator:
     label = "Microsoft Translator"
 
     def __init__(self, key: str, region: str = "", endpoint: str = ENDPOINT):
-        headers = {"Ocp-Apim-Subscription-Key": key}
+        self._headers = {"Ocp-Apim-Subscription-Key": key}  # on each translation, never on a warm-up
         if region:
-            headers["Ocp-Apim-Subscription-Region"] = region
+            self._headers["Ocp-Apim-Subscription-Region"] = region
         limits = httpx2.Limits(max_connections=100, max_keepalive_connections=20,  # httpx2's own defaults
                                keepalive_expiry=KEEP_ALIVE_SECONDS)
-        self._client = httpx2.Client(base_url=endpoint, headers=headers, limits=limits)
+        self._client = httpx2.Client(base_url=endpoint, limits=limits)
+        self._etag = ""
 
     def translate(self, request: TranslationRequest, timeout: float) -> ProviderReply:
         body = {"inputs": [{"text": request.text, "language": LANGUAGE_CODES[request.source],
                             "targets": [{"language": LANGUAGE_CODES[request.target]}]}]}
         try:
-            response = self._client.post("/translate", params={"api-version": API_VERSION}, json=body, timeout=timeout)
+            response = self._client.post("/translate", params={"api-version": API_VERSION}, json=body,
+                                         headers=self._headers, timeout=timeout)
         except httpx2.TransportError as failed:  # a timeout, a refused or lost connection
             raise ProviderError(type(failed).__name__) from None
         if response.status_code != 200:
@@ -76,6 +88,16 @@ class MicrosoftTranslator:
             raise Refused("empty translation")
         metered = response.headers.get("X-metered-usage", "")
         return ProviderReply(text, characters=int(metered) if metered.isdigit() else len(request.text))
+
+    def warm(self, timeout: float) -> None:
+        """Keep the connection open with a request that carries no key and no text; a failure is left unsaid."""
+        headers = {"If-None-Match": self._etag} if self._etag else {}
+        try:
+            response = self._client.get("/languages", params={"api-version": LANGUAGES_API_VERSION,
+                                                              "scope": "translation"}, headers=headers, timeout=timeout)
+        except httpx2.TransportError:
+            return
+        self._etag = response.headers.get("ETag", self._etag)
 
     def close(self) -> None:
         self._client.close()

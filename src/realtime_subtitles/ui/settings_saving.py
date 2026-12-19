@@ -1,10 +1,12 @@
-"""The settings window's Saving page: the transcript, the audio file and the save folder (TF1-TF4, AF1-AF2, SF1-SF2).
+"""The settings window's Saving page: the transcript, the audio file, the lookups file (#7) and the save folder
+(TF1-TF4, AF1-AF2, SF1-SF2).
 
 Both kinds of saving are off by default. A session reads the switches and
 the folder at Start (SE2), so a switch turned on -- or a folder changed --
 during a session says it applies from the next session; a switch turned
 off acts at once and says nothing. A file closed mid-session is not opened
-again, so a switch turned back on also waits for the next session.
+again, so a switch turned back on also waits for the next session. Save lookups belongs to no session: the
+next lookup reads it, so it never waits.
 """
 
 from pathlib import Path
@@ -34,7 +36,7 @@ class SavingPage(Page):
 
     def __init__(self, settings: dict, pick_folder: Callable[[str], str | None] | None = None):
         super().__init__()
-        self._values = {section: dict(settings[section]) for section in ("transcript", "audio_file", "save_folder")}
+        self._values = {section: dict(settings[section]) for section in ("transcript", "audio_file", "lookups", "save_folder")}
         self._pick_folder = pick_folder or _ask_folder
         self._running = False
         self._open_files: set[str] = set()  # the sections whose file the running session is writing
@@ -62,6 +64,13 @@ class SavingPage(Page):
         self.full_row(self.consent_note)
         self.full_row(self.headphones_note)
 
+        self.group(t("Lookups"))
+        self.lookups_box = QCheckBox(t("Save each lookup's text and its translation"))
+        self.full_row(self.lookups_box)
+        self.lookups_note = HelpText(t("Added to one file a day in the save folder, from the next lookup. A private "
+                                       "part you hid from the translator stays hidden in the file."))
+        self.full_row(self.lookups_note)
+
         self.group(t("Folder"))
         self.folder_path = QLabel()  # one line: a long path is shortened in the middle, whole in its tooltip
         self.row(t("Save folder"), self.folder_path)
@@ -77,6 +86,7 @@ class SavingPage(Page):
         self.plain_text_box.toggled.connect(lambda on: self._set("transcript", "plain_text", on))
         self.srt_box.toggled.connect(lambda on: self._set("transcript", "srt", on))
         self.audio_box.toggled.connect(lambda on: self._set("audio_file", "enabled", on))
+        self.lookups_box.toggled.connect(lambda on: self._set("lookups", "save", on))
         self.browse_button.clicked.connect(self._browse)
         self.default_button.clicked.connect(lambda: self._set("save_folder", "path", load_defaults()["save_folder"]["path"]))
 
@@ -109,7 +119,8 @@ class SavingPage(Page):
         """Every control shows the settings as they are now, without saying anything back."""
         transcript, audio = self._values["transcript"], self._values["audio_file"]
         boxes = ((self.transcript_box, transcript["enabled"]), (self.plain_text_box, transcript["plain_text"]),
-                 (self.srt_box, transcript["srt"]), (self.audio_box, audio["enabled"]))
+                 (self.srt_box, transcript["srt"]), (self.audio_box, audio["enabled"]),
+                 (self.lookups_box, self._values["lookups"]["save"]))
         for box, on in boxes:
             box.blockSignals(True)
             box.setChecked(bool(on))
@@ -127,5 +138,5 @@ class SavingPage(Page):
         self.folder_path.setToolTip(whole)
         self.folder_note.say(waits if self._running and folder != self._started_folder else "")
         self.onedrive_warning.say([t("This folder is inside OneDrive, which uploads what is saved there. Choose a local "
-                                     "folder to keep transcripts and audio on this PC.")]
+                                     "folder to keep transcripts, audio and lookups on this PC.")]
                                   if in_onedrive(Path(resolve(folder))) else [])
