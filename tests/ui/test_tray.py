@@ -1,10 +1,12 @@
 """The tray menu: every DI4 item, each telling the app, each showing the current state."""
 
+import numpy as np
 import pytest
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui.tray import Tray
+from tests.ui.test_subtitle_window import grey
 
 ITEMS = ["Start session", "Switch translator...", "PC audio", "Microphone", "One sentence per line", "Show subtitle window",
          "Lock window", "Reset position", "Save transcript",
@@ -39,6 +41,22 @@ def test_the_menu_shows_the_current_state(tray):
     assert checked == {"PC audio": True, "Microphone": False, "One sentence per line": False,
                        "Show subtitle window": False, "Lock window": True,
                        "Save transcript": True, "Save audio (MP3)": False, "Save lookups": True}
+
+
+@pytest.mark.parametrize("text", ["PC audio", "Microphone"])
+def test_a_source_s_item_shows_on_from_off_without_color(tray, qapp, text):
+    """The M5 gate on source switches, H5: in a greyscale copy, an item that is on has a check mark, one off has none."""
+    tray.menu.ensurePolished()
+    tray.menu.resize(tray.menu.sizeHint())
+    place = tray.menu.actionGeometry(action(tray, text))
+    pictures = {}
+    for on in (True, False):
+        action(tray, text).setChecked(on)
+        pictures[on] = grey(tray.menu.grab(place).toImage())
+    changed = np.abs(pictures[True] - pictures[False]) > 255 // 3  # a third of the grey range: ink, not a tint
+    rows, columns = np.nonzero(changed)
+    assert len(rows) >= 20, len(rows)  # a mark's worth of pixels
+    assert columns.max() < changed.shape[1] / 3  # in the column before the words
 
 
 def test_showing_the_state_tells_the_app_nothing(tray):

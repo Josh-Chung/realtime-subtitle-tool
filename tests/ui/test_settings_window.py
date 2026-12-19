@@ -2,15 +2,19 @@
 
 import copy
 
+import numpy as np
+import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor
 
 from realtime_subtitles.infra import wording
 from realtime_subtitles.infra.settings import load_defaults
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.translation.quota import Usage
 from realtime_subtitles.ui import theme, tokens
 from realtime_subtitles.ui.settings_parts import settings_font
 from realtime_subtitles.ui.settings_window import SettingsWindow
+from tests.ui.test_subtitle_window import grey
 
 
 class QuietMeter(QObject):
@@ -85,6 +89,27 @@ def test_a_change_from_the_tray_reaches_the_open_window_s_pages(qapp):
     window, changes = make(qapp)
     window.reflect("window", "line_pairs", 6)
     assert window.pages[0].pairs_box.value() == 6 and changes == []
+
+
+@pytest.mark.parametrize("source", [PC_AUDIO, MICROPHONE])
+def test_a_source_s_switch_in_settings_shows_on_from_off_without_color(qapp, source):
+    """The M5 gate on source switches, H5: in a greyscale copy, the box is filled when on and outlined when off."""
+    window, _ = make(qapp)
+    page = next(page for page in window.pages if page.title == "Sources")
+    window.page_list.setCurrentRow(window.pages.index(page))
+    window.resize(window.sizeHint())
+    window.show()
+    qapp.processEvents()
+    box = page.source_boxes[source]
+    pictures = {}
+    for on in (True, False):
+        box.setChecked(on)
+        qapp.processEvents()
+        pictures[on] = grey(box.grab().toImage())
+    window.close()
+    tick = pictures[True][:, : pictures[True].shape[0]]  # the box, left of its words: as wide as the row is tall
+    changed = np.abs(tick - pictures[False][:, : tick.shape[1]]) > 255 // 10  # a tenth of the grey range or more
+    assert changed.mean() > 0.25, changed.mean()
 
 
 def test_the_window_is_its_own_dark_warm_surface_whatever_the_subtitle_theme(qapp):

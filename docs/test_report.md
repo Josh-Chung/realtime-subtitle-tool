@@ -480,6 +480,19 @@ new gate items). Each item that applies to #7 maps to a check that ran:
 | M5: a known picked phrase passes the disk scan with its saving off, on, and after a forced crash | the lookup trace test | PASS |
 | M5: on a fresh install, nothing is copied to read picked text before the user's yes | `test_copying_is_offered_and_nothing_is_copied_until_the_user_answers`, on the shipped defaults | PASS; with the shipped default set to copy without asking, it fails, as it should |
 
+The update's items for what was already merged, the source switches (#1)
+and the alignment (#6), were checked clause by clause; "new" marks a test
+added for it:
+
+| Gate item | Check | Result |
+|---|---|---|
+| M5: a flip from any place shows alike on the window, in the tray and in Settings | `test_a_source_flipped_anywhere_shows_alike_on_the_window_in_the_tray_and_in_settings` (new) | PASS |
+| M5: on and off differ in greyscale | the three `..._without_color...` tests (Settings and tray new) | PASS |
+| M5: switched off, the device is released and the open sentence kept | `test_a_source_switched_off_mid_session_lets_go_of_its_device_at_once_and_the_other_goes_on` | PASS |
+| M5: the hotkey works with the window locked, and hidden | `test_the_microphone_hotkey_works_while_the_window_s_buttons_cannot_be_reached` (new) | PASS |
+| M5: "off" marks only while a session runs | `test_while_a_session_runs_each_source_not_listening_shows_its_off_mark` | PASS |
+| M5: one left edge; a growing partial stays put | `tests/ui/test_subtitle_alignment.py` (new) | PASS |
+
 **Boundaries touched: B1.** #7 sends picked text to the translator, which
 B1 allows as updated; no other boundary (B2-B6) is touched.
 

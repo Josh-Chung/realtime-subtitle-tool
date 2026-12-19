@@ -3,6 +3,7 @@
 import copy
 import queue
 import weakref
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QCoreApplication
@@ -14,7 +15,10 @@ from realtime_subtitles.infra import wording
 from realtime_subtitles.infra.display_language import FOLLOW_WINDOWS
 from realtime_subtitles.infra.settings import load_defaults
 from realtime_subtitles.infra.wording import ENGLISH, SIMPLIFIED, TRADITIONAL
+from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui import foreground as front
+from tests.app.test_controller import FakeHotkeys, shown_sources
+from tests.ui.test_settings_window import NoKeys, QuietMeter
 
 
 @pytest.fixture
@@ -200,6 +204,69 @@ def test_the_program_with_no_command_opens_the_app(monkeypatch):
     opened = []
     monkeypatch.setattr(gui, "run_app", lambda: opened.append(True) or 0)
     assert main.main([]) == 0 and opened == [True]
+
+
+class RunningApp:
+    """Stands in for the one QApplication a process may hold: its exec() runs the test's steps, not the event loop."""
+
+    def __init__(self, qapp, steps):
+        self._qapp, self.exec = qapp, steps
+
+    def __call__(self, argv):
+        return self
+
+    def __getattr__(self, name):
+        return getattr(self._qapp, name)
+
+
+def test_a_source_flipped_anywhere_shows_alike_on_the_window_in_the_tray_and_in_settings(qapp, monkeypatch, tmp_path):
+    """The M5 gate on source switches, through run_app itself: only its wiring lets Settings follow the others."""
+    from realtime_subtitles.app import controller as controllers
+    from realtime_subtitles.infra.log import stop_log_file
+    from realtime_subtitles.ui import (hotkeys, lookup_history, lookup_popup, model_download_window, settings_window,  # noqa: F401
+                                       subtitle_window, switch_translator, test_my_pc_window)  # loaded before the stand-in
+
+    made = {}
+    build, build_settings = controllers.Controller, settings_window.SettingsWindow
+
+    def keep(name, thing):
+        made[name] = thing
+        return thing
+
+    def steps():
+        controller, settings = made["controller"], made["settings"]
+        boxes = next(page for page in settings.pages if page.title == "Sources").source_boxes
+        wanted = {PC_AUDIO: True, MICROPHONE: True}
+
+        def flipped(source, flip):
+            flip()
+            wanted[source] = not wanted[source]
+            assert [*shown_sources(controller), {name: box.isChecked() for name, box in boxes.items()}] == [wanted] * 3
+
+        for source in (PC_AUDIO, MICROPHONE):
+            flipped(source, controller.window.source_buttons[source].click)
+            flipped(source, controller.tray._sources[source].trigger)
+            flipped(source, boxes[source].click)
+        flipped(MICROPHONE, lambda: controller.hotkeys.pressed.emit("toggle_microphone"))
+        controller.quit()
+        controller.wait_idle()
+        controller.tray.icon.hide()
+        return 0
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "settings"))  # the user's own settings are never read or written
+    monkeypatch.setenv("RTS_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr("PySide6.QtWidgets.QApplication", RunningApp(qapp, steps))
+    monkeypatch.setattr(controllers, "Controller", lambda *args: keep("controller", build(*args)))
+    monkeypatch.setattr(settings_window, "SettingsWindow", lambda settings: keep("settings", build_settings(
+        settings, list_devices=lambda: [], meter=QuietMeter(), keys=NoKeys())))
+    monkeypatch.setattr(hotkeys, "HotkeyHost", FakeHotkeys)
+    monkeypatch.setattr(gui, "start_interface_language", lambda app, settings: None)
+    monkeypatch.setattr(gui, "plan_download", lambda: SimpleNamespace(needed=False))
+    try:
+        assert gui.run_app([]) == 0
+        qapp.processEvents()
+    finally:
+        stop_log_file()
 
 
 def test_a_session_s_translator_is_the_chosen_provider_with_its_model_region_and_base_url(settings, monkeypatch, tmp_path):
