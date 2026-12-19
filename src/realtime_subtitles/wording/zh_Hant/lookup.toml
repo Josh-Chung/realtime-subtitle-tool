@@ -31,7 +31,7 @@
 "Your clipboard could not be put back." = "無法恢復你的剪貼簿。"
 
 # The history window (ui/lookup_history.py)
-"Lookups - {app}" = "劃詞記錄 - {app}"
-"The lookups of this run, newest first. They are kept in memory only, so quitting the app clears them." = "本次執行的劃詞記錄，最新的在前。它們只保存在記憶體中，結束應用程式後即被清除。"
-"No lookups yet." = "還沒有劃詞記錄。"
+"Lookups - {app}" = "劃詞紀錄 - {app}"
+"The lookups of this run, newest first. They are kept in memory only, so quitting the app clears them." = "本次執行的劃詞紀錄，最新的在前。它們只保存在記憶體中，結束應用程式後即被清除。"
+"No lookups yet." = "還沒有劃詞紀錄。"
 "Clear" = "清除"

@@ -192,6 +192,12 @@ zh_Hant = "即時率"
 zh_Hans = "划词"
 zh_Hant = "劃詞"
 
+# the lookups, as a record: the history and the saved file (划词记录 / 劃詞紀錄, as approved above; Taiwan
+# writes the noun 紀錄)
+[lookups]
+zh_Hans = "划词记录"
+zh_Hant = "劃詞紀錄"
+
 [private]
 zh_Hans = "敏感信息"
 zh_Hant = "敏感資訊"
