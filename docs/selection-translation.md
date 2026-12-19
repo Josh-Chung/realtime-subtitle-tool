@@ -430,9 +430,11 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   the keyboard, and a popup that took it first was read in its place
   (Josh's first lookups in Chrome and Typora, 2026-12-19: the log named
   `python.exe`, the tool itself). The copy offer never takes it, and until
-  the popup is given the keyboard a click on it does not take it either
-  (Windows' `WM_MOUSEACTIVATE`, answered `MA_NOACTIVATE`), so the program
-  keeps its selection for the copy. While the offer waits, the tool
+  the popup is given the keyboard a click on it leaves the program in
+  front, with its selection, for the copy: the window style
+  `WS_EX_NOACTIVATE`. Answering `WM_MOUSEACTIVATE` with `MA_NOACTIVATE`
+  alone still took the front from WeChat, and no window had it as the copy
+  began (Josh's try, watched, 2026-12-19). While the offer waits, the tool
   watches for Esc, a click outside the popup or another program in front,
   and withdraws the offer on any of them.
 - Shows the selected text (at most 6 lines, the rest as "..."; whole in the

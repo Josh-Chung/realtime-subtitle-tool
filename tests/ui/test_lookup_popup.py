@@ -200,6 +200,38 @@ def test_until_the_popup_is_given_the_keyboard_a_click_on_it_does_not_take_it(po
     assert answer_to_a_click(popup) == (True, lookup_popup.MA_NOACTIVATE)
 
 
+def extended_style(popup) -> int:
+    return ctypes.WinDLL("user32").GetWindowLongW(int(popup.winId()), lookup_popup.foreground.GWL_EXSTYLE)
+
+
+def test_until_the_popup_is_given_the_keyboard_a_click_on_it_leaves_the_program_in_front(popup, qapp):
+    """Refusing the keyboard was not enough: a click on the offer still took the front from WeChat, and no
+    window had it as the copy began, which then would not send Ctrl+C (Josh's try, watched, 2026-12-19).
+    WS_EX_NOACTIVATE: a window with it "does not become the foreground window when the user clicks it"
+    (learn.microsoft.com, Extended Window Styles, updated 2025-07-16)."""
+    no_activate = lookup_popup.foreground.WS_EX_NOACTIVATE
+    popup.open_at(QPoint(200, 200))
+    popup.show_state(LookupState(4, ASK_COPY, history_on=True))
+    qapp.processEvents()
+    assert extended_style(popup) & no_activate  # on the real window, as shown
+
+    popup.take_keyboard()
+    assert not extended_style(popup) & no_activate and QTest.qWaitForWindowActive(popup, 1000)
+    popup.close()
+    popup.open_at(QPoint(200, 200))  # the next lookup
+    assert extended_style(popup) & no_activate
+
+
+def test_off_windows_no_window_style_is_set(popup, monkeypatch):
+    """Offscreen, a window's id is not a Windows window: setting a style there could reach another program's."""
+    styled = []
+    monkeypatch.setattr(lookup_popup.QGuiApplication, "platformName", staticmethod(lambda: "offscreen"))
+    monkeypatch.setattr(lookup_popup.foreground, "keep_out_of_front", lambda window, on: styled.append(on))
+    popup.open_at(QPoint(200, 200))
+    popup.take_keyboard()
+    assert styled == []
+
+
 @pytest.mark.parametrize("history_on, cloud_sync_on, said, unsaid", [
     (True, True, ["removed from clipboard history", "other devices"], []),
     (False, False, ["on the clipboard for a moment"], ["clipboard history", "other devices"]),

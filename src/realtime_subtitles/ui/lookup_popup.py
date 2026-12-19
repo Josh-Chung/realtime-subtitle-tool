@@ -40,12 +40,17 @@ from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_ALWAYS, COPY_
 from realtime_subtitles.infra.wording import t
 from realtime_subtitles.lookup.clipboard_history import FAILED, REFUSED
 from realtime_subtitles.lookup.privacy import CARD, ID, KEY, PASSWORD
-from realtime_subtitles.ui import theme, tokens
+from realtime_subtitles.ui import foreground, theme, tokens
 from realtime_subtitles.ui.settings_parts import HAIRLINE, HelpText, WarningText, measure, settings_font, style_sheet
 from realtime_subtitles.ui.tray import APP_NAME
 
 # A click on a window that is not in front asks it whether to take the keyboard (WinUser.h, Windows SDK 10.0.26100.0)
 WM_MOUSEACTIVATE, MA_NOACTIVATE = 0x0021, 3
+
+
+def on_windows() -> bool:
+    """Whether the popup is a Windows window: tests run offscreen, where its id is not one."""
+    return QGuiApplication.platformName() == "windows"
 
 SELECTED_LINES = 6  # the PRD's open point 2
 WAITING = "..."
@@ -266,6 +271,7 @@ class LookupPopup(QFrame):
         """Shown by the pointer, inside its screen's work area, without the keyboard: the selection is still being
         read from the program that has it, and a popup holding the keyboard would be read in its place."""
         self._pointer, self._was_active, self._holds_keyboard = pointer, False, False
+        self._keep_out_of_front(True)
         self.adjustSize()
         self._place()
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
@@ -274,6 +280,7 @@ class LookupPopup(QFrame):
     def take_keyboard(self) -> None:
         """Once the selection is read: the keyboard comes to the popup, for Esc, and a click elsewhere closes it."""
         self._holds_keyboard = True
+        self._keep_out_of_front(False)
         self.raise_()
         self.activateWindow()
 
@@ -302,6 +309,13 @@ class LookupPopup(QFrame):
         self.chosen.emit(self._number, CANCEL)
         self.close()
         self._give_back()
+
+    def _keep_out_of_front(self, on: bool) -> None:
+        """Until the popup is given the keyboard, a click on it leaves the program in front: refusing the keyboard
+        alone (below) still took the front from WeChat, and no window had it as the copy began (Josh's try,
+        watched, 2026-12-19)."""
+        if on_windows():
+            foreground.keep_out_of_front(int(self.winId()), on)
 
     def nativeEvent(self, event_type, message):
         """Until the popup is given the keyboard, a click on it does not take it."""
