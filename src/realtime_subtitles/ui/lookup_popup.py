@@ -15,9 +15,10 @@ Where a program cannot share its selection, it offers to read it by copying,
 this once or always, saying what copying does as Windows' settings make it
 true; Enter answers No. Yes hands the keyboard back to that program, which
 must be in front to copy, and the popup stays open meanwhile. What a copy left behind
-is a set of its own, in the help style a section's gap below the rest, so it
-never reads as part of the translation (G2, H2); a pushed-out history entry
-is told with Don't tell me again (Josh, 2026-12-19).
+is a warning, told at a glance from the selected text and the translation
+(G2; Josh, 2026-12-19) without a fourth hue (C3): the settings' warnings' own
+bold lead, in a box of the controls' surface, a section's gap below the rest
+(H2). A pushed-out history entry is told with Don't tell me again.
 """
 
 from dataclasses import replace
@@ -26,7 +27,7 @@ from typing import Callable
 
 from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QTextLayout
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_ALWAYS, COPY_NO, COPY_YES, COPYING, HIDE, LIMIT, NO_TRANSLATOR,
                                             NOT_TRANSLATED, NOTHING_SELECTED, PAUSED, PRIVATE, READING, SEND,
@@ -35,8 +36,8 @@ from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_ALWAYS, COPY_
 from realtime_subtitles.infra.wording import t
 from realtime_subtitles.lookup.clipboard_history import FAILED, REFUSED
 from realtime_subtitles.lookup.privacy import CARD, ID, KEY, PASSWORD
-from realtime_subtitles.ui import theme
-from realtime_subtitles.ui.settings_parts import HAIRLINE, HelpText, measure, settings_font, style_sheet
+from realtime_subtitles.ui import theme, tokens
+from realtime_subtitles.ui.settings_parts import HAIRLINE, HelpText, WarningText, measure, settings_font, style_sheet
 from realtime_subtitles.ui.tray import APP_NAME
 
 SELECTED_LINES = 6  # the PRD's open point 2
@@ -102,9 +103,9 @@ class LookupPopup(QFrame):
         self.translation.setTextFormat(Qt.TextFormat.PlainText)
         self.translation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.message = HelpText()
-        self.notes = HelpText()  # what a copy left behind
-        self.notes.setContentsMargins(0, space["space_settings_section"] - space["space_settings_row"], 0, 0)
-        for widget in (self.selected, self.translation, self.message, self.notes):
+        self.notes = WarningText()  # what a copy left behind
+        self._notes_box = self._warning_box(self.notes, colors, space)
+        for widget in (self.selected, self.translation, self.message, self._notes_box):
             column.addWidget(widget)
         column.addSpacing(space["space_settings_section"] - space["space_settings_row"])  # H2: the actions apart
         row = QHBoxLayout()
@@ -133,6 +134,25 @@ class LookupPopup(QFrame):
         self._buttons["quiet"].clicked.connect(self._quiet)
 
     @staticmethod
+    def _warning_box(label: QLabel, colors: dict, space: dict) -> QWidget:
+        """label in a box of the controls' surface, as wide as the text above it, a section's gap below it."""
+        inset = space["space_popup_notice"]
+        label.setFixedWidth(measure() - 2 * inset)
+        box = QFrame()
+        box.setObjectName("copyNotes")
+        box.setStyleSheet(f"#copyNotes {{ background: {colors['surface_control']};"
+                          f" border-radius: {tokens.RADII['radius_small']}px; }}"
+                          " #copyNotes QLabel { background: transparent; }")
+        inner = QVBoxLayout(box)
+        inner.setContentsMargins(*[inset] * 4)
+        inner.addWidget(label)
+        gapped = QWidget()
+        outer = QVBoxLayout(gapped)
+        outer.setContentsMargins(0, space["space_settings_section"] - space["space_settings_row"], 0, 0)
+        outer.addWidget(box)
+        return gapped
+
+    @staticmethod
     def _label(font: QFont, color: str = "") -> QLabel:
         label = QLabel()
         label.setFont(font)
@@ -155,7 +175,9 @@ class LookupPopup(QFrame):
         self.translation.setHidden(not (waiting or state.kind == TRANSLATED))
         main = self._message(state)
         self.message.say_lines(([main] if main else []) + self._offer(state))
-        self.notes.say_lines(self._notes(state.copy))
+        notes = self._notes(state.copy)
+        self.notes.say(notes)
+        self._notes_box.setHidden(not notes)
         shown = {TRANSLATED: ["copy"], PRIVATE: [HIDE, SEND, CANCEL], TOO_LONG: [TRANSLATE_ANYWAY, CANCEL],
                  PAUSED: ["switch"], ASK_COPY: [COPY_YES, COPY_ALWAYS, COPY_NO]}.get(state.kind, [])
         if state.copy and state.copy.pushed_out:

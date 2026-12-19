@@ -247,14 +247,26 @@ def test_what_a_copy_left_behind_is_said_after_the_lookup_s_own_message(popup, n
     assert all(part in popup.notes.text() for part in said) and popup.notes.isHidden() == (not said)
 
 
-def test_a_copy_s_notes_sit_a_section_apart_from_the_translation_and_look_different(popup, qapp):
-    """Josh, 2026-12-19: a note read as part of the translation. A different set looks different (G2), and
-    the space around a group is larger than the space inside it (H2)."""
+def test_a_copy_s_notes_read_as_a_warning_a_section_apart_from_the_translation(popup, qapp):
+    """Josh, 2026-12-19: a note read as part of the translation, then as the selected text. A different set looks
+    different (G2) without a fourth hue (C3): the warnings' own bold lead, in a box of the controls' surface, and
+    more space around it than inside the rest (H2)."""
     popup.open_at(QPoint(200, 200))
     popup.show_state(LookupState(4, TRANSLATED, "copied", "复制的", copy=CopyNotes(FAILED)))
     qapp.processEvents()
 
-    gap = popup.notes.y() + popup.notes.contentsMargins().top() - (popup.translation.y() + popup.translation.height())
-    assert gap >= theme.layout()["space_settings_section"]
-    assert popup.notes.font().pointSize() < popup.translation.font().pointSize()  # the help style
+    assert "<b>Warning:</b>" in popup.notes.text()
     assert "stayed in clipboard history" not in popup.translation.text() + popup.message.text()
+    box = popup.notes.parentWidget()
+    top = box.mapTo(popup, QPoint(0, 0)).y()
+    assert top - (popup.translation.y() + popup.translation.height()) >= theme.layout()["space_settings_section"]
+    picture = popup.grab().toImage()
+
+    def color_at(point: QPoint) -> str:  # the picture is in device pixels: Windows' display scaling
+        ratio = picture.devicePixelRatio()
+        return picture.pixelColor(round(point.x() * ratio), round(point.y() * ratio)).name()
+
+    inside = box.mapTo(popup, QPoint(box.width() // 2, 1))  # the box's top inset, above its text
+    ground = QPoint(popup.width() // 2, theme.layout()["space_settings_padding"] // 2)  # the popup's own ground
+    assert color_at(inside) == theme.settings_colors()["surface_control"].lower()
+    assert color_at(ground) == theme.settings_colors()["surface_settings"].lower()
