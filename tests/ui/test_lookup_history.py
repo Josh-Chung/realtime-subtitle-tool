@@ -4,6 +4,7 @@ from datetime import datetime
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
 from realtime_subtitles.lookup.history import Lookup
@@ -82,3 +83,46 @@ def test_the_text_can_be_selected_and_ranks_below_its_translation(window):
     assert entry.translation.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByMouse
     assert entry.translation.font().pointSize() == settings_font("body").pointSize()
     assert entry.text.font().pointSize() == entry.time.font().pointSize() == settings_font("help").pointSize()
+
+
+LONG = ("The quarterly report shows a steady rise in subscriptions, with most of the growth coming from the new annual "
+        "plan introduced in October, while monthly plans held level through the season.")
+
+
+def all_in_view(window, qapp) -> bool:
+    qapp.processEvents()
+    return window.scroller.verticalScrollBar().maximum() == 0
+
+
+def test_opened_after_an_empty_open_it_shows_its_lookups_whole(window, qapp):
+    """Josh, 2026-12-19: the window could not show even one lookup. The scroll area kept the size its contents had when
+    first measured, empty."""
+    window.open([])
+    qapp.processEvents()
+    window.close()
+    window.open([lookup(1, LONG, LONG), lookup(2, "second", "第二"), lookup(3, LONG, "第三")])
+    assert all_in_view(window, qapp)
+
+
+def test_lookups_that_arrive_while_it_is_open_make_it_grow_to_show_them(window, qapp):
+    window.open([])
+    qapp.processEvents()
+    window.show_lookups([lookup(1, LONG, LONG), lookup(2, "second", "第二")])
+    assert all_in_view(window, qapp)
+
+
+def test_it_never_grows_past_the_screen_and_scrolls_instead(window, qapp):
+    window.open([lookup(second % 60, LONG, LONG) for second in range(100)])
+    qapp.processEvents()
+    assert QGuiApplication.primaryScreen().availableGeometry().contains(window.frameGeometry())
+    assert not all_in_view(window, qapp)
+
+
+def test_a_size_the_user_chose_is_kept_when_fewer_lookups_come(window, qapp):
+    window.open([lookup(1, LONG, LONG), lookup(2, LONG, LONG)])
+    qapp.processEvents()
+    window.resize(window.width(), window.height() + 120)  # the user drags it taller
+    tall = window.height()
+    window.show_lookups([])
+    qapp.processEvents()
+    assert window.height() == tall

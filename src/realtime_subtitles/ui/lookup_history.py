@@ -8,11 +8,17 @@ text sit in the help style. Lookups are a section's gap apart, more than the
 gap inside one (H2). Clear asks the history to forget them all. The window
 only shows what it is given: the history (lookup/history.py) is the one
 that keeps them, in memory only.
+
+It grows to show its lookups whole, as it opens and as one arrives, up to
+the screen's height, and scrolls past that; it never shrinks under a size
+the user chose. Qt's scroll area keeps the size its contents had when first
+measured, so the window measures them itself (Josh, 2026-12-19: opened, it
+could not show even one lookup).
 """
 
 from typing import Callable
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
@@ -34,6 +40,14 @@ def _text(font: QFont, color: str = "") -> QLabel:
     if color:
         label.setStyleSheet(f"color: {color};")
     return label
+
+
+class _Scroller(QScrollArea):
+    """Its size hint is its contents' size now, not as they were first measured."""
+
+    def sizeHint(self) -> QSize:
+        frame = 2 * self.frameWidth()
+        return self.widget().sizeHint() + QSize(frame + self.verticalScrollBar().sizeHint().width(), frame)
 
 
 class _Entry(QWidget):
@@ -81,28 +95,27 @@ class LookupHistoryWindow(QWidget):
         self._rows.setContentsMargins(0, 0, 0, 0)
         self._rows.setSpacing(space["space_settings_section"])
         self._rows.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self._scroller = QScrollArea()
-        self._scroller.setWidget(self._list)
-        self._scroller.setWidgetResizable(True)
-        self._scroller.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroller.setMinimumWidth(measure() + space["space_settings_row"])  # the style sheet's scroll bar
+        self.scroller = _Scroller()
+        self.scroller.setWidget(self._list)
+        self.scroller.setWidgetResizable(True)
+        self.scroller.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroller.setMinimumWidth(measure() + space["space_settings_row"])  # the style sheet's scroll bar
         self.clear = QPushButton(t("Clear"))
         self.clear.clicked.connect(self.clear_asked)
         row = QHBoxLayout()
         row.addWidget(self.clear)
         row.addStretch(1)
-        for widget in (self.note, self.empty, self._scroller):
+        for widget in (self.note, self.empty, self.scroller):
             column.addWidget(widget)
-        column.setStretchFactor(self._scroller, 1)
+        column.setStretchFactor(self.scroller, 1)
         column.addLayout(row)
         self.entries: list[_Entry] = []
 
     def open(self, lookups: list[Lookup]) -> None:
-        """Shown with these lookups, newest first, sized to them within the screen."""
+        """Shown with these lookups, newest first, tall enough for them within the screen."""
         self._show(lookups)
-        room = QGuiApplication.primaryScreen().availableGeometry().height() - 2 * theme.layout()["space_window_margin"]
-        self.resize(self.sizeHint().width(), min(self.sizeHint().height(), room))
         self.show()
+        self._fit()
         self.raise_()
         self.activateWindow()
 
@@ -110,6 +123,7 @@ class LookupHistoryWindow(QWidget):
         """The history changed: an open window follows it; a closed one builds nothing until it opens."""
         if self.isVisible():
             self._show(lookups)
+            self._fit()
 
     def _show(self, lookups: list[Lookup]) -> None:
         for entry in self.entries:
@@ -119,5 +133,19 @@ class LookupHistoryWindow(QWidget):
         for entry in self.entries:
             self._rows.addWidget(entry)
         self.empty.setHidden(bool(lookups))
-        self._scroller.setHidden(not lookups)
+        self.scroller.setHidden(not lookups)
         self.clear.setEnabled(bool(lookups))
+
+    def _fit(self) -> None:
+        """Grown to show every lookup, within the screen it is on, which it is kept inside; never shrunk."""
+        self.scroller.updateGeometry()
+        self.layout().activate()
+        screen = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        margin = theme.layout()["space_window_margin"]
+        frame = self.frameGeometry().height() - self.height()  # the title bar and borders
+        wanted = min(self.sizeHint().height(), screen.height() - 2 * margin - frame)
+        if wanted > self.height():
+            self.resize(self.width(), wanted)
+        bottom = screen.bottom() - margin
+        if self.frameGeometry().bottom() > bottom:
+            self.move(self.x(), max(screen.top() + margin, bottom - self.frameGeometry().height()))
