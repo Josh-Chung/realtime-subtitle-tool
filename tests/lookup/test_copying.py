@@ -206,9 +206,10 @@ def test_an_entry_pushed_out_of_a_full_history_is_noticed_by_its_id(copy, before
     ("mintty", "mintty.exe"),  # Git Bash
     ("Chrome_WidgetWin_1", "Code.exe"), ("Chrome_WidgetWin_1", "CODE.EXE"),
     ("SunAwtFrame", "pycharm64.exe"), ("SunAwtFrame", "idea64.exe"),
+    ("", "Kindle.exe"),  # Ctrl+C copies nothing there: only its own Copy button does (Josh, 2026-12-19)
 ])
-def test_terminals_and_editors_that_hold_one_never_copy(window_class, program):
-    """In a terminal Ctrl+C means stop, not copy (the PRD)."""
+def test_terminals_editors_that_hold_one_and_kindle_never_copy(window_class, program):
+    """In a terminal Ctrl+C means stop, not copy (the PRD); in Kindle it does nothing, so the offer would only fail."""
     assert never_copies(window_class, program)
 
 

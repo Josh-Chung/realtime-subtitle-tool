@@ -294,7 +294,9 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 - **Never copies** in a terminal or an editor that holds one (console
   windows, Windows Terminal, mintty, VS Code, JetBrains IDEs: by window
   class or program name), nor in a program run as administrator (URD open
-  point 7). Those say the text could not be read.
+  point 7), nor in Kindle, where Ctrl+C copies nothing and only its own
+  Copy button does (Josh, 2026-12-19; it waits for OCR). Those are never
+  offered copying and say the text could not be read.
 - **Waits for every key to be released,** the hotkey's included (key state
   polled, at most about 1 s) and never sends fake key releases: a fake Alt release can open
   a program's menu bar.

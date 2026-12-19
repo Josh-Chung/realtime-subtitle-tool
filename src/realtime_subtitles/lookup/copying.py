@@ -5,7 +5,8 @@ copying. In order:
 
 1. The window in front must still be the one in front when the lookup began,
    and one that may copy: never a terminal or an editor holding one, where
-   Ctrl+C means stop (never_copies), never this tool itself, and never a
+   Ctrl+C means stop, nor Kindle, where it copies nothing (never_copies);
+   never this tool itself, and never a
    program run as administrator, or one Windows will not say about.
 2. Every key must be released, the hotkey's included, waiting up to
    KEY_RELEASE_SECONDS; no fake release is ever sent, since a fake Alt
@@ -62,6 +63,7 @@ NEVER_COPY_PROGRAMS = frozenset({
     "code.exe", "code - insiders.exe",
     *(f"{ide}64.exe" for ide in ("idea", "pycharm", "webstorm", "phpstorm", "clion", "goland", "rider", "rubymine",
                                  "datagrip", "dataspell", "rustrover")),
+    "kindle.exe",  # Ctrl+C copies nothing: only its own Copy button does (Josh, 2026-12-19); it waits for OCR
 })
 
 # outcomes
@@ -126,7 +128,8 @@ def foreground_window() -> int:
 
 
 def never_copies(window_class: str, program: str) -> bool:
-    """Whether this window is a terminal, or an editor holding one, where Ctrl+C means stop."""
+    """Whether Ctrl+C must not go to this window: a terminal, or an editor holding one, where it means stop, or a
+    program where it copies nothing."""
     return window_class in TERMINAL_CLASSES or program.lower() in NEVER_COPY_PROGRAMS
 
 

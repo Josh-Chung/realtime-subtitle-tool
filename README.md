@@ -263,10 +263,11 @@ Windows 10 22H2 or Windows 11, x64.
    Where a program cannot share its selection (WeChat, Telegram), the popup
    offers once to read it by copying: the text is on the clipboard for a
    moment, then your clipboard is put back and the copy removed from
-   clipboard history. Never in a terminal, VS Code or a program run as
-   administrator. Windows usually keeps no copy in clipboard history; if a
-   copy does push the oldest unpinned entry out of a full history (25
-   entries), the popup says so. Settings, General changes both.
+   clipboard history. Never in a terminal, VS Code, Kindle (which copies
+   only with its own Copy button) or a program run as administrator.
+   Windows usually keeps no copy in clipboard history; if a copy does
+   push the oldest unpinned entry out of a full history (25 entries), the
+   popup says so. Settings, General changes both.
    Right-click the
    tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
    saving a transcript or MP3, **Settings...**, **Test my PC** and **Quit**.
