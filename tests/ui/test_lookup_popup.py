@@ -5,7 +5,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
-from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_NO, COPY_YES, COPYING, HIDE, NO_TRANSLATOR,
+from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_ALWAYS, COPY_NO, COPY_YES, COPYING, HIDE, NO_TRANSLATOR,
                                             NOT_TRANSLATED, NOTHING_SELECTED, PAUSED, PRIVATE, READING, SEND,
                                             TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED, TRANSLATING, UNREADABLE,
                                             CopyNotes, LookupState)
@@ -172,7 +172,7 @@ def test_the_copy_offer_says_what_copying_does_and_enter_answers_no(popup, qapp)
     popup.take_keyboard()
     assert QTest.qWaitForWindowActive(popup, 1000)
 
-    assert buttons_shown(popup) == ["Read it by copying", "Don't copy"]
+    assert buttons_shown(popup) == ["Read it by copying", "Always read it by copying", "Don't copy"]
     words = popup.message.text()
     assert "on the clipboard for a moment" in words and "removed from clipboard history" in words
     assert "oldest unpinned entry" in words and "other devices" not in words
@@ -205,6 +205,12 @@ def test_yes_hands_the_keyboard_back_and_stays_open_while_the_program_copies(pop
     qapp.processEvents()
     assert popup.isVisible()  # it is not a click elsewhere: the popup waits for the copy
     elsewhere.close()
+
+
+def test_always_read_it_by_copying_also_hands_the_keyboard_back(popup):
+    popup.show_state(LookupState(4, ASK_COPY, history_on=True))
+    click(popup, "Always read it by copying")
+    assert popup.given_back == [True] and popup.choices == [(4, COPY_ALWAYS)]
 
 
 def test_don_t_copy_sends_its_answer(popup):

@@ -285,9 +285,11 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   falls back, because a Chromium-based program builds its accessibility
   tree only when first asked (the probe above). A time-out or an error is
   not asked again: a slow program is not faster a moment later.
-- No Text pattern, an error or the time limit: copy if the user allowed it;
-  otherwise the popup's offer, once (open point 1). The offer says the text
-  will be on the clipboard for a moment, where programs that watch the
+- No Text pattern, an error or the time limit: copy if the user chose
+  always; otherwise the popup's offer, each time (open point 1): **Read it
+  by copying** copies this once, **Always read it by copying** also sets
+  the setting to Yes, and **Don't copy** changes nothing. The offer says
+  the text will be on the clipboard for a moment, where programs that watch the
   clipboard can see it, and that the tool removes its copy from Windows'
   clipboard history. Its default button is **No**, so a hurried Enter never
   turns copying on; until the user answers, nothing is copied.
@@ -530,16 +532,16 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 ### How it is checked by hand (Josh)
 
 - A lookup in Chrome or Edge, a chat app (Discord, WeChat, Telegram), a PDF
-  and Kindle; the copy offer once; the privacy choice with the test card
+  and Kindle; the copy offer; the privacy choice with the test card
   number; the lookups file; the window hidden from the tray, the app
   restarted, lookups alone.
 
 ### Open points (Claude's defaults; change any at review)
 
-1. **The copy offer is asked once in total,** and the answer covers every
-   program. The other way: asked once per program, so copying can be
-   allowed in one chat app and not elsewhere. The clipboard-history side
-   effect is the same in every program, so once in total is simpler.
+1. **The copy offer is asked each time** while the setting is Ask first,
+   and Always read it by copying turns asking off for every program
+   (Josh, 2026-12-19, after his first try; the default had been once in
+   total, the answer kept).
 2. **The popup shows at most 6 lines** of the selected text.
 3. **The lookup hotkey is Ctrl+Alt+T** (URD open point 1).
 4. **A copy into a full clipboard history** (25 entries) pushes out the

@@ -7,7 +7,7 @@ import time
 import pytest
 
 from realtime_subtitles.app import lookups
-from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_NO, COPY_YES, COPYING, HIDE, NO_TRANSLATOR,
+from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_ALWAYS, COPY_NO, COPY_YES, COPYING, HIDE, NO_TRANSLATOR,
                                             NOT_TRANSLATED, NOTHING_SELECTED, PAUSED, PRIVATE, READING, SEND,
                                             TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED, TRANSLATING, UNREADABLE,
                                             Lookups)
@@ -370,7 +370,7 @@ class Copier:
         return self.copied.pop(0)
 
 
-def test_copying_is_offered_once_and_nothing_is_copied_until_the_user_answers(make_lookups):
+def test_copying_is_offered_and_nothing_is_copied_until_the_user_answers(make_lookups):
     copier = Copier()
     flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, clipboard=(True, False))
 
@@ -382,9 +382,11 @@ def test_copying_is_offered_once_and_nothing_is_copied_until_the_user_answers(ma
     assert copier.windows == [] and sent(provider) == []
 
 
-def test_yes_to_the_offer_is_remembered_and_the_selection_copied_and_translated(make_lookups):
+def test_read_it_by_copying_copies_this_once_and_the_next_lookup_asks_again(make_lookups):
+    """Ask first asks every time (Josh, 2026-12-19, after his first try)."""
     copier, remembered = Copier(Copied(copying.COPIED, "copied text", DELETED)), []
-    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, remembered=remembered)
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, UNREADABLE_READING, copier=copier,
+                                            remembered=remembered)
     flow.look_up(WINDOW)
     offer = shown_until(shown, ASK_COPY)[-1]
 
@@ -393,10 +395,23 @@ def test_yes_to_the_offer_is_remembered_and_the_selection_copied_and_translated(
     states = shown_until(shown, TRANSLATED)
     assert [s.kind for s in states] == [COPYING, TRANSLATING, TRANSLATED]
     assert states[-1].text == "copied text" and sent(provider) == ["copied text"]
+    assert copier.windows == [WINDOW] and remembered == []
+    flow.look_up(WINDOW)
+    assert shown_until(shown, ASK_COPY)[-1].kind == ASK_COPY
+
+
+def test_always_read_it_by_copying_turns_asking_off_and_copies(make_lookups):
+    copier, remembered = Copier(Copied(copying.COPIED, "copied text", DELETED)), []
+    flow, shown, provider, _ = make_lookups(UNREADABLE_READING, copier=copier, remembered=remembered)
+    flow.look_up(WINDOW)
+
+    flow.choose(shown_until(shown, ASK_COPY)[-1].number, COPY_ALWAYS)
+
+    assert [s.kind for s in shown_until(shown, TRANSLATED)] == [COPYING, TRANSLATING, TRANSLATED]
     assert copier.windows == [WINDOW] and remembered == [("lookups", "copy_to_read", "yes")]
 
 
-def test_no_to_the_offer_is_remembered_and_nothing_is_copied(make_lookups):
+def test_don_t_copy_copies_nothing_and_changes_no_setting(make_lookups):
     remembered = []
     flow, shown, provider, _ = make_lookups(UNREADABLE_READING, remembered=remembered)
     flow.look_up(WINDOW)
@@ -404,7 +419,7 @@ def test_no_to_the_offer_is_remembered_and_nothing_is_copied(make_lookups):
     flow.choose(shown_until(shown, ASK_COPY)[-1].number, COPY_NO)
 
     assert shown_until(shown, UNREADABLE)[-1].kind == UNREADABLE
-    assert remembered == [("lookups", "copy_to_read", "no")] and sent(provider) == []
+    assert remembered == [] and sent(provider) == []
 
 
 def test_an_offer_closed_unanswered_remembers_nothing_and_copies_nothing(make_lookups):

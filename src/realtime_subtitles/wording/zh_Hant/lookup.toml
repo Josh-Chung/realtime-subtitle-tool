@@ -18,6 +18,7 @@
 "Could not translate it. Try again in a moment." = "無法翻譯。請稍後再試。"
 "Not placed in the translation: {parts}" = "未放進譯文：{parts}"
 "Read it by copying" = "透過複製讀取"
+"Always read it by copying" = "總是透過複製讀取"
 "Don't copy" = "不複製"
 "Don't tell me again" = "不再提醒"
 "This program does not share its selected text. Read it by copying?" = "此程式不提供選取的文字。要透過複製讀取嗎？"

@@ -2,8 +2,8 @@
 
 A lookup reads the selection (lookup/selection.py) off the GUI thread,
 or, where a program cannot share it, copies it (lookup/copying.py) as the
-user allowed: asked once, default No, and never in a program that must not
-copy. A copy's notes (its clipboard history entry kept, an entry pushed
+user allowed: asked each time unless they chose always (Josh, 2026-12-19),
+default No, and never in a program that must not copy. A copy's notes (its clipboard history entry kept, an entry pushed
 out, the clipboard not put back) go with every later state of its lookup.
 It then checks the text for private parts (lookup/privacy.py) and its length, then sends
 it to the lookup translator. Each step's result is a LookupState handed to
@@ -58,7 +58,7 @@ WARM_TIMEOUT_SECONDS = 5.0
 
 # what the popup shows
 READING = "reading"
-ASK_COPY = "ask copy"  # the offer to read by copying, asked once in total: COPY_YES or COPY_NO, default No
+ASK_COPY = "ask copy"  # the offer to read by copying: COPY_YES (this once), COPY_ALWAYS or COPY_NO, default No
 COPYING = "copying"  # after the user's yes: reading by copying
 NOTHING_SELECTED = "nothing selected"
 UNREADABLE = "unreadable"
@@ -72,7 +72,7 @@ NO_TRANSLATOR = "no translator"  # no key, say: message says why
 
 # the user's choices
 HIDE, SEND, CANCEL, TRANSLATE_ANYWAY = "hide", "send", "cancel", "translate anyway"
-COPY_YES, COPY_NO = "copy yes", "copy no"
+COPY_YES, COPY_ALWAYS, COPY_NO = "copy yes", "copy always", "copy no"
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ class Lookups:
         self._settings, self._show, self._usage, self._notify = settings, show, usage, notify
         self._chinese, self._read, self._provider_for, self._key_of = interface_is_chinese, read, provider_for, key_of
         self._copy, self._may_copy, self._clipboard_state = copy_selection, may_copy, clipboard_state
-        self._remember = remember  # keeps a setting: the answer to the copy offer
+        self._remember = remember  # keeps a setting: the copy offer's Always
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lookup") if run is None else None
         self._run = run or self._pool.submit
         self._lock = threading.Lock()  # guards everything below
@@ -169,10 +169,10 @@ class Lookups:
             self._check_length(number, waiting.text, sent, tuple(originals))
         elif waiting.kind == TOO_LONG and choice == TRANSLATE_ANYWAY:
             self._send(number, waiting.text, waiting.sent, waiting.originals)
-        elif waiting.kind == ASK_COPY:
-            yes = choice == COPY_YES
-            self._remember("lookups", "copy_to_read", "yes" if yes else "no")
-            if yes:
+        elif waiting.kind == ASK_COPY:  # only Always changes the setting: Ask first asks every time
+            if choice == COPY_ALWAYS:
+                self._remember("lookups", "copy_to_read", "yes")
+            if choice in (COPY_YES, COPY_ALWAYS):
                 self._say(LookupState(number, COPYING))
                 self._run(lambda: self._copy_and_check(number, waiting.window))
             else:

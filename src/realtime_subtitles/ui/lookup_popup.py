@@ -11,10 +11,10 @@ It takes the keyboard when it opens, so Esc reaches it: Esc and Cancel close
 it and give the keyboard back to the program the lookup came from; a click
 elsewhere closes it too.
 
-Where a program cannot share its selection, it offers once to read it by
-copying, saying what copying does as Windows' settings make it true; Enter
-answers No. Yes hands the keyboard back to that program, which must be in
-front to copy, and the popup stays open meanwhile. What a copy left behind
+Where a program cannot share its selection, it offers to read it by copying,
+this once or always, saying what copying does as Windows' settings make it
+true; Enter answers No. Yes hands the keyboard back to that program, which
+must be in front to copy, and the popup stays open meanwhile. What a copy left behind
 follows the lookup's own message; a pushed-out history entry is told with
 Don't tell me again (Josh, 2026-12-19).
 """
@@ -27,7 +27,7 @@ from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QTextLayout
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_NO, COPY_YES, COPYING, HIDE, LIMIT, NO_TRANSLATOR,
+from realtime_subtitles.app.lookups import (ASK_COPY, CANCEL, COPY_ALWAYS, COPY_NO, COPY_YES, COPYING, HIDE, LIMIT, NO_TRANSLATOR,
                                             NOT_TRANSLATED, NOTHING_SELECTED, PAUSED, PRIVATE, READING, SEND,
                                             TOO_LONG, TRANSLATE_ANYWAY, TRANSLATED, TRANSLATING, UNREADABLE,
                                             CopyNotes, LookupState)
@@ -109,7 +109,8 @@ class LookupPopup(QFrame):
         self._buttons = {}
         for name, label in (("copy", t("Copy")), (HIDE, t("Hide them and send the rest")), (SEND, t("Send anyway")),
                             (TRANSLATE_ANYWAY, t("Translate anyway")), (COPY_YES, t("Read it by copying")),
-                            (COPY_NO, t("Don't copy")), (CANCEL, t("Cancel")),
+                            (COPY_ALWAYS, t("Always read it by copying")), (COPY_NO, t("Don't copy")),
+                            (CANCEL, t("Cancel")),
                             ("switch", t("Switch translator...")), ("quiet", t("Don't tell me again"))):
             button = QPushButton(label)
             button.setFont(settings_font("body"))
@@ -123,7 +124,8 @@ class LookupPopup(QFrame):
                                                                                                          choice))
         self._buttons[CANCEL].clicked.connect(self._dismiss)
         self._buttons["switch"].clicked.connect(self._switch)
-        self._buttons[COPY_YES].clicked.connect(self._copy_yes)
+        for choice in (COPY_YES, COPY_ALWAYS):
+            self._buttons[choice].clicked.connect(lambda checked=False, choice=choice: self._copy_yes(choice))
         self._buttons[COPY_NO].clicked.connect(lambda: self.chosen.emit(self._number, COPY_NO))
         self._buttons["quiet"].clicked.connect(self._quiet)
 
@@ -151,7 +153,7 @@ class LookupPopup(QFrame):
         main = self._message(state)
         self.message.say_lines(([main] if main else []) + self._offer(state) + self._notes(state.copy))
         shown = {TRANSLATED: ["copy"], PRIVATE: [HIDE, SEND, CANCEL], TOO_LONG: [TRANSLATE_ANYWAY, CANCEL],
-                 PAUSED: ["switch"], ASK_COPY: [COPY_YES, COPY_NO]}.get(state.kind, [])
+                 PAUSED: ["switch"], ASK_COPY: [COPY_YES, COPY_ALWAYS, COPY_NO]}.get(state.kind, [])
         if state.copy and state.copy.pushed_out:
             shown = shown + ["quiet"]
         for name, button in self._buttons.items():
@@ -273,12 +275,12 @@ class LookupPopup(QFrame):
         self.close()
         self._give_back()
 
-    def _copy_yes(self) -> None:
+    def _copy_yes(self, choice: str) -> None:
         """The program must be in front to copy: the keyboard goes back to it, and losing it does not close the
         popup, which shows the copy's lookup."""
         self._was_active = False
         self._give_back()
-        self.chosen.emit(self._number, COPY_YES)
+        self.chosen.emit(self._number, choice)
 
     def _quiet(self) -> None:
         self.quiet_asked.emit()

@@ -261,10 +261,11 @@ Windows 10 22H2 or Windows 11, x64.
    Text that looks private -- a key, a card number, an ID number, a
    password -- is held back until you choose to hide it, send it or cancel.
    Where a program cannot share its selection (WeChat, Telegram), the popup
-   offers once to read it by copying: the text is on the clipboard for a
-   moment, then your clipboard is put back and the copy removed from
-   clipboard history. Never in a terminal, VS Code, Kindle (which copies
-   only with its own Copy button) or a program run as administrator.
+   offers to read it by copying, this once or always: the text is on the
+   clipboard for a moment, then your clipboard is put back and the copy
+   removed from clipboard history. Never in a terminal, VS Code, Kindle
+   (which copies only with its own Copy button) or a program run as
+   administrator.
    Windows usually keeps no copy in clipboard history; if a copy does
    push the oldest unpinned entry out of a full history (25 entries), the
    popup says so. Settings, General changes both.
