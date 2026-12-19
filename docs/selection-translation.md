@@ -328,8 +328,14 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   2026-12-19). Josh's history held 25, so the marker cost him his oldest
   unpinned entry, and every copy into a full history would too, the
   program's own Ctrl+C included; deleting the copy afterwards cannot bring
-  it back. The check now refuses to run on a full history. How reading by
-  copying handles it is open point 4.
+  it back. The check now refuses to run on a full history. **Reading by
+  copying warns and tells** (Josh, 2026-12-19): the copy offer says that
+  in a full history each copy pushes out the oldest unpinned entry, and
+  that pinning keeps one. After each copy the tool compares the history's
+  entry IDs from before the copy with those after its own entry is
+  deleted, never reading what an entry holds; when one is gone, the popup
+  adds "Your oldest clipboard history entry was pushed out." That line
+  has **Don't tell me again** (Josh), and Settings turns it back on (F7).
 - **The library:** Python's WinRT bindings (`winrt-runtime` 4.2.1 and
   `winrt-Windows.ApplicationModel.DataTransfer`, both MIT, read from the
   installed packages' metadata 2026-12-19), recorded in the third-party
@@ -445,11 +451,14 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 `app/controller.py`)
 
 - New defaults: `[hotkeys] lookup = "Ctrl+Alt+T"`; `[lookups] save = false`,
-  `copy_to_read = "ask"` (`ask`, `yes` or `no`); `[window] shown = true`.
+  `copy_to_read = "ask"` (`ask`, `yes` or `no`), `tell_pushed_out = true`;
+  `[window] shown = true`.
 - The tray: **Lookups...**; **Save lookups** beside the other saving
   switches; **Show subtitle window** beside Lock window.
 - Settings → General: the lookup hotkey with the other three, and **Read by
-  copying when a program cannot share its selection** (Ask / Yes / No).
+  copying when a program cannot share its selection** (Ask / Yes / No)
+  and, under it, **Tell me when a copy pushes out a clipboard history
+  entry** (on; the popup's Don't tell me again turns it off).
   Settings → Saving: **Save lookups**.
 - The window's shown or hidden state is saved whenever it changes (tray,
   Ctrl+Alt+H, the tray icon) and applied at start. Starting a session shows
@@ -471,7 +480,7 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 **F9. Docs** (Living Documentation)
 
 - `docs/requirements.md`: three Settings Contract rows (the lookup hotkey,
-  Save lookups, the window shown at start) and the copy setting.
+  Save lookups, the window shown at start) and the two copy settings (F7).
 - Both friends' guides: a section on lookups, the copy offer and what it
   means for clipboard history, and lookups-only use.
 - `README.md`, `docs/data_flow_diagram.md` (the new path: selection →
@@ -525,5 +534,8 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 2. **The popup shows at most 6 lines** of the selected text.
 3. **The lookup hotkey is Ctrl+Alt+T** (URD open point 1).
 4. **A copy into a full clipboard history** (25 entries) pushes out the
-   oldest unpinned entry (F1, found 2026-12-19). Open: Josh decides how
-   reading by copying handles it.
+   oldest unpinned entry (F1, found 2026-12-19). Decided by Josh
+   2026-12-19: the offer warns, and the popup tells after each copy that
+   pushed one out, with Don't tell me again. The others: warning in the
+   offer only; never copying into a full history (copying would then
+   rarely work for anyone whose history is usually full).
