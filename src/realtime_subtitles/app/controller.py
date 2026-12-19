@@ -91,6 +91,7 @@ class Controller(QObject):
         tray.source_toggled.connect(lambda source, on: self.set_source(source, on))
         window.source_toggled.connect(lambda source, on: self.set_source(source, on))  # PC and Mic (issue #1)
         tray.one_sentence_toggled.connect(lambda on: self.set_one_sentence(on))
+        tray.window_shown_toggled.connect(lambda on: self.set_window_shown(on))
         tray.lock_toggled.connect(lambda on: self.set_locked(on))
         tray.reset_position.connect(window.reset_position)
         tray.transcript_toggled.connect(lambda on: self.set_saving("transcript", on))
@@ -109,7 +110,7 @@ class Controller(QObject):
         """The window where it was, the hotkeys taken; a session only if asked for (SE1)."""
         self.window.set_locked(self.settings["window"]["locked"])
         self.window.place(self.settings.get("window_positions", {}))
-        self.window.show()
+        self.window.setVisible(self.settings["window"]["shown"])  # as it was left (#7)
         self.tray.icon.show()
         self.apply_hotkeys()
         self._show_state()
@@ -144,6 +145,7 @@ class Controller(QObject):
             return
         self.running = True
         self._generation += 1
+        self.set_window_shown(True)  # a session shows its subtitles (#7, URD open point 8)
         self.window.set_running(True)
         self._show_state()
         self.running_changed.emit(True)
@@ -295,12 +297,21 @@ class Controller(QObject):
 
     # --- the window, the folder, notices --------------------------------------------------
 
+    def set_window_shown(self, on: bool) -> None:
+        """Show subtitle window (#7): the tray switch, Ctrl+Alt+H, the tray icon and a Start all come here, so the
+        window, the tray's check mark and the kept setting agree; the app starts with the window as it was left."""
+        self.window.setVisible(on)
+        if on:
+            self.window.raise_()
+        if self.settings["window"]["shown"] != on:
+            self._remember("window", "shown", on)
+        self._show_state()
+
     def show_window(self) -> None:
-        self.window.show()
-        self.window.raise_()
+        self.set_window_shown(True)
 
     def toggle_window(self) -> None:
-        self.window.setVisible(not self.window.isVisible())
+        self.set_window_shown(not self.window.isVisible())
 
     def _hotkey(self, name: str) -> None:
         if name == "start_stop_session":
@@ -361,4 +372,5 @@ class Controller(QObject):
         self.window.set_sources(self.settings["sources"])
         self.tray.set_state(self.running, self.settings["sources"], self.settings["window"]["locked"],
                             self.settings["transcript"]["enabled"], self.settings["audio_file"]["enabled"],
-                            self.settings["lines"]["one_sentence_per_line"], self.settings["lookups"]["save"])
+                            self.settings["lines"]["one_sentence_per_line"], self.settings["lookups"]["save"],
+                            self.settings["window"]["shown"])

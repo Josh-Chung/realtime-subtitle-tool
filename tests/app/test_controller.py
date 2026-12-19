@@ -281,6 +281,47 @@ def test_the_hotkeys_start_and_stop_the_session_and_show_and_hide_the_window(app
     assert app.window.isVisible()
 
 
+def shown_item(controller):
+    return next(item for item in controller.tray.menu.actions() if item.text() == "Show subtitle window")
+
+
+def test_show_subtitle_window_in_the_tray_hides_and_shows_it_and_is_remembered(app, qapp):
+    app.window.show()
+    app.tray.window_shown_toggled.emit(False)
+    assert not app.window.isVisible() and not shown_item(app).isChecked()
+    assert app.settings["window"]["shown"] is False and ("window", "shown", False) in app.saved
+    app.tray.window_shown_toggled.emit(True)
+    assert app.window.isVisible() and shown_item(app).isChecked() and ("window", "shown", True) in app.saved
+
+
+def test_the_hotkey_and_the_tray_icon_keep_the_tray_and_the_saved_state_in_step(app, qapp):
+    app.window.show()
+    app.hotkeys.pressed.emit("show_hide_window")
+    assert not app.window.isVisible() and not shown_item(app).isChecked() and ("window", "shown", False) in app.saved
+    app.tray.show_window.emit()  # a click on the tray icon
+    assert app.window.isVisible() and shown_item(app).isChecked() and ("window", "shown", True) in app.saved
+    count = len(app.saved)
+    app.tray.show_window.emit()  # already shown: nothing to keep
+    assert len(app.saved) == count
+
+
+def test_the_app_starts_with_the_window_as_it_was_left(app, qapp):
+    app.settings["window"]["shown"] = False
+    app.launch()
+    settle(app, qapp)
+    assert not app.window.isVisible() and not shown_item(app).isChecked()
+    app.tray.icon.hide()
+
+
+def test_starting_a_session_shows_a_hidden_window(app, qapp):
+    app.settings["window"]["shown"] = False
+    app.launch()
+    app.tray.start_stop.emit()
+    assert app.running and app.window.isVisible() and shown_item(app).isChecked()
+    assert ("window", "shown", True) in app.saved
+    app.tray.icon.hide()
+
+
 def test_the_tray_drives_the_same_controls(app, qapp):
     app.tray.start_stop.emit()
     assert app.running

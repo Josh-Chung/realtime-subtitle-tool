@@ -129,7 +129,7 @@ def test_the_tray_menu_shows_no_english(qapp, chinese):
     try:
         tray.set_paused(True)  # the switch item shows only while free translation is paused
         stopped = shown_texts(tray.menu)
-        tray.set_state(True, {}, False, False, False, False, True)
+        tray.set_state(True, {}, False, False, False, False, True, True)
         assert english_left(stopped + shown_texts(tray.menu) + [tray.icon.toolTip()]) == []
     finally:
         tray.icon.hide()

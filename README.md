@@ -253,7 +253,9 @@ Windows 10 22H2 or Windows 11, x64.
    **Stop** to end it; the **PC** and **Mic** buttons beside them switch each
    source on or off, and are outlined instead of filled while it is off. With the Outline
    only theme, while a session runs, the buttons show while the mouse is over
-   the window. Ctrl+Alt+H shows or hides the window, and Ctrl+Alt+M turns the
+   the window. Ctrl+Alt+H (or **Show subtitle window** in the tray menu)
+   shows or hides the window, and the app starts with it as you left it;
+   starting a session shows it. Ctrl+Alt+M turns the
    microphone on or off, even while the window is locked. While a source is
    off, the window says "PC audio off" or "Mic off" at its top right.
    Select text in any program and press Ctrl+Alt+T to see its translation
@@ -277,7 +279,7 @@ Windows 10 22H2 or Windows 11, x64.
    `lookups_YYYY-MM-DD.txt` in the save folder: its time, the text and its
    translation, with a private part you hid saved as `[hidden]`.
    Right-click the
-   tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
+   tray icon for the rest: the two sources, **One sentence per line**, **Show subtitle window**, **Lock window** (click-through),
    saving a transcript, MP3 or lookups, **Lookups...**, **Settings...**, **Test my PC** and **Quit**.
 
    **Test my PC** checks whether this PC keeps up with live subtitles, and

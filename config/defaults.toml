@@ -90,6 +90,7 @@ position = "bottom_center"
 line_pairs = 3
 locked = false
 show_source_mark = true
+shown = true  # issue #7: Show subtitle window; kept as it was left, and a session's Start shows it
 
 [hotkeys]
 # DI4; checked at registration, and a refused combination is reported

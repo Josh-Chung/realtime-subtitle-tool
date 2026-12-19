@@ -2,7 +2,7 @@
 
 The app lives in the tray: the subtitle window can be hidden, and the menu
 holds every control -- start or stop the session, each source, one sentence
-per line, lock, reset position, the three saving switches (Save lookups: #7), the save folder, the
+per line, show the subtitle window (#7), lock, reset position, the three saving switches (Save lookups: #7), the save folder, the
 lookup history (#7), settings, Test my PC and Quit. Each item only tells the app what the user asked; the app answers
 with set_state(), so the menu always shows what is true, and showing it
 never asks for anything. Clicking the icon brings the window back.
@@ -49,6 +49,7 @@ class Tray(QObject):
 
     start_stop = Signal()
     source_toggled = Signal(str, bool)
+    window_shown_toggled = Signal(bool)  # Show subtitle window (#7, F7)
     lock_toggled = Signal(bool)
     reset_position = Signal()
     transcript_toggled = Signal(bool)
@@ -77,6 +78,7 @@ class Tray(QObject):
         }
         self._one_sentence = self._switch(t("One sentence per line"), self.one_sentence_toggled.emit)
         self.menu.addSeparator()
+        self._shown = self._switch(t("Show subtitle window"), self.window_shown_toggled.emit)
         self._lock = self._switch(t("Lock window"), self.lock_toggled.emit)
         self._item(t("Reset position"), self.reset_position.emit)
         self.menu.addSeparator()
@@ -118,12 +120,13 @@ class Tray(QObject):
         self._switch_item.setVisible(paused)
 
     def set_state(self, running: bool, sources: dict, locked: bool, transcript: bool, audio: bool,
-                  one_sentence: bool, lookups: bool) -> None:
+                  one_sentence: bool, lookups: bool, shown: bool) -> None:
         """Show what is true now; tells the app nothing."""
         self._session.setText(t("Stop session") if running else t("Start session"))
         for source, action in self._sources.items():
             action.setChecked(bool(sources.get(source)))
         self._one_sentence.setChecked(one_sentence)
+        self._shown.setChecked(shown)
         self._lock.setChecked(locked)
         self._transcript.setChecked(transcript)
         self._audio.setChecked(audio)
