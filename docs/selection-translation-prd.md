@@ -334,6 +334,11 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
   `llms.txt`, and an instruction-file proposal from the URD's list.
 - `docs/third-party-licenses.md`: the WinRT bindings; the Pot precedent
   named as an idea only.
+- Built 2026-12-19: requirements rows 11 and 21-24; section 9 of both
+  friends' guides; the README's feature and privacy lists; the lookup
+  path in the data flow diagram; `llms.txt`; Pot under "Ideas only" in
+  the licenses (GPL-3.0, read from GitHub); and
+  [the instruction-file proposals](instruction-file-proposals-2026-12-19.md).
 
 ### Affected milestones and rules
 

@@ -40,6 +40,10 @@ translation keys, Test my PC and saved files, one screen per task.
 - **Sessions and saved files.** A session runs from Start to Stop. A
   transcript file (plain text or SRT) and an audio file (MP3) are optional,
   off by default, and go to a save folder you pick.
+- **Look up selected text.** Select text in any program and press
+  Ctrl+Alt+T: a popup by the mouse pointer shows its translation, through
+  the same translator, with or without a session. A history of this run's
+  lookups, and a daily lookups file, off by default.
 - **In English or Chinese.** The app's own words -- menus, settings,
   notices, the installer -- follow Windows' display language: English,
   Simplified or Traditional Chinese. A setting picks one instead.
@@ -54,8 +58,15 @@ tested rule during the build:
 - **Audio stays on your PC.** Recognition is local. Only finals -- the fixed
   text of each finished sentence -- go to the translator you chose. No cloud
   recognition, no telemetry.
-- **Nothing from speech is saved unless you turn saving on.** Logs and crash
-  reports never hold subtitle text.
+- **A lookup sends only the text you selected,** when you press its hotkey.
+  Text that looks private -- a key, a card number, an ID number, a
+  password -- waits for your choice, and a part you hide never leaves the
+  PC. For 10 minutes after a lookup, the Microsoft connector asks every 60
+  s for its language list, without your key and without any text, to keep
+  its connection open; an idle app sends nothing.
+- **Nothing from speech is saved unless you turn saving on,** and a lookup
+  only while Save lookups is on. Logs and crash reports never hold
+  subtitle or lookup text.
 - **Keys stay in Windows Credential Manager** -- never in config files, logs,
   transcript files or crash reports.
 - **Paid translation is opt-in.** When the free quota runs out, translation
@@ -198,7 +209,7 @@ Windows 10 22H2 or Windows 11, x64.
    tokens sent are counted per provider per month in
    `%APPDATA%\RealtimeSubtitles\usage.json`.
 
-   Selection translation (issue #7, being built): `--read-selection
+   Selection translation (issue #7): `--read-selection
    SECONDS` waits that long while you select text in another program, then
    reads the selection through UI Automation three times, half a second
    apart, and prints what each attempt found. Nothing is copied, pressed or
@@ -259,8 +270,8 @@ Windows 10 22H2 or Windows 11, x64.
    microphone on or off, even while the window is locked. While a source is
    off, the window says "PC audio off" or "Mic off" at its top right.
    Select text in any program and press Ctrl+Alt+T to see its translation
-   in a popup by the mouse pointer, with or without a session (issue #7,
-   being built: the [URD](docs/selection-translation.md) and the
+   in a popup by the mouse pointer, with or without a session (issue #7:
+   the [URD](docs/selection-translation.md) and the
    [PRD](docs/selection-translation-prd.md)).
    Text that looks private -- a key, a card number, an ID number, a
    password -- is held back until you choose to hide it, send it or cancel.

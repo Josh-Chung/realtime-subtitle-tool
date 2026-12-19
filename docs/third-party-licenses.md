@@ -103,6 +103,12 @@ Their own dependencies are recorded here when they enter a lock file.
 | Inno Setup (the compiler, `ISCC.exe`) | 7.1.1 | Inno Setup License: use for any purpose, commercial included, and redistribution are allowed; binary copies keep the copyright notices and web site addresses; the origin is not misrepresented (https://jrsoftware.org/files/is/license.txt, read 2026-12-12) | https://jrsoftware.org/isdl.php, "Recommended" (read 2026-12-12); also winget package `JRSoftware.InnoSetup.7`; installed per-user. Builds the installer (PK2) |
 | ffmpeg | 8.0.1 (gyan.dev full build) | GPL-3.0-or-later (read from `ffmpeg -L`; built with `--enable-gpl --enable-version3`) | Used once to cut and join the public-domain test WAV; its output is not covered by its license, and ffmpeg is never shipped |
 
+## Ideas only, no code used
+
+| Project | License | Source | What was taken |
+|---|---|---|---|
+| Pot (pot-desktop) and its selection library | GPL-3.0 (GitHub's license detection of each repository's `LICENSE`, read 2026-12-19) | https://github.com/pot-app/pot-desktop and https://github.com/pot-app/Selection | Selection translation's order (#7): read the selection through UI Automation first, and copy only where that fails. The idea only: no code, text or asset was copied (B5); `lookup/selection.py` and `lookup/copying.py` are written from Microsoft's documentation and the Windows SDK headers |
+
 ## Models and test sets
 
 Models are downloaded to the user's models folder and never bundled (RE5);
