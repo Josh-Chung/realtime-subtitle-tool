@@ -449,6 +449,12 @@ ctypes and comtypes, already a dependency, and the WinRT bindings below)
 
 - The last 100 lookups of this run, newest first: time, text, translation,
   **Copy** for each, **Clear**. Opened from the tray: **Lookups...**.
+- Each translation the popup shows goes in as shown: the selected text
+  whole, the translation with any hidden part put back; a lookup a newer
+  one replaced never does. Its time is when the translation came.
+- Memory only (B1): nothing in it touches the disk, and quitting clears
+  it. Texts show as typed, never as markup, and can be selected; Copy
+  copies the translation.
 
 **F6. The lookups file** (`output/lookups_file.py`, Qt-free)
 

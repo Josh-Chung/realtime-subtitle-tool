@@ -2,8 +2,8 @@
 
 The app lives in the tray: the subtitle window can be hidden, and the menu
 holds every control -- start or stop the session, each source, one sentence
-per line, lock, reset position, the two saving switches, the save folder, settings, Test my PC
-and Quit. Each item only tells the app what the user asked; the app answers
+per line, lock, reset position, the two saving switches, the save folder, the lookup history (#7),
+settings, Test my PC and Quit. Each item only tells the app what the user asked; the app answers
 with set_state(), so the menu always shows what is true, and showing it
 never asks for anything. Clicking the icon brings the window back.
 """
@@ -54,6 +54,7 @@ class Tray(QObject):
     transcript_toggled = Signal(bool)
     audio_toggled = Signal(bool)
     open_save_folder = Signal()
+    open_lookups = Signal()  # the lookup history window (#7, F5)
     open_settings = Signal()
     test_my_pc = Signal()
     quit = Signal()
@@ -82,6 +83,7 @@ class Tray(QObject):
         self._audio = self._switch(t("Save audio (MP3)"), self.audio_toggled.emit)
         self._item(t("Open save folder"), self.open_save_folder.emit)
         self.menu.addSeparator()
+        self._item(t("Lookups..."), self.open_lookups.emit)
         self._item(t("Settings..."), self.open_settings.emit)
         self._item(t("Test my PC"), self.test_my_pc.emit)
         self.menu.addSeparator()

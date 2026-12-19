@@ -50,6 +50,8 @@ from realtime_subtitles.ui.settings_window import SettingsWindow
 from realtime_subtitles.ui.subtitle_model import SubtitleModel
 from realtime_subtitles.ui.subtitle_window import SubtitleWindow
 from realtime_subtitles.ui.switch_translator import SwitchTranslatorWindow
+from realtime_subtitles.ui.lookup_history import LookupHistoryWindow
+from realtime_subtitles.lookup.history import Lookup
 from realtime_subtitles.ui.tray import APP_NAME, Tray
 from tests.app.test_controller import app, settle  # noqa: F401 -- the controller with fake sessions and hotkeys
 from tests.app.test_model_download import FakeServer, tiny_spec
@@ -260,6 +262,21 @@ def test_the_switch_window_shows_no_english(qapp, chinese):
     window.open()
     try:
         assert english_left(shown_texts(window), TRANSLATOR_NAMES + ["own-model"]) == []
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_the_lookup_history_window_shows_no_english(qapp, chinese):
+    from datetime import datetime
+
+    window = LookupHistoryWindow(copy=lambda text: None)
+    try:
+        window.open([])  # empty: it says so
+        empty = shown_texts(window)
+        window.open([Lookup(datetime(2026, 12, 19, 14, 5), "划词", "lookup")])  # a lookup's own words are not ours
+        entries = [entry.translation for entry in window.entries]
+        assert english_left(empty + shown_texts(window, entries)) == []
     finally:
         window.close()
         window.deleteLater()

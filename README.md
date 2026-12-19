@@ -269,10 +269,12 @@ Windows 10 22H2 or Windows 11, x64.
    administrator.
    Windows usually keeps no copy in clipboard history; if a copy does
    push the oldest unpinned entry out of a full history (25 entries), the
-   popup says so. Settings, General changes both.
+   popup says so. Settings, General changes both. **Lookups...** in the
+   tray menu lists this run's lookups, newest first, each with **Copy**;
+   they are kept in memory only, and **Clear** forgets them.
    Right-click the
    tray icon for the rest: the two sources, **One sentence per line**, **Lock window** (click-through),
-   saving a transcript or MP3, **Settings...**, **Test my PC** and **Quit**.
+   saving a transcript or MP3, **Lookups...**, **Settings...**, **Test my PC** and **Quit**.
 
    **Test my PC** checks whether this PC keeps up with live subtitles, and
    says what to change. It runs the speech model on a public test slice

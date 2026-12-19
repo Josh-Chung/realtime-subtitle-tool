@@ -29,3 +29,9 @@
 "Your oldest unpinned clipboard history entry was pushed out." = "剪贴板历史记录中最早的未固定项目被挤出了。"
 "The copy stayed in clipboard history; you can delete it in Win+V." = "复制的内容仍留在剪贴板历史记录中，可以在 Win+V 中删除。"
 "Your clipboard could not be put back." = "无法恢复你的剪贴板。"
+
+# The history window (ui/lookup_history.py)
+"Lookups - {app}" = "划词记录 - {app}"
+"The lookups of this run, newest first. They are kept in memory only, so quitting the app clears them." = "本次运行的划词记录，最新的在前。它们只保存在内存中，退出应用后即被清除。"
+"No lookups yet." = "还没有划词记录。"
+"Clear" = "清除"

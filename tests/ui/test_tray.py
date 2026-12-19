@@ -7,7 +7,7 @@ from realtime_subtitles.recognition.engine import MICROPHONE, PC_AUDIO
 from realtime_subtitles.ui.tray import Tray
 
 ITEMS = ["Start session", "Switch translator...", "PC audio", "Microphone", "One sentence per line", "Lock window", "Reset position", "Save transcript",
-         "Save audio (MP3)", "Open save folder", "Settings...", "Test my PC", "Quit"]
+         "Save audio (MP3)", "Open save folder", "Lookups...", "Settings...", "Test my PC", "Quit"]
 
 
 def labels(tray):
@@ -59,13 +59,14 @@ def test_each_item_tells_the_app(tray):
     tray.transcript_toggled.connect(lambda on: heard.append(("transcript", on)))
     tray.audio_toggled.connect(lambda on: heard.append(("audio", on)))
     tray.open_save_folder.connect(lambda: heard.append("folder"))
+    tray.open_lookups.connect(lambda: heard.append("lookups"))
     tray.open_settings.connect(lambda: heard.append("settings"))
     tray.test_my_pc.connect(lambda: heard.append("test"))
     tray.quit.connect(lambda: heard.append("quit"))
     for text in ITEMS:
         action(tray, text).trigger()
     assert heard == ["start_stop", (PC_AUDIO, False), (MICROPHONE, False), ("one_sentence", False), ("lock", True), "reset",
-                     ("transcript", True), ("audio", True), "folder", "settings", "test", "quit"]
+                     ("transcript", True), ("audio", True), "folder", "lookups", "settings", "test", "quit"]
 
 
 def test_clicking_the_icon_brings_the_window_back(tray):

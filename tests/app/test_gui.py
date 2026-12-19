@@ -313,6 +313,29 @@ def test_a_button_or_key_already_held_as_the_offer_opens_does_not_withdraw_it(qa
     assert ("withdraw",) in popup.calls
 
 
+class FakeHistory:
+    def __init__(self):
+        self.added = []
+
+    def add(self, text, translation):
+        self.added.append((text, translation))
+
+
+def test_each_translation_the_popup_shows_goes_into_the_history(qapp):
+    """Only what was shown: a lookup a newer one replaced never reaches the popup, and neither does it the
+    history (F5)."""
+    from realtime_subtitles.app.lookups import NOT_TRANSLATED, READING, TRANSLATED, TRANSLATING, LookupState
+
+    history = FakeHistory()
+    link = gui.LookupLink(FakeFlow(), FakePopup(), pointer=lambda: "the pointer", foreground=lambda: 4242,
+                          give_focus=lambda window: None, history=history)
+    link.look_up()
+    for state in (LookupState(1, READING), LookupState(1, TRANSLATING, "look this up"),
+                  LookupState(1, TRANSLATED, "look this up", "查一下"), LookupState(2, NOT_TRANSLATED, "failed")):
+        link.show(state)
+    assert history.added == [("look this up", "查一下")]
+
+
 def test_once_the_offer_is_answered_the_watch_stops(qapp):
     from realtime_subtitles.app.lookups import COPYING, LookupState
 

@@ -118,9 +118,10 @@ class LookupLink:
     begins, the popup opens by the pointer at the lookup's first state and takes the keyboard once the selection
     is read, and Esc gives the keyboard back. The copy offer leaves the keyboard with the program (in WeChat a
     copy after an offer that took it copied nothing, Josh, 2026-12-19), so the offer cannot close by losing the
-    keyboard: while it waits, the link watches for Esc, a click elsewhere or another program in front."""
+    keyboard: while it waits, the link watches for Esc, a click elsewhere or another program in front. Each
+    translation the popup shows goes into the lookup history (F5)."""
 
-    def __init__(self, lookups, popup, pointer=None, foreground=None, give_focus=None, key_down=None):
+    def __init__(self, lookups, popup, pointer=None, foreground=None, give_focus=None, key_down=None, history=None):
         from PySide6.QtCore import QTimer
         from PySide6.QtGui import QCursor
 
@@ -131,6 +132,7 @@ class LookupLink:
         self._foreground = foreground or front.foreground_window
         self._give_focus = give_focus or front.give_focus
         self._key_down = key_down or front.key_down
+        self._history = history
         self._source = 0
         self._has_keyboard = True  # no lookup yet
         self._held: set[int] = set()
@@ -145,9 +147,11 @@ class LookupLink:
     def show(self, state) -> None:
         """While the selection is read, by UI Automation or by copying, and while the copy offer waits, the
         program keeps the keyboard."""
-        from realtime_subtitles.app.lookups import ASK_COPY, COPYING, READING
+        from realtime_subtitles.app.lookups import ASK_COPY, COPYING, READING, TRANSLATED
 
         program_keeps = (READING, ASK_COPY, COPYING)
+        if state.kind == TRANSLATED and self._history is not None:
+            self._history.add(state.text, state.translation)
         if state.kind == READING:
             self._popup.open_at(self._pointer())
         if state.kind in program_keeps:
@@ -199,8 +203,10 @@ def run_app(argv: list[str] | None = None) -> int:
     from realtime_subtitles.infra.log import start_log_file
     from realtime_subtitles.infra.paths import data_root
     from realtime_subtitles.infra.settings import load_settings, save_setting
+    from realtime_subtitles.lookup.history import LookupHistory
     from realtime_subtitles.ui import theme
     from realtime_subtitles.ui.hotkeys import HotkeyHost
+    from realtime_subtitles.ui.lookup_history import LookupHistoryWindow
     from realtime_subtitles.ui.lookup_popup import LookupPopup
     from realtime_subtitles.ui.model_download_window import ModelDownloadWindow
     from realtime_subtitles.ui.qt_bridge import UiPump
@@ -231,7 +237,11 @@ def run_app(argv: list[str] | None = None) -> int:
                       interface_is_chinese=wording.language() != wording.ENGLISH,
                       remember=controller.apply_setting)  # the copy offer's answer, kept and shown in settings
     popup = LookupPopup(give_back=lambda: link.give_back())
-    link = LookupLink(lookups, popup)
+    history_window = LookupHistoryWindow()
+    history = LookupHistory(changed=lambda: history_window.show_lookups(history.lookups()))  # memory only (B1)
+    history_window.clear_asked.connect(history.clear)
+    tray.open_lookups.connect(lambda: history_window.open(history.lookups()))
+    link = LookupLink(lookups, popup, history=history)
     controller.lookup_asked.connect(link.look_up)
     popup.chosen.connect(lookups.choose)
     popup.quiet_asked.connect(lambda: controller.apply_setting("lookups", "tell_pushed_out", False))
@@ -249,6 +259,7 @@ def run_app(argv: list[str] | None = None) -> int:
     popup.switch_asked.connect(switch_window.open)  # a lookup found translation paused (B2)
     controller.finished.connect(lookups.close)
     controller.finished.connect(popup.close)
+    controller.finished.connect(history_window.close)
     controller.finished.connect(switch_window.close)
     controller.message.connect(lambda text: tray.icon.showMessage(APP_NAME, text))
     controller.finished.connect(settings_window.close)  # its level meter lets go of the microphone
