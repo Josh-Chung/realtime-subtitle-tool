@@ -98,7 +98,7 @@ where a past failure may matter.*
 
 | Error | Context | Root Cause | Resolution | Date | Agent | Status |
 |---|---|---|---|---|---|---|
-| The lookup history window opened too small to show one lookup | #7 F5, Josh's first try, 2026-12-19 | It sized itself from a QScrollArea's size hint, which keeps its contents' size from the first measure (empty); a fresh window holding lookups looked right, so the render check missed it | `b7b204b`: the scroll area's hint is its contents' size now; tests open empty first. A window sized to a scroll area's contents measures them itself | 2026-12-19 | Claude | Active |
+| The B1 disk scan holds no lookup phrase | #7 F9 (2026-12-19), writing the instruction-file proposal: the PRD's M5 line promises a known lookup phrase in the scan (saving off, saving on, a forced crash) | F6 built the lookups file with unit tests of its log lines and the lookup flow's, but `tests/app/test_no_text_on_disk.py` was never extended | Add it at #7's Step 5, before the merge; the proposal of 2026-12-19 names it as the mechanism | 2026-12-19 | Claude | Open |
 | A stub-server test of connection reuse saw a new connection per request | `fix/translation-keep-alive`: the stub answered in HTTP/1.1, yet every reply said `Connection: close` | This PC has a proxy set in Windows; `httpx2` (trust_env) reads it from the registry and sends even 127.0.0.1 requests through it, and the proxy closes them. The real Microsoft requests go through it too | A stub test that depends on connections sets `NO_PROXY=127.0.0.1` (monkeypatch). Other stub tests pass through the proxy unharmed | 2026-12-14 | Claude | Active |
 | A test cannot put a button under the mouse once a style sheet gives it a `:hover` rule | `fix/subtitle-button-feedback` (2026-12-18), PySide6 6.12.1: setting `WA_UnderMouse`, sending Enter, HoverEnter or HoverMove events, and `QTest.mouseMove(window.windowHandle(), ...)` all left `State_MouseOver` off; without the `:hover` rule `WA_UnderMouse` alone sets it | Inside Qt's style-sheet engine (Qt's `QStyleOption::initFrom` reads only `underMouse()`); not traced further | Test the rule by painting the button through its style with `State_MouseOver` added to its option (`test_an_enabled_button_deepens_one_step...` in `tests/ui/test_subtitle_window.py`); check the live window with a real mouse by hand | 2026-12-18 | Claude | Active |
 
@@ -189,4 +189,4 @@ the PRD or the Settings Contract.
 
 | Date | Action |
 |---|---|
-| 2026-12-19 | Manual (Josh): the archive, near 32 KB, split by responsibility -- its Error rows into `MEMORY-archive-errors.md`; the two resolved #7 Error rows (Telegram's not-found note, WeChat's copy offer) moved there; the earlier log line to the archive |
+| 2026-12-19 | Size ceiling (the file past 32 KB with a new Open Error row): the lookup history row, prevented by a test, marked Promoted and moved to `MEMORY-archive-errors.md`; the earlier log line to the archive |

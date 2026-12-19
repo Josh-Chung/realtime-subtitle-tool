@@ -76,3 +76,4 @@
 | 2026-12-13 | Size trigger (silence decision): Milestone row's Step 3 numbers moved into the decision; nothing else movable under the policy, so the file passes 32 KB and Josh is asked |
 | 2026-12-13 | Manual (Josh): 20 area-specific decisions, the Anthropic CLI row and the milestone gate evidence moved verbatim to the archive, listed by area; the policy now says which decisions stay |
 | 2026-12-19 | Size trigger (the #7 decision would have passed 32 KB): four built area decisions -- #3's pointer and hover, #5's key terms, #1's source switches, #6's left-aligned lines -- moved verbatim to the archive, listed by area |
+| 2026-12-19 | Manual (Josh): the archive, near 32 KB, split by responsibility -- its Error rows into `MEMORY-archive-errors.md`; the two resolved #7 Error rows (Telegram's not-found note, WeChat's copy offer) moved there; the earlier log line to the archive |
